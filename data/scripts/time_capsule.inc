@@ -192,6 +192,8 @@ TimeCapsule_EventScript_EnterRoom::
 	waitmessage
 	copyvar VAR_0x8007, VAR_LAST_TALKED
 	setvar VAR_0x8004, USING_TIME_CAPSULE_TRADE
+	call_if_eq VAR_FACING, DIR_EAST, TimeCapsule_EventScript_AlignPlayerFromLeft
+	call_if_eq VAR_FACING, DIR_WEST, TimeCapsule_EventScript_AlignPlayerFromRight
 	applymovement VAR_LAST_TALKED, TimeCapsule_Movement_AttendantMoveLeftFaceRight
 	waitmovement 0
 	closemessage
@@ -215,6 +217,28 @@ TimeCapsule_EventScript_EnterRoom::
 @ player walks up from (15, 6) into the door.
 TimeCapsule_Movement_PlayerApproachLinkRoom:
 	walk_up
+	step_end
+
+TimeCapsule_EventScript_AlignPlayerFromLeft::
+	applymovement LOCALID_PLAYER, TimeCapsule_Movement_PlayerAlignFromLeft
+	waitmovement 0
+	return
+
+TimeCapsule_EventScript_AlignPlayerFromRight::
+	applymovement LOCALID_PLAYER, TimeCapsule_Movement_PlayerAlignFromRight
+	waitmovement 0
+	return
+
+@ The player lines up below Teala before she steps left, whether they talked
+@ from her left (DIR_EAST) or her right (DIR_WEST).
+TimeCapsule_Movement_PlayerAlignFromLeft:
+	walk_down
+	walk_right
+	step_end
+
+TimeCapsule_Movement_PlayerAlignFromRight:
+	walk_down
+	walk_left
 	step_end
 
 TimeCapsule_Movement_AttendantMoveLeftFaceRight:

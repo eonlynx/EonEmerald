@@ -1237,6 +1237,9 @@ The `Makefile` already globs `src/*.c` and `src/*/*.c`, so adding
 
 - The entrance uses `opendoor 15, 4` / `closedoor 15, 4` and
   `warp MAP_TRADE_CENTER, 5, 8` (or `MAP_BATTLE_COLOSSEUM_2P, 6, 8` for battles).
+- If the player talks to Teala from the left `(14, 5)` or right `(16, 5)`, the
+  entrance script first aligns them to `(15, 6)`: down then right when
+  `VAR_FACING == DIR_EAST`, or down then left when `VAR_FACING == DIR_WEST`.
 - The NPC is **independent** from the Cable Club attendant: its script does not
   call `TryTradeLinkup` or `OpenLink`.
 
@@ -1322,6 +1325,8 @@ TimeCapsule_EventScript_EnterRoom::
     waitmessage
     copyvar VAR_0x8007, VAR_LAST_TALKED
     setvar VAR_0x8004, USING_TIME_CAPSULE_TRADE
+    call_if_eq VAR_FACING, DIR_EAST, TimeCapsule_EventScript_AlignPlayerFromLeft
+    call_if_eq VAR_FACING, DIR_WEST, TimeCapsule_EventScript_AlignPlayerFromRight
     applymovement VAR_LAST_TALKED, TimeCapsule_Movement_AttendantMoveLeftFaceRight
     waitmovement 0
     closemessage
