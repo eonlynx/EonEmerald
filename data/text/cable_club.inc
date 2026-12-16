@@ -269,9 +269,7 @@ MossdeepCity_GameCorner_1F_Text_DodrioBerryPickingInfo:
 	.string "Command DODRIO's three heads to\n"
 	.string "catch falling BERRIES.\p"
 	.string "Press right, up, or left on the\n"
-	.string "{PLUS} Control Pad to move the heads.\p"
-	.string "To play this game, you must have\n"
-	.string "a DODRIO.$"
+	.string "{PLUS} Control Pad to move the heads.$"
 
 MossdeepCity_GameCorner_1F_Text_BerryCrushInfo:
 	.string "“BERRY CRUSH”\p"
@@ -341,10 +339,6 @@ MossdeepCity_GameCorner_1F_Text_ShortJumpingPokemonAllowed:
 	.string "You know, like POKéMON that only\n"
 	.string "swim, burrow, or fly.\p"
 	.string "That's all you need to know.$"
-
-MossdeepCity_GameCorner_1F_Text_OnlyDodrioAllowed:
-	.string "DODRIO BERRY-PICKING is a game that \n"
-	.string "only DODRIO may enter.$"
 
 MossdeepCity_GameCorner_1F_Text_ExplainPowderJar:
 	.string "It doesn't look like you have a\n"

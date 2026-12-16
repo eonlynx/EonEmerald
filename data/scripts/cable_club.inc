@@ -1293,8 +1293,6 @@ MossdeepCity_GameCorner_1F_EventScript_PlayPokemonJump::
 
 MossdeepCity_GameCorner_1F_EventScript_PlayDodrioBerryPicking::
 	setvar VAR_0x8005, 1
-	special IsDodrioInParty
-	goto_if_eq VAR_RESULT, FALSE, MossdeepCity_GameCorner_1F_EventScript_DontHaveRequiredMon
 	goto MossdeepCity_GameCorner_1F_EventScript_ChooseMinigameMode
 
 MossdeepCity_GameCorner_1F_EventScript_PlayBerryCrush::
@@ -1346,6 +1344,7 @@ MossdeepCity_GameCorner_1F_EventScript_ChooseDifficultySolo::
 
 MossdeepCity_GameCorner_1F_EventScript_PlayMinigameSolo::
 	copyvar VAR_0x8006, VAR_RESULT
+	goto_if_eq VAR_0x8005, 1, MossdeepCity_GameCorner_1F_EventScript_PlayDodrioBerryPickingSolo
 	goto_if_eq VAR_0x8005, 2, MossdeepCity_GameCorner_1F_EventScript_PlayBerryCrushSolo
 	msgbox MossdeepCity_GameCorner_1F_Text_EnterWhichPokemon, MSGBOX_DEFAULT
 	fadescreen FADE_TO_BLACK
@@ -1355,6 +1354,11 @@ MossdeepCity_GameCorner_1F_EventScript_PlayMinigameSolo::
 	call Common_EventScript_SaveGame
 	goto_if_eq VAR_RESULT, 0, MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
 	copyvar VAR_0x8004, VAR_0x8008
+	goto MossdeepCity_GameCorner_1F_EventScript_EnterMinigameRoomSolo
+
+MossdeepCity_GameCorner_1F_EventScript_PlayDodrioBerryPickingSolo::
+	call Common_EventScript_SaveGame
+	goto_if_eq VAR_RESULT, 0, MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
 	goto MossdeepCity_GameCorner_1F_EventScript_EnterMinigameRoomSolo
 
 MossdeepCity_GameCorner_1F_EventScript_PlayBerryCrushSolo::
@@ -1400,6 +1404,7 @@ MossdeepCity_GameCorner_1F_EventScript_StartBerryCrushSolo::
 MossdeepCity_GameCorner_1F_EventScript_PlayMinigameWireless::
 	specialvar VAR_RESULT, IsWirelessAdapterConnected
 	goto_if_eq VAR_RESULT, FALSE, MossdeepCity_GameCorner_1F_EventScript_AdapterNotConnected
+	goto_if_eq VAR_0x8005, 1, MossdeepCity_GameCorner_1F_EventScript_PlayDodrioBerryPickingWireless
 	goto_if_eq VAR_0x8005, 2, MossdeepCity_GameCorner_1F_EventScript_PlayBerryCrushWireless
 	msgbox MossdeepCity_GameCorner_1F_Text_EnterWhichPokemon, MSGBOX_DEFAULT
 	fadescreen FADE_TO_BLACK
@@ -1407,8 +1412,13 @@ MossdeepCity_GameCorner_1F_EventScript_PlayMinigameWireless::
 	goto_if_ge VAR_0x8004, PARTY_SIZE, MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
 	call Common_EventScript_SaveGame
 	goto_if_eq VAR_RESULT, 0, MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
-	goto_if_eq VAR_0x8005, 0, MossdeepCity_GameCorner_1F_EventScript_SetupLinkPokemonJump
-	goto_if_eq VAR_0x8005, 1, MossdeepCity_GameCorner_1F_EventScript_SetupLinkDodrioBerryPicking
+	goto MossdeepCity_GameCorner_1F_EventScript_SetupLinkPokemonJump
+	end
+
+MossdeepCity_GameCorner_1F_EventScript_PlayDodrioBerryPickingWireless::
+	call Common_EventScript_SaveGame
+	goto_if_eq VAR_RESULT, 0, MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
+	goto MossdeepCity_GameCorner_1F_EventScript_SetupLinkDodrioBerryPicking
 	end
 
 MossdeepCity_GameCorner_1F_EventScript_PlayBerryCrushWireless::
@@ -1484,17 +1494,12 @@ MossdeepCity_GameCorner_1F_EventScript_AdapterNotConnected::
 MossdeepCity_GameCorner_1F_EventScript_DontHaveRequiredMon::
 	msgbox MossdeepCity_GameCorner_1F_Text_ExplainRequiredMon, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
-	call_if_eq VAR_0x8005, 0, MossdeepCity_GameCorner_1F_EventScript_ExplainPokemonJumpRequirements
-	call_if_eq VAR_0x8005, 1, MossdeepCity_GameCorner_1F_EventScript_ExplainDodrioBerryPickingRequirements
+	call MossdeepCity_GameCorner_1F_EventScript_ExplainPokemonJumpRequirements
 	goto MossdeepCity_GameCorner_1F_EventScript_AbortMinigame
 	end
 
 MossdeepCity_GameCorner_1F_EventScript_ExplainPokemonJumpRequirements::
 	msgbox MossdeepCity_GameCorner_1F_Text_ShortJumpingPokemonAllowed, MSGBOX_DEFAULT
-	return
-
-MossdeepCity_GameCorner_1F_EventScript_ExplainDodrioBerryPickingRequirements::
-	msgbox MossdeepCity_GameCorner_1F_Text_OnlyDodrioAllowed, MSGBOX_DEFAULT
 	return
 
 MossdeepCity_GameCorner_1F_EventScript_PokemonJumpRecords::

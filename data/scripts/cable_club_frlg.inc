@@ -1124,12 +1124,6 @@ CableClub_EventScript_PlayPokemonJump_Frlg::
 
 CableClub_EventScript_PlayDodrioBerryPicking_Frlg::
 	setvar VAR_0x8005, 1
-	special IsDodrioInParty
-	goto_if_eq VAR_RESULT, 0, CableClub_EventScript_NoEligiblePkmn_Frlg
-	msgbox Text_EnterWhichPokemon_Frlg
-	setvar VAR_0x8005, 1
-	special ChooseMonForWirelessMinigame
-	goto_if_ge VAR_0x8004, PARTY_SIZE, CableClub_EventScript_AbortMinigame_Frlg
 	call Common_EventScript_SaveGame
 	goto_if_eq VAR_RESULT, 0, CableClub_EventScript_AbortMinigame_Frlg
 	setvar VAR_0x8004, LINK_GROUP_BERRY_PICKING
@@ -1193,17 +1187,12 @@ CableClub_EventScript_AdapterNotConnectedMinigame_Frlg::
 CableClub_EventScript_NoEligiblePkmn_Frlg::
 	msgbox EventScript_ExplainPokemonJumpRequirements_Frlg, MSGBOX_YESNO
 	goto_if_eq VAR_RESULT, NO, CableClub_EventScript_AbortMinigame_Frlg
-	call_if_eq VAR_0x8005, 0, CableClub_EventScript_ExplainPokemonJumpRequirements_Frlg
-	call_if_eq VAR_0x8005, 1, CableClub_EventScript_ExplainDodrioBerryPickingRequirements_Frlg
+	call CableClub_EventScript_ExplainPokemonJumpRequirements_Frlg
 	goto CableClub_EventScript_AbortMinigame_Frlg
 	end
 
 CableClub_EventScript_ExplainPokemonJumpRequirements_Frlg::
 	msgbox Text_ShortJumpingPokemonAllowed_Frlg
-	return
-
-CableClub_EventScript_ExplainDodrioBerryPickingRequirements_Frlg::
-	msgbox Text_OnlyDodrioAllowed_Frlg
 	return
 
 TwoIsland_JoyfulGameCorner_EventScript_ShowPokemonJumpRecords::
@@ -1462,9 +1451,7 @@ Text_DodrioBerryPickingInfo_Frlg::
 	.string "Command DODRIO's three heads to\n"
 	.string "catch falling BERRIES.\p"
 	.string "Press right, up, or left on the\n"
-	.string "{PLUS} Control Pad to move the heads.\p"
-	.string "To play this game, you must have\n"
-	.string "a DODRIO.$"
+	.string "{PLUS} Control Pad to move the heads.$"
 
 Text_TalkToManToPlay_Frlg::
 	.string "If you want to play a game,\n"
@@ -1515,12 +1502,6 @@ Text_ShortJumpingPokemonAllowed_Frlg::
 	.string "You know, like POKéMON that only\n"
 	.string "swim, burrow, or fly.\p"
 	.string "That's all you need to know.$"
-
-Text_OnlyDodrioAllowed_Frlg::
-	.string "“DODRIO BERRY-PICKING”…\n"
-	.string "Well, the name says it all.\p"
-	.string "You have to have a DODRIO to play\n"
-	.string "this game.$"
 
 @ Unused, translated in Emerald
 Text_RetryFromStartPlease_Frlg::

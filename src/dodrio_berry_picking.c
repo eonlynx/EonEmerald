@@ -210,9 +210,9 @@ struct DodrioGame_Player
     u32 unused;
 }; // size = 0x3C
 
-// Because Dodrio is required for this minigame,
-// the only relevant information about the selected
-// Pokémon is whether or not it's shiny
+// The player's Dodrio is provided by the minigame and uses the normal palette,
+// so no party Pokémon is selected. isShiny remains in the link data so all
+// players exchange the same struct layout.
 struct DodrioGame_MonInfo
 {
     bool8 isShiny;
@@ -336,7 +336,6 @@ static void HandleSound_Leader(void);
 static void HandleSound_Member(void);
 static void CB2_DodrioGame(void);
 static void VBlankCB_DodrioGame(void);
-static void InitMonInfo(struct DodrioGame_MonInfo *, struct Pokemon *);
 static void CreateTask_(TaskFunc, u8);
 static void CreateDodrioGameTask(TaskFunc);
 static void SetGameFunc(u8);
@@ -693,10 +692,10 @@ void StartDodrioBerryPickingSolo(void)
     SetDynamicWarpWithCoords(0, gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum, WARP_ID_NONE, 5, 1);
     WarpIntoMap();
     SetWirelessCommType0();
-    StartDodrioBerryPicking(gSpecialVar_0x8004, CB2_LoadMap);
+    StartDodrioBerryPicking(CB2_LoadMap);
 }
 
-void StartDodrioBerryPicking(u16 partyId, MainCallback exitCallback)
+void StartDodrioBerryPicking(MainCallback exitCallback)
 {
     sExitingGame = FALSE;
 
@@ -707,7 +706,7 @@ void StartDodrioBerryPicking(u16 partyId, MainCallback exitCallback)
         sGame->exitCallback = exitCallback;
         sGame->multiplayerId = GetMultiplayerId();
         sGame->player = sGame->players[sGame->multiplayerId];
-        InitMonInfo(&sGame->monInfo[sGame->multiplayerId], &gParties[B_TRAINER_PLAYER][partyId]);
+        sGame->monInfo[sGame->multiplayerId].isShiny = FALSE;
         CreateTask(Task_StartDodrioGame, 1);
         SetMainCallback2(CB2_DodrioGame);
         SetRandomPrize();
@@ -2025,11 +2024,6 @@ static void VBlankCB_DodrioGame(void)
     ProcessSpriteCopyRequests();
 }
 
-static void InitMonInfo(struct DodrioGame_MonInfo *monInfo, struct Pokemon *mon)
-{
-    monInfo->isShiny = IsMonShiny(mon);
-}
-
 static void CreateTask_(TaskFunc func, u8 priority)
 {
     CreateTask(func, priority);
@@ -3136,22 +3130,6 @@ static u32 Min(u32 a, u32 b)
 static u8 GetPlayerIdByPos(u8 id)
 {
     return sGame->posToPlayerId[id];
-}
-
-void IsDodrioInParty(void)
-{
-    int i;
-    for (i = 0; i < PARTY_SIZE; i++)
-    {
-        if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SANITY_HAS_SPECIES)
-            && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES_OR_EGG) == SPECIES_DODRIO)
-        {
-            gSpecialVar_Result = TRUE;
-            return;
-        }
-    }
-
-    gSpecialVar_Result = FALSE;
 }
 
 #define NUM_RECORD_TYPES 3

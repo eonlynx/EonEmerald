@@ -3,9 +3,8 @@
 
 #include "main.h"
 
-void StartDodrioBerryPicking(u16 partyId, MainCallback exitCallback);
+void StartDodrioBerryPicking(MainCallback exitCallback);
 void StartDodrioBerryPickingSolo(void);
-void IsDodrioInParty(void);
 void ShowDodrioBerryPickingRecords(void);
 
 #endif // GUARD_DODRIO_BERRY_PICKING_H

@@ -1737,7 +1737,7 @@ static void Task_StartActivity(u8 taskId)
         break;
     case ACTIVITY_BERRY_PICK:
         WarpForWirelessMinigame(USING_MINIGAME, 5, 1);
-        StartDodrioBerryPicking(GetCursorSelectionMonId(), CB2_LoadMap);
+        StartDodrioBerryPicking(CB2_LoadMap);
         break;
     }
 

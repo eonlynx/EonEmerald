@@ -41,7 +41,7 @@ When speaking with the Old Man attendant at Mossdeep City Game Corner 1F:
    - **EXIT**
 3. Eligibility checks:
    - **Pokémon Jump:** `special IsPokemonJumpSpeciesInParty` verifies eligible species $\le$ 28 inches without ungrounded movement.
-   - **Dodrio Berry Picking:** `special IsDodrioInParty` checks if Dodrio is in the party.
+   - **Dodrio Berry Picking:** No party validation is performed and no Pokémon is selected; the minigame provides the player's Dodrio.
    - **Berry Crush:** `checkitem ITEM_POWDER_JAR` checks if player owns a Powder Jar, and `special HasAtLeastOneBerry` ensures at least one Berry is in the Bag. If Powder Jar is missing, the attendant explains what is required (`MossdeepCity_GameCorner_1F_Text_PowderJarInfo`) without spoiling secret item locations.
 4. If requirements are met, attendant asks:
    > *"Which mode would you like to play?"* (`MossdeepCity_GameCorner_1F_Text_PlaySoloOrLink`)
@@ -51,14 +51,12 @@ When speaking with the Old Man attendant at Mossdeep City Game Corner 1F:
      - **EXIT**
 5. **Wireless Link Path:**
    - Validates `IsWirelessAdapterConnected`. If disconnected, informs player to hook up the adapter.
-   - If connected, selects Pokémon (for Jump/Dodrio), saves game, and enters group selection (`LINK_LEADER` / `LINK_MEMBER`), identically to vanilla multiplayer.
+   - If connected, selects a Pokémon for Pokémon Jump, saves the game, and enters group selection (`LINK_LEADER` / `LINK_MEMBER`), identically to vanilla multiplayer. Dodrio Berry Picking and Berry Crush skip party selection and save directly before entering group selection.
    - In `src/union_room.c`, `ACTIVITY_BERRY_CRUSH` detects if launched from Mossdeep City Game Corner and warps back to `(USING_MINIGAME, 5, 1)` rather than Pokémon Center 2F.
 6. **Solo Play Path:**
-   - For **Pokémon Jump** and **Dodrio Berry Picking**: Prompts for difficulty:
-     - `MULTI_MINIGAME_DIFFICULTY`: **NORMAL** (0) or **HARD** (1).
-     - Player selects their entering Pokémon via `special ChooseMonForWirelessMinigame`.
-     - Party slot `VAR_0x8004` is preserved in `VAR_0x8008` across `Common_EventScript_SaveGame`.
-   - For **Berry Crush**: Jumps straight into Solo Play (setting difficulty to 0) and saves the game without redundant difficulty or Pokémon selection menus.
+   - **Pokémon Jump:** Prompts for difficulty (`MULTI_MINIGAME_DIFFICULTY`: **NORMAL** (0) or **HARD** (1)), lets the player select an entering Pokémon via `special ChooseMonForWirelessMinigame`, and preserves party slot `VAR_0x8004` in `VAR_0x8008` across `Common_EventScript_SaveGame`.
+   - **Dodrio Berry Picking:** Prompts for difficulty (`MULTI_MINIGAME_DIFFICULTY`: **NORMAL** (0) or **HARD** (1)), but skips party validation and Pokémon selection; it saves the game directly and starts with a minigame-provided Dodrio.
+   - **Berry Crush:** Jumps straight into Solo Play (setting difficulty to 0) and saves the game without redundant difficulty or Pokémon selection menus.
    - Attendant opens the barrier (`EventScript_OpenMossdeepGameCornerBarrier`), player walks into the minigame room, and the respective solo special is triggered (`special StartPokemonJumpSolo`, `special StartDodrioBerryPickingSolo`, or `special StartBerryCrushSolo`).
 
 ### 2.2. Info Desk (`MossdeepCity_GameCorner_1F_EventScript_InfoMan2`)
@@ -95,6 +93,8 @@ The Info Man provides rule explanations for all 3 games:
 ---
 
 ## 4. Dodrio Berry Picking (`src/dodrio_berry_picking.c`)
+
+- **No Party Requirement:** Solo and wireless flows skip `IsDodrioInParty` validation and party selection. `StartDodrioBerryPicking(MainCallback exitCallback)` no longer takes a party index, and the player's Dodrio always uses the normal palette.
 
 ### 4.1. Sprite Synchronization Fix
 - **Falling Berry Visibility:**
