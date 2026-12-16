@@ -1089,6 +1089,7 @@ const u8 gText_BattleArenaGutsSymbol[] = _("Battle Arena - Guts Symbol");
 const u8 gText_BattleFactoryKnowledgeSymbol[] = _("Battle Factory - Knowledge Symbol");
 const u8 gText_BattlePikeLuckSymbol[] = _("Battle Pike - Luck Symbol");
 const u8 gText_BattlePyramidBraveSymbol[] = _("Battle Pyramid - Brave Symbol");
+const u8 gText_BattleHillAgilitySymbol[] = _("Battle Hill - Agility Symbol");
 const u8 gText_ThereIsNoBattleRecord[] = _("There is no Battle Record.");
 const u8 gText_BattleTower3[] = _("Battle Tower");
 const u8 gText_BattleDome2[] = _("Battle Dome");

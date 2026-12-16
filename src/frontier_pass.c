@@ -13,6 +13,7 @@
 #include "graphics.h"
 #include "strings.h"
 #include "frontier_pass.h"
+#include "frontier_util.h"
 #include "international_string_util.h"
 #include "palette.h"
 #include "window.h"
@@ -29,9 +30,9 @@
 #include "constants/rgb.h"
 #include "constants/region_map_sections.h"
 
-// The Frontier Pass still shows the original seven facilities until its map
-// art and symbol sheet are updated for Battle Hill.
-#define NUM_PASS_FACILITIES 7
+// The Frontier Pass map still uses the original seven-facility art until it is
+// updated for Battle Hill. All eight symbols are supported on the pass itself.
+#define NUM_PASS_MAP_FACILITIES 7
 #include "constants/songs.h"
 
 // gFrontierPassBg_Pal has 8*16 colors, but they attempt to load 13*16 colors.
@@ -81,6 +82,7 @@ enum
     CURSOR_AREA_SYMBOL_FACTORY,
     CURSOR_AREA_SYMBOL_PIKE,
     CURSOR_AREA_SYMBOL_PYRAMID,
+    CURSOR_AREA_SYMBOL_HILL,
     CURSOR_AREA_COUNT
 };
 
@@ -120,13 +122,13 @@ struct FrontierPassData
     bool8 hasBattleRecord:1;
     u8 areaToShow:3;
     u8 trainerStars:4;
-    u8 facilitySymbols[NUM_PASS_FACILITIES]; // 0: no symbol, 1: silver, 2: gold
+    u8 facilitySymbols[NUM_FRONTIER_FACILITIES]; // 0: no symbol, 1: silver, 2: gold
 };
 
 struct FrontierPassGfx
 {
     struct Sprite *cursorSprite;
-    struct Sprite *symbolSprites[NUM_PASS_FACILITIES];
+    struct Sprite *symbolSprites[NUM_FRONTIER_FACILITIES];
     // These 3 tilemaps are used to overwrite the respective area when highlighted
     u8 *mapAndCardZoomTilemap;
     u8 *mapAndCardTilemap;
@@ -355,13 +357,16 @@ static const sPassAreasLayout[CURSOR_AREA_COUNT - 1] =
     [CURSOR_AREA_CANCEL - 1]         = {  0,  16, 152, 240},
     [CURSOR_AREA_POINTS - 1]         = {108, 134,  20, 108},
     [CURSOR_AREA_EARNED_SYMBOLS - 1] = { 24,  48,  20, 108},
+    // Four symbols per row, 20 px apart. The top row is left-aligned at x=20;
+    // the bottom row is right-aligned at x=108.
     [CURSOR_AREA_SYMBOL_TOWER - 1]   = { 50,  66,  20,  36},
     [CURSOR_AREA_SYMBOL_DOME - 1]    = { 66,  82,  32,  48},
-    [CURSOR_AREA_SYMBOL_PALACE - 1]  = { 50,  66,  44,  60},
-    [CURSOR_AREA_SYMBOL_ARENA - 1]   = { 66,  82,  56,  72},
-    [CURSOR_AREA_SYMBOL_FACTORY - 1] = { 50,  66,  68,  84},
-    [CURSOR_AREA_SYMBOL_PIKE - 1]    = { 66,  82,  80,  96},
-    [CURSOR_AREA_SYMBOL_PYRAMID - 1] = { 50,  66,  92, 108},
+    [CURSOR_AREA_SYMBOL_PALACE - 1]  = { 50,  66,  40,  56},
+    [CURSOR_AREA_SYMBOL_ARENA - 1]   = { 66,  82,  52,  68},
+    [CURSOR_AREA_SYMBOL_FACTORY - 1] = { 50,  66,  60,  76},
+    [CURSOR_AREA_SYMBOL_PIKE - 1]    = { 66,  82,  72,  88},
+    [CURSOR_AREA_SYMBOL_PYRAMID - 1] = { 50,  66,  80,  96},
+    [CURSOR_AREA_SYMBOL_HILL - 1]    = { 66,  82,  92, 108},
 };
 
 static const struct CompressedSpriteSheet sCursorSpriteSheets[] =
@@ -465,7 +470,9 @@ static const union AnimCmd *const sAnims_Medal[] =
     [CURSOR_AREA_SYMBOL_ARENA   - CURSOR_AREA_SYMBOL] = sAnim_Frame4,
     [CURSOR_AREA_SYMBOL_FACTORY - CURSOR_AREA_SYMBOL] = sAnim_Frame5,
     [CURSOR_AREA_SYMBOL_PIKE    - CURSOR_AREA_SYMBOL] = sAnim_Frame6,
-    [CURSOR_AREA_SYMBOL_PYRAMID - CURSOR_AREA_SYMBOL] = sAnim_Frame7
+    [CURSOR_AREA_SYMBOL_PYRAMID - CURSOR_AREA_SYMBOL] = sAnim_Frame7,
+    // Reuse the Ability Symbol icon until Agility Symbol art is added.
+    [CURSOR_AREA_SYMBOL_HILL    - CURSOR_AREA_SYMBOL] = sAnim_Frame1
 };
 
 static const union AnimCmd *const sAnims_MapIndicatorCursor[] =
@@ -536,6 +543,7 @@ static const u8 *const sPassAreaDescriptions[CURSOR_AREA_COUNT + 1] =
     [CURSOR_AREA_SYMBOL_FACTORY] = gText_BattleFactoryKnowledgeSymbol,
     [CURSOR_AREA_SYMBOL_PIKE]    = gText_BattlePikeLuckSymbol,
     [CURSOR_AREA_SYMBOL_PYRAMID] = gText_BattlePyramidBraveSymbol,
+    [CURSOR_AREA_SYMBOL_HILL]    = gText_BattleHillAgilitySymbol,
     [CURSOR_AREA_COUNT]          = gText_EmptyString7,
 };
 
@@ -546,7 +554,7 @@ struct
     s16 x;
     s16 y;
     u8 animNum;
-} static const sMapLandmarks[NUM_PASS_FACILITIES] =
+} static const sMapLandmarks[NUM_PASS_MAP_FACILITIES] =
 {
     [FRONTIER_FACILITY_TOWER]   = {gText_BattleTower3,   gText_BattleTowerDesc,    89,  40, MAP_INDICATOR_SQUARE},
     [FRONTIER_FACILITY_DOME]    = {gText_BattleDome2,    gText_BattleDomeDesc,     33,  42, MAP_INDICATOR_SQUARE},
@@ -631,13 +639,8 @@ static u32 AllocateFrontierPassData(MainCallback callback)
     sPassData->hasBattleRecord = CanCopyRecordedBattleSaveData();
     sPassData->areaToShow = CURSOR_AREA_NOTHING;
     sPassData->trainerStars = CountPlayerTrainerStars();
-    for (i = 0; i < NUM_PASS_FACILITIES; i++)
-    {
-        if (FlagGet(FLAG_SYS_TOWER_SILVER + i * 2))
-            sPassData->facilitySymbols[i]++;
-        if (FlagGet(FLAG_SYS_TOWER_GOLD + i * 2))
-            sPassData->facilitySymbols[i]++;
-    }
+    for (i = 0; i < NUM_FRONTIER_FACILITIES; i++)
+        sPassData->facilitySymbols[i] = GetPlayerSymbolCountForFacility(i);
 
     return SUCCESS;
 }
@@ -1311,7 +1314,7 @@ static void LoadCursorAndSymbolSprites(void)
     sPassGfx->cursorSprite = &gSprites[spriteId];
     sPassGfx->cursorSprite->oam.priority = 0;
 
-    for (i = 0; i < NUM_PASS_FACILITIES; i++)
+    for (i = 0; i < NUM_FRONTIER_FACILITIES; i++)
     {
         if (sPassData->facilitySymbols[i] != 0)
         {
@@ -1332,7 +1335,7 @@ static void FreeCursorAndSymbolSprites(void)
 
     DestroySprite(sPassGfx->cursorSprite);
     sPassGfx->cursorSprite = NULL;
-    for (i = 0; i < NUM_PASS_FACILITIES; i++)
+    for (i = 0; i < NUM_FRONTIER_FACILITIES; i++)
     {
         if (sPassGfx->symbolSprites[i] != NULL)
         {
@@ -1520,7 +1523,7 @@ static void Task_HandleFrontierMap(u8 taskId)
         }
         else if (JOY_NEW(DPAD_DOWN))
         {
-            if (sMapData->cursorPos >= NUM_PASS_FACILITIES - 1)
+            if (sMapData->cursorPos >= NUM_PASS_MAP_FACILITIES - 1)
                 HandleFrontierMapCursorMove(0);
             else
                 tState = 2;
@@ -1717,7 +1720,7 @@ static void PrintOnFrontierMap(void)
         FillWindowPixelBuffer(i, PIXEL_FILL(0));
     }
 
-    for (i = 0; i < NUM_PASS_FACILITIES; i++)
+    for (i = 0; i < NUM_PASS_MAP_FACILITIES; i++)
     {
         if (i == sMapData->cursorPos)
             AddTextPrinterParameterized3(MAP_WINDOW_NAME, FONT_NARROW, 4, (i * 16) + 1, sTextColors[2], 0, sMapLandmarks[i].name);
@@ -1740,12 +1743,12 @@ static void HandleFrontierMapCursorMove(u8 direction)
     if (direction)
     {
         oldCursorPos = sMapData->cursorPos;
-        sMapData->cursorPos = (oldCursorPos + 6) % NUM_PASS_FACILITIES;
+        sMapData->cursorPos = (oldCursorPos + NUM_PASS_MAP_FACILITIES - 1) % NUM_PASS_MAP_FACILITIES;
     }
     else
     {
         oldCursorPos = sMapData->cursorPos;
-        sMapData->cursorPos = (oldCursorPos + 1) % NUM_PASS_FACILITIES;
+        sMapData->cursorPos = (oldCursorPos + 1) % NUM_PASS_MAP_FACILITIES;
     }
 
     AddTextPrinterParameterized3(MAP_WINDOW_NAME, FONT_NARROW, 4, (oldCursorPos * 16) + 1, sTextColors[1], 0, sMapLandmarks[oldCursorPos].name);
