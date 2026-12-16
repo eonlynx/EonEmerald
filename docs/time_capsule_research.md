@@ -1193,12 +1193,14 @@ The `Makefile` already globs `src/*.c` and `src/*/*.c`, so adding
 
 ### 6.2 New NPC and maps
 
-- **16 Hoenn** `*_PokemonCenter_2F` maps (Mauville, Dewford, etc.).
-- Recommended coordinate: **`(11, 2)`**, elevation **0**, facing down.
-  The current Cable Club attendant is at `(10, 2)`; `(11, 2)` is the free tile
-  to its right (verified in `data/layouts/PokemonCenter_2F/map.bin`: metatile
-  719, collision 0, elevation 0). `(12, 2)` is a wall; `(13, 2)` is free but
-  separated by the wall, so it is not suitable for a second adjacent NPC.
+- **16 Hoenn** `*_PokemonCenter_2F` maps (Mauville, Dewford, etc.), all using
+  `LAYOUT_POKEMON_CENTER_2F`. The layout is 19 tiles wide and has the
+  `METATILE_PokemonCenter_Door_CableClub2` door at `(15, 4)`.
+- Time Capsule attendant coordinate: **`(15, 5)`**, elevation **3**, facing down.
+  She stands in front of the new door; the entrance script moves her left to
+  `(14, 5)` and faces her right so the player can walk up from `(15, 6)`.
+- The old Cable Club attendant at `(10, 2)`, barrier at `(9, 2)`/`(9, 3)` and
+  warp at `(9, 1)` remain unchanged for `Common_EventScript_DirectCornerAttendant`.
 - Sprite: `OBJ_EVENT_GFX_TEALA`, matching the other Cable Club attendants
   (Bill's field sprite is not visible in this context).
 - Shared script: `Common_EventScript_TimeCapsuleAttendant`.
@@ -1207,9 +1209,9 @@ The `Makefile` already globs `src/*.c` and `src/*/*.c`, so adding
 ```json
 {
   "graphics_id": "OBJ_EVENT_GFX_TEALA",
-  "x": 11,
-  "y": 2,
-  "elevation": 0,
+  "x": 15,
+  "y": 5,
+  "elevation": 3,
   "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
   "movement_range_x": 1,
   "movement_range_y": 1,
@@ -1220,8 +1222,21 @@ The `Makefile` already globs `src/*.c` and `src/*/*.c`, so adding
 }
 ```
 
-- The door is the same as the Cable Club: `opendoor 9, 1` and
-  `warp MAP_TRADE_CENTER, 5, 8` (or `MAP_BATTLE_COLOSSEUM_2P, 6, 8`).
+- Add a warp event for the new door in each `map.json` (the existing `(9, 1)`
+  warp stays for the Direct Corner):
+
+```json
+{
+  "x": 15,
+  "y": 4,
+  "elevation": 3,
+  "dest_map": "MAP_TRADE_CENTER",
+  "dest_warp_id": "0"
+}
+```
+
+- The entrance uses `opendoor 15, 4` / `closedoor 15, 4` and
+  `warp MAP_TRADE_CENTER, 5, 8` (or `MAP_BATTLE_COLOSSEUM_2P, 6, 8` for battles).
 - The NPC is **independent** from the Cable Club attendant: its script does not
   call `TryTradeLinkup` or `OpenLink`.
 
@@ -1236,12 +1251,15 @@ Add to `include/constants/cable_club.h`:
 
 And in `data/scripts/cable_club.inc`:
 
-- `CableClub_OnWarp`: add `map_script_2 VAR_CABLE_CLUB_STATE,
-  USING_TIME_CAPSULE_TRADE, CableClub_EventScript_CheckTurnAttendant` and the
-  same for battle.
-- `CableClub_OnLoad`: add cases calling
-  `CableClub_EventScript_OpenDirectCornerBarrier`.
-- `CableClub_OnFrame`: add cases calling
+- `CableClub_OnWarp`: for `USING_TIME_CAPSULE_TRADE`, use
+  `TimeCapsule_EventScript_PositionAttendantOnReturn`. It runs on return from the
+  trade room, moves Teala to `(14, 5)` with `setobjectxy` and turns her east so
+  she does not block the return warp at `(15, 4)`. The battle state can mirror
+  this when battles are enabled.
+- `CableClub_OnLoad`: do **not** open the Direct Corner barrier for Time
+  Capsule. The new `(15, 4)` door is independent of the `(9, 2)`/`(9, 3)`
+  Direct Corner barrier, which stays reserved for the old `(9, 1)` warp.
+- `CableClub_OnFrame`: add the `USING_TIME_CAPSULE_TRADE` case calling
   `TimeCapsule_EventScript_ExitLinkRoom` (new), **not**
   `CableClub_EventScript_ExitLinkRoom` (which calls `CloseLink` and would reset
   the GBA SIO, killing the GB session).
@@ -1251,7 +1269,10 @@ And in `data/scripts/cable_club.inc`:
 1. `special TimeCapsule_CloseLink` (send `0x7F`/`0x6F`, wait for echo, turn off
    SIO, restore handlers);
 2. `setvar VAR_CABLE_CLUB_STATE, 0`;
-3. reproduce the exit movement and close the barrier, as the Cable Club does.
+3. restore the player and Teala positions: the player returns through the new
+   warp at `(15, 4)`, faces Teala at `(14, 5)`, walks down to `(15, 6)` and
+   Teala walks right to `(15, 5)` and faces down. Do not touch the Direct Corner
+   barrier.
 
 ### 6.4 NPC script
 
@@ -1297,25 +1318,26 @@ TimeCapsule_EventScript_Connect::
     end
 
 TimeCapsule_EventScript_EnterRoom::
-    special HealPlayerParty
+    messageautoscroll CableClub_Text_PleaseEnter
+    waitmessage
+    copyvar VAR_0x8007, VAR_LAST_TALKED
     setvar VAR_0x8004, USING_TIME_CAPSULE_TRADE
-    copyvar VAR_CABLE_CLUB_STATE, VAR_0x8004
-    call CableClub_EventScript_OpenDirectCornerBarrier
-    special DrawWholeMapView
-    playse SE_CLICK
-    delay 60
-    applymovement LOCALID_PLAYER, Movement_PlayerApproachLinkRoomLeft
+    applymovement VAR_LAST_TALKED, TimeCapsule_Movement_AttendantMoveLeftFaceRight
     waitmovement 0
-    opendoor 9, 1
+    closemessage
+    applymovement LOCALID_PLAYER, TimeCapsule_Movement_PlayerApproachLinkRoom
+    waitmovement 0
+    opendoor 15, 4
     waitdooranim
     applymovement LOCALID_PLAYER, Movement_PlayerEnterLinkRoom
     waitmovement 0
     hideplayer
-    closedoor 9, 1
+    closedoor 15, 4
     waitdooranim
+    release
     special SetCableClubWarp
-    warp MAP_TRADE_CENTER, 5, 8
-    special DoTimeCapsuleWarp
+    setwarp MAP_TRADE_CENTER, 5, 8
+    special TimeCapsule_DoWarp
     end
 ```
 

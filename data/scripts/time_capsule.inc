@@ -192,21 +192,17 @@ TimeCapsule_EventScript_EnterRoom::
 	waitmessage
 	copyvar VAR_0x8007, VAR_LAST_TALKED
 	setvar VAR_0x8004, USING_TIME_CAPSULE_TRADE
-	call CableClub_EventScript_OpenDirectCornerBarrier
-	special DrawWholeMapView
-	playse SE_CLICK
-	delay 60
-	applymovement VAR_LAST_TALKED, Movement_AttendantFaceLeft
+	applymovement VAR_LAST_TALKED, TimeCapsule_Movement_AttendantMoveLeftFaceRight
 	waitmovement 0
 	closemessage
 	applymovement LOCALID_PLAYER, TimeCapsule_Movement_PlayerApproachLinkRoom
 	waitmovement 0
-	opendoor 9, 1
+	opendoor 15, 4
 	waitdooranim
 	applymovement LOCALID_PLAYER, Movement_PlayerEnterLinkRoom
 	waitmovement 0
 	hideplayer
-	closedoor 9, 1
+	closedoor 15, 4
 	waitdooranim
 	release
 	special SetCableClubWarp
@@ -214,37 +210,41 @@ TimeCapsule_EventScript_EnterRoom::
 	special TimeCapsule_DoWarp
 	end
 
-@ The time capsule attendant stands one tile to the right of the Cable Club
-@ attendant, so the player starts one tile further right than in the vanilla
-@ script and has to take one extra step left to line up with the door.
+@ The time capsule attendant stands in front of the Cable Club 2 door at
+@ (15, 4). She steps left to free the tile at (15, 5) and faces right while the
+@ player walks up from (15, 6) into the door.
 TimeCapsule_Movement_PlayerApproachLinkRoom:
-	walk_left
-	walk_left
-	walk_up
 	walk_up
 	step_end
 
+TimeCapsule_Movement_AttendantMoveLeftFaceRight:
+	walk_left
+	face_right
+	step_end
+
 @ The link is over: the other game left the room or the player asked for it.
-@ This mirrors the vanilla Cable Club exit from the trade center: the trainer
-@ card data the link overwrote is restored, the player is escorted out of the
-@ room and the barrier of the Direct Corner is closed again.
+@ The player returns through the new door warp at (15, 4), with the attendant
+@ already at (14, 5) facing right. The player walks back down to (15, 6) and
+@ the attendant returns to (15, 5) facing down.
 TimeCapsule_EventScript_ExitLinkRoom::
 	lockall
 	call TimeCapsule_EventScript_PlayerExitTradeCenter
-	call CableClub_EventScript_CloseDirectCornerBarrier
-	special DrawWholeMapView
-	playse SE_CLICK
 	erasebox 0, 0, 29, 19
 	releaseall
+	end
+
+TimeCapsule_EventScript_PositionAttendantOnReturn::
+	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_AttendantPositioned
+	setobjectxy VAR_0x8007, 14, 5
+	turnobject VAR_0x8007, DIR_EAST
+TimeCapsule_EventScript_AttendantPositioned::
 	end
 
 TimeCapsule_EventScript_PlayerExitTradeCenter::
 	special TimeCapsule_CloseLink
 	setvar VAR_CABLE_CLUB_STATE, 0
 	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_PlayerExitLinkRoom
-	applymovement LOCALID_PLAYER, Movement_PlayerFaceAttendantRight
-	waitmovement 0
-	applymovement VAR_0x8007, Movement_AttendantFaceLeft
+	applymovement LOCALID_PLAYER, Movement_PlayerFaceAttendantLeft
 	waitmovement 0
 	message CableClub_Text_TrainerCardDataOverwritten
 	waitmessage
@@ -254,9 +254,14 @@ TimeCapsule_EventScript_PlayerExitTradeCenter::
 	waitmessage
 	applymovement LOCALID_PLAYER, Movement_PlayerExitLinkRoom
 	waitmovement 0
-	applymovement VAR_0x8007, Movement_AttendantFaceDown
+	applymovement VAR_0x8007, TimeCapsule_Movement_AttendantReturn
 	waitmovement 0
 	return
+
+TimeCapsule_Movement_AttendantReturn:
+	walk_right
+	face_down
+	step_end
 
 TimeCapsule_EventScript_PlayerExitLinkRoom::
 	message CableClub_Text_HopeToSeeYouAgain
