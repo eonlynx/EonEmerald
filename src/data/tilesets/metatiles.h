@@ -420,3 +420,9 @@ const u16 gMetatiles_HallOfFame[] = INCBIN_U16("data/tilesets/secondary/hall_of_
 const u16 gMetatileAttributes_HallOfFame[] = INCBIN_U16("data/tilesets/secondary/hall_of_fame_frlg/metatile_attributes.bin");
 
 #endif // IS_FRLG
+
+const u16 gMetatiles_Building_PokemonCenter2F[] = INCBIN_U16("data/tilesets/primary/building_pokemon_center2_f/metatiles.bin");
+const u16 gMetatileAttributes_Building_PokemonCenter2F[] = INCBIN_U16("data/tilesets/primary/building_pokemon_center2_f/metatile_attributes.bin");
+
+const u16 gMetatiles_PokemonCenter_PokemonCenter2F[] = INCBIN_U16("data/tilesets/secondary/pokemon_center_pokemon_center2_f/metatiles.bin");
+const u16 gMetatileAttributes_PokemonCenter_PokemonCenter2F[] = INCBIN_U16("data/tilesets/secondary/pokemon_center_pokemon_center2_f/metatile_attributes.bin");

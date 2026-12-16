@@ -582,6 +582,14 @@ static const struct DoorGraphics sDoorAnimGraphicsTable[] =
         .palettes = sDoorAnimPalettes_CableClub
     },
     {
+        .metatileNum = METATILE_PokemonCenter_Door_CableClub,
+        .tileset = &gTileset_PokemonCenter_PokemonCenter2F,
+        .sound = DOOR_SOUND_SLIDING,
+        .size = DOOR_SIZE_1x2,
+        .tiles = sDoorAnimTiles_CableClub,
+        .palettes = sDoorAnimPalettes_CableClub
+    },
+    {
         .metatileNum = METATILE_InsideShip_IntactDoor_Bottom_Unlocked,
         .tileset = &gTileset_InsideShip,
         .sound = DOOR_SOUND_NORMAL,
@@ -1154,6 +1162,14 @@ static const struct DoorGraphics sDoorAnimGraphicsTable[] =
     {
         .metatileNum = METATILE_PokemonCenter_Door_CableClub2,
         .tileset = &gTileset_PokemonCenter,
+        .sound = DOOR_SOUND_SLIDING,
+        .size = DOOR_SIZE_1x2,
+        .tiles = sDoorAnimTiles_CableClub2,
+        .palettes = sDoorAnimPalettes_CableClub2,
+    },
+    {
+        .metatileNum = METATILE_PokemonCenter_Door_CableClub2,
+        .tileset = &gTileset_PokemonCenter_PokemonCenter2F,
         .sound = DOOR_SOUND_SLIDING,
         .size = DOOR_SIZE_1x2,
         .tiles = sDoorAnimTiles_CableClub2,

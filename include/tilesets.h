@@ -65,4 +65,10 @@ extern const struct Tileset gTileset_SSAnne;
 extern const struct Tileset gTileset_SeaCottage;
 extern const struct Tileset gTileset_TrainerTower;
 
+extern const u32 gTilesetTiles_Building_PokemonCenter2F[];
+extern const u16 gTilesetPalettes_Building_PokemonCenter2F[][16];
+extern const struct Tileset gTileset_Building_PokemonCenter2F;
+extern const u32 gTilesetTiles_PokemonCenter_PokemonCenter2F[];
+extern const u16 gTilesetPalettes_PokemonCenter_PokemonCenter2F[][16];
+extern const struct Tileset gTileset_PokemonCenter_PokemonCenter2F;
 #endif //GUARD_tilesets_H

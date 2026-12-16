@@ -677,8 +677,8 @@
       "name": "PokemonCenter_2F_Layout",
       "width": 19,
       "height": 10,
-      "primary_tileset": "gTileset_Building",
-      "secondary_tileset": "gTileset_PokemonCenter",
+      "primary_tileset": "gTileset_Building_PokemonCenter2F",
+      "secondary_tileset": "gTileset_PokemonCenter_PokemonCenter2F",
       "border_filepath": "data/layouts/PokemonCenter_2F/border.bin",
       "blockdata_filepath": "data/layouts/PokemonCenter_2F/map.bin",
       "layout_version": "emerald"

@@ -1585,3 +1585,25 @@ const struct Tileset gTileset_HallOfFame =
 };
 
 #endif // IS_FRLG
+
+const struct Tileset gTileset_Building_PokemonCenter2F =
+{
+    .isCompressed = FALSE,
+    .isSecondary = FALSE,
+    .tiles = gTilesetTiles_Building_PokemonCenter2F,
+    .palettes = gTilesetPalettes_Building_PokemonCenter2F,
+    .metatiles = gMetatiles_Building_PokemonCenter2F,
+    .metatileAttributes = gMetatileAttributes_Building_PokemonCenter2F,
+    .callback = InitTilesetAnim_Building,
+};
+
+const struct Tileset gTileset_PokemonCenter_PokemonCenter2F =
+{
+    .isCompressed = FALSE,
+    .isSecondary = TRUE,
+    .tiles = gTilesetTiles_PokemonCenter_PokemonCenter2F,
+    .palettes = gTilesetPalettes_PokemonCenter_PokemonCenter2F,
+    .metatiles = gMetatiles_PokemonCenter_PokemonCenter2F,
+    .metatileAttributes = gMetatileAttributes_PokemonCenter_PokemonCenter2F,
+    .callback = NULL,
+};
