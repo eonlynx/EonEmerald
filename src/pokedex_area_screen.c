@@ -61,13 +61,16 @@
 #define GLOW_PALETTE 10
 
 #define TAG_AREA_MARKER 2
-#define TAG_AREA_UNKNOWN 3
 
 #define MAX_AREA_HIGHLIGHTS 64 // Maximum number of rectangular route highlights
 #define MAX_AREA_MARKERS 32 // Maximum number of circular spot highlights
 
 #define LABEL_WINDOW_BG 1
 #define NUM_LABEL_WINDOWS 2
+#define AREA_HELP_BAR_PALETTE 12
+#define AREA_INFO_BOX_PALETTE 11
+#define AREA_HELP_BAR_BASE_BLOCK 0x280
+#define AREA_INFO_BOX_BASE_BLOCK 0x2C0
 
 enum PokedexAreaLabels
 {
@@ -108,14 +111,16 @@ struct
     /*0x6E8*/ u8 *screenSwitchState;
     /*0x6EC*/ struct RegionMap regionMap;
     /*0xF70*/ u8 charBuffer[64];
-    /*0xFB0*/ struct Sprite *areaUnknownSprites[3];
-    /*0xFBC*/ u8 areaUnknownGraphicsBuffer[0x600];
     /*0xFC0*/ u8 areaScreenLabelIds[NUM_LABEL_WINDOWS];
     /*0xFC8*/ u8 areaState;
     u8 headerSpriteId;
+    u16 helpBarWindowId;
+    u16 infoBoxWindowId;
 } static EWRAM_DATA *sPokedexAreaScreen = NULL;
 
 EWRAM_DATA u8 gAreaTimeOfDay = 0;
+
+static EWRAM_DATA enum RegionMapType sPokedexAreaMapType = REGION_MAP_HOENN;
 
 static void FindMapsWithMon(enum Species);
 static void BuildAreaGlowTilemap(void);
@@ -128,16 +133,16 @@ static void DoAreaGlow(void);
 static void Task_ShowPokedexAreaScreen(u8 taskId);
 static void Task_UpdatePokedexAreaScreen(u8 taskId);
 static void CreateAreaMarkerSprites(void);
-static void LoadAreaUnknownGraphics(void);
-static void CreateAreaUnknownSprites(void);
 static void Task_HandlePokedexAreaScreenInput(u8);
 static void ResetPokedexAreaMapBg(void);
 static void DestroyAreaScreenSprites(void);
 static void AddTimeOfDayLabels(void);
 static void ShowEncounterInfoLabel(void);
-static void ShowAreaUnknownLabel(void);
 static void PrintAreaLabelText(const u8 *text, enum PokedexAreaLabels labelId, int textXPos);
 static void ClearAreaWindowLabel(enum PokedexAreaLabels labelId);
+static void CreateAreaScreenUi(void);
+static void DestroyAreaScreenUi(void);
+static void UpdateAreaPlayerIconVisibility(void);
 
 bool32 ShouldShowAreaUnknownLabel(void);
 
@@ -204,26 +209,28 @@ static const struct SpriteTemplate sAreaMarkerSpriteTemplate =
 static const u16 sAreaMarkerPalette[] = INCGFX_U16("graphics/pokedex/area_marker.png", ".gbapal");
 static const u8 sAreaMarkerTiles[] = INCGFX_U8("graphics/pokedex/area_marker.png", ".4bpp");
 
-static const struct SpritePalette sAreaUnknownSpritePalette =
-{
-    .data = gPokedexAreaScreenAreaUnknown_Pal, .tag = TAG_AREA_UNKNOWN
-};
-
-static const struct OamData sAreaUnknownOamData =
-{
-    .shape = SPRITE_SHAPE(32x32),
-    .size = SPRITE_SIZE(32x32),
-    .priority = 1
-};
-
-static const struct SpriteTemplate sAreaUnknownSpriteTemplate =
-{
-    .tileTag = TAG_AREA_UNKNOWN,
-    .paletteTag = TAG_AREA_UNKNOWN,
-    .oam = &sAreaUnknownOamData,
-};
-
 static const u8 sFontColor_AreaInfo[3] = {TEXT_COLOR_TRANSPARENT, TEXT_COLOR_WHITE, 5};
+static const u8 sText_AreaUnknown[] = _("AREA UNKNOWN");
+static const struct WindowTemplate sAreaHelpBarWindowTemplate =
+{
+    .bg = LABEL_WINDOW_BG,
+    .tilemapLeft = 0,
+    .tilemapTop = 18,
+    .width = 30,
+    .height = 2,
+    .paletteNum = AREA_HELP_BAR_PALETTE,
+    .baseBlock = AREA_HELP_BAR_BASE_BLOCK
+};
+static const struct WindowTemplate sAreaInfoBoxWindowTemplate =
+{
+    .bg = LABEL_WINDOW_BG,
+    .tilemapLeft = 17,
+    .tilemapTop = 16,
+    .width = 12,
+    .height = 2,
+    .paletteNum = AREA_INFO_BOX_PALETTE,
+    .baseBlock = AREA_INFO_BOX_BASE_BLOCK
+};
 static const struct WindowTemplate sTimeOfDayWindowLabelTemplates[] =
 {
     [DEX_AREA_LABEL_TIME_OF_DAY] =
@@ -276,7 +283,7 @@ static bool8 DrawAreaGlow(void)
         }
         return TRUE;
     case 4:
-        if (GetRegionMapType(gMapHeader.regionMapSectionId) == REGION_MAP_SEVII123)
+        if (GetViewedRegionMapType() == REGION_MAP_SEVII123)
             ChangeBgY(2, -2 * BG_SCREEN_SIZE, BG_COORD_SET);
         else
             ChangeBgY(2, -BG_SCREEN_SIZE, BG_COORD_SET);
@@ -335,7 +342,7 @@ static void FindMapsWithMon(enum Species species)
         }
     }
 
-    currentRegionMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+    currentRegionMapType = sPokedexAreaMapType;
     // Add regular species to the area map
     for (i = 0; gWildMonHeaders[i].mapGroup != MAP_GROUP(MAP_UNDEFINED); i++)
     {
@@ -661,11 +668,13 @@ static void AddTimeOfDayLabels(void)
 {
     u32 i;
 
-    // clear the background before adding any more windows
-    RemoveAllWindowsOnBg(LABEL_WINDOW_BG);
-
     for (i = 0; i < NUM_LABEL_WINDOWS; i ++)
     {
+        if (sPokedexAreaScreen->areaScreenLabelIds[i] != WINDOW_NONE)
+        {
+            RemoveWindow(sPokedexAreaScreen->areaScreenLabelIds[i]);
+            sPokedexAreaScreen->areaScreenLabelIds[i] = WINDOW_NONE;
+        }
         sPokedexAreaScreen->areaScreenLabelIds[i] = AddWindow(&sTimeOfDayWindowLabelTemplates[i]);
         FillWindowPixelBuffer(sPokedexAreaScreen->areaScreenLabelIds[i], PIXEL_FILL(0));
     }
@@ -677,14 +686,6 @@ static void ShowEncounterInfoLabel(void)
     int stringXPos = GetStringCenterAlignXOffset(FONT_NORMAL, gText_TimeOfDay, 64);
 
     PrintAreaLabelText(gText_TimeOfDay, DEX_AREA_LABEL_TIME_OF_DAY, stringXPos);
-}
-
-static void ShowAreaUnknownLabel(void)
-{
-    static const u8 gText_AreaUnknown[] = _("AREA UNKNOWN");
-    int stringXPos = GetStringCenterAlignXOffset(FONT_NORMAL, gText_AreaUnknown, 80);
-
-    PrintAreaLabelText(gText_AreaUnknown, DEX_AREA_LABEL_AREA_UNKNOWN, stringXPos);
 }
 
 static void ClearAreaWindowLabel(enum PokedexAreaLabels labelId)
@@ -710,6 +711,36 @@ bool32 ShouldShowAreaUnknownLabel(void)
     return !sPokedexAreaScreen->numOverworldAreas && !sPokedexAreaScreen->numSpecialAreas;
 }
 
+static void CreateAreaScreenUi(void)
+{
+    u16 i;
+
+    sPokedexAreaScreen->helpBarWindowId = AddWindow(&sAreaHelpBarWindowTemplate);
+    sPokedexAreaScreen->infoBoxWindowId = AddWindow(&sAreaInfoBoxWindowTemplate);
+    for (i = 0; i < NUM_LABEL_WINDOWS; i++)
+        sPokedexAreaScreen->areaScreenLabelIds[i] = WINDOW_NONE;
+    InitMapUi(sPokedexAreaScreen->infoBoxWindowId, sPokedexAreaScreen->helpBarWindowId, MAP_HELP_BAR_SWITCH);
+    HideMapInfoBox(sPokedexAreaScreen->infoBoxWindowId);
+}
+
+static void DestroyAreaScreenUi(void)
+{
+    FillBgTilemapBufferRect(LABEL_WINDOW_BG, 0, 0, 15, 30, 5, 0);
+    CopyBgTilemapBufferToVram(LABEL_WINDOW_BG);
+    if (sPokedexAreaScreen->helpBarWindowId != WINDOW_NONE)
+        RemoveWindow(sPokedexAreaScreen->helpBarWindowId);
+    if (sPokedexAreaScreen->infoBoxWindowId != WINDOW_NONE)
+        RemoveWindow(sPokedexAreaScreen->infoBoxWindowId);
+    sPokedexAreaScreen->helpBarWindowId = WINDOW_NONE;
+    sPokedexAreaScreen->infoBoxWindowId = WINDOW_NONE;
+}
+
+static void UpdateAreaPlayerIconVisibility(void)
+{
+    if (sPokedexAreaMapType != GetRegionMapType(gMapHeader.regionMapSectionId))
+        HideRegionMapPlayerIcon();
+}
+
 #define tState data[0]
 
 void DisplayPokedexAreaScreen(enum Species species, u8 *screenSwitchState, enum TimeOfDay timeOfDay, enum PokedexAreaScreenState areaState)
@@ -720,8 +751,13 @@ void DisplayPokedexAreaScreen(enum Species species, u8 *screenSwitchState, enum 
     sPokedexAreaScreen->species = species;
     sPokedexAreaScreen->screenSwitchState = screenSwitchState;
     sPokedexAreaScreen->areaState = areaState;
+    sPokedexAreaScreen->helpBarWindowId = WINDOW_NONE;
+    sPokedexAreaScreen->infoBoxWindowId = WINDOW_NONE;
     gAreaTimeOfDay = timeOfDay;
     screenSwitchState[0] = 0;
+
+    if (areaState == DEX_SHOW_AREA_SCREEN)
+        sPokedexAreaMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
 
     if (sPokedexAreaScreen->areaState == DEX_UPDATE_AREA_SCREEN)
         taskId = CreateTask(Task_UpdatePokedexAreaScreen, 0);
@@ -742,6 +778,10 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         HideBg(3);
         HideBg(2);
         HideBg(0);
+        DeactivateAllTextPrinters();
+        ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
+        sPokedexAreaScreen->regionMap.viewedMapType = sPokedexAreaMapType;
+        CreateAreaScreenUi();
         break;
     case 1:
         SetBgAttribute(3, BG_ATTR_CHARBASEINDEX, 3);
@@ -761,43 +801,35 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
             return;
         break;
     case 5:
-        ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         CreateRegionMapPlayerIcon(1, 1);
-        PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetRegionMapType(gMapHeader.regionMapSectionId) == REGION_MAP_SEVII123 ? -16 : -8);
+        UpdateAreaPlayerIconVisibility();
+        PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetViewedRegionMapType() == REGION_MAP_SEVII123 ? -16 : -8);
         sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 16);
         break;
     case 6:
         CreateAreaMarkerSprites();
         break;
     case 7:
-        if (!OW_TIME_OF_DAY_ENCOUNTERS)
-            LoadAreaUnknownGraphics();
-        break;
-    case 8:
-        if (!OW_TIME_OF_DAY_ENCOUNTERS)
-            CreateAreaUnknownSprites();
-        break;
-    case 9:
         BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 16, 0, RGB_BLACK);
         break;
-    case 10:
+    case 8:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
         StartAreaGlow();
         if (OW_TIME_OF_DAY_ENCOUNTERS)
         {
             AddTimeOfDayLabels();
             ShowEncounterInfoLabel();
-            if (ShouldShowAreaUnknownLabel())
-                ShowAreaUnknownLabel();
             DoScheduledBgTilemapCopiesToVram();
         }
+        if (ShouldShowAreaUnknownLabel())
+            DrawMapInfoBox(sPokedexAreaScreen->infoBoxWindowId, sText_AreaUnknown);
         if (POKEDEX_PLUS_HGSS)
             LoadHGSSScreenSelectBarSubmenu();
         ShowBg(2);
         ShowBg(3); // TryShowPokedexAreaMap will have done this already
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON);
         break;
-    case 11:
+    case 9:
         gTasks[taskId].func = Task_HandlePokedexAreaScreenInput;
         gTasks[taskId].tState = 0;
         return;
@@ -811,14 +843,16 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
     switch (gTasks[taskId].tState)
     {
     case 0:
-        ClearAreaWindowLabel(DEX_AREA_LABEL_TIME_OF_DAY);
-        ClearAreaWindowLabel(DEX_AREA_LABEL_AREA_UNKNOWN);
         ResetSpriteData();
         FreeAllSpritePalettes();
         sPokedexAreaScreen->headerSpriteId = MAX_SPRITES;
         ResetDrawAreaGlowState();
         HideBg(2);
         HideBg(0);
+        DeactivateAllTextPrinters();
+        ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
+        sPokedexAreaScreen->regionMap.viewedMapType = sPokedexAreaMapType;
+        CreateAreaScreenUi();
         break;
     case 1:
         SetBgAttribute(3, BG_ATTR_CHARBASEINDEX, 3);
@@ -835,21 +869,25 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
             return;
         break;
     case 4:
-        ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         CreateRegionMapPlayerIcon(1, 1);
-        PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetRegionMapType(gMapHeader.regionMapSectionId) == REGION_MAP_SEVII123 ? -16 : -8);
+        UpdateAreaPlayerIconVisibility();
+        PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetViewedRegionMapType() == REGION_MAP_SEVII123 ? -16 : -8);
         CreateAreaMarkerSprites();
         sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 16);
         break;
     case 5:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
         StartAreaGlow();
-        AddTimeOfDayLabels();
-        ShowEncounterInfoLabel();
+        if (OW_TIME_OF_DAY_ENCOUNTERS)
+        {
+            AddTimeOfDayLabels();
+            ShowEncounterInfoLabel();
+        }
         if (ShouldShowAreaUnknownLabel())
-            ShowAreaUnknownLabel();
+            DrawMapInfoBox(sPokedexAreaScreen->infoBoxWindowId, sText_AreaUnknown);
         ShowBg(2);
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON);
+        BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 16, 0, RGB_BLACK);
         break;
     case 6:
         gTasks[taskId].func = Task_HandlePokedexAreaScreenInput;
@@ -873,7 +911,14 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
             return;
         break;
     case 1:
-        if (JOY_NEW(B_BUTTON))
+        if (JOY_NEW(A_BUTTON))
+        {
+            gTasks[taskId].data[1] = 3;
+            sPokedexAreaMapType = (sPokedexAreaMapType == REGION_MAP_HOENN) ? REGION_MAP_SEVII123 : REGION_MAP_HOENN;
+            sPokedexAreaScreen->areaState = DEX_UPDATE_AREA_SCREEN;
+            PlaySE(SE_SELECT);
+        }
+        else if (JOY_NEW(B_BUTTON))
         {
             gTasks[taskId].data[1] = 1;
             PlaySE(SE_DEX_PAGE);
@@ -915,8 +960,7 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
         }
         break;
     case 2:
-        if (sPokedexAreaScreen->areaState != DEX_UPDATE_AREA_SCREEN)
-            BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 0, 16, RGB_BLACK);
+        BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 0, 16, RGB_BLACK);
         break;
     case 3:
         if (gPaletteFade.active)
@@ -924,10 +968,19 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
         DestroyAreaScreenSprites();
         if (OW_TIME_OF_DAY_ENCOUNTERS)
         {
-            ClearAreaWindowLabel(DEX_AREA_LABEL_TIME_OF_DAY);
-            ClearAreaWindowLabel(DEX_AREA_LABEL_AREA_UNKNOWN);
-            RemoveAllWindowsOnBg(LABEL_WINDOW_BG);
+            u16 i;
+
+            for (i = 0; i < NUM_LABEL_WINDOWS; i++)
+            {
+                if (sPokedexAreaScreen->areaScreenLabelIds[i] != WINDOW_NONE)
+                {
+                    ClearAreaWindowLabel(i);
+                    RemoveWindow(sPokedexAreaScreen->areaScreenLabelIds[i]);
+                    sPokedexAreaScreen->areaScreenLabelIds[i] = WINDOW_NONE;
+                }
+            }
         }
+        DestroyAreaScreenUi();
 
         sPokedexAreaScreen->screenSwitchState[0] = gTasks[taskId].data[1];
         ResetPokedexAreaMapBg();
@@ -965,7 +1018,7 @@ static void CreateAreaMarkerSprites(void)
         y = 8 * (gRegionMapEntries[mapSecId].y) + 28;
         x += 4 * (gRegionMapEntries[mapSecId].width - 1);
         y += 4 * (gRegionMapEntries[mapSecId].height - 1);
-        if (GetRegionMapType(gMapHeader.regionMapSectionId) == REGION_MAP_SEVII123)
+        if (GetViewedRegionMapType() == REGION_MAP_SEVII123)
             y += 8;
         spriteId = CreateSpriteUnchecked(&sAreaMarkerSpriteTemplate, x, y, 0);
         if (spriteId != MAX_SPRITES)
@@ -993,60 +1046,6 @@ static void DestroyAreaScreenSprites(void)
     FreeSpritePaletteByTag(TAG_AREA_MARKER);
     for (i = 0; i < sPokedexAreaScreen->numAreaMarkerSprites; i++)
         DestroySprite(sPokedexAreaScreen->areaMarkerSprites[i]);
-
-    if (!OW_TIME_OF_DAY_ENCOUNTERS)
-    {
-        // Destroy "Area Unknown" sprites
-        FreeSpriteTilesByTag(TAG_AREA_UNKNOWN);
-        FreeSpritePaletteByTag(TAG_AREA_UNKNOWN);
-        for (i = 0; i < ARRAY_COUNT(sPokedexAreaScreen->areaUnknownSprites); i++)
-        {
-            if (sPokedexAreaScreen->areaUnknownSprites[i])
-                DestroySprite(sPokedexAreaScreen->areaUnknownSprites[i]);
-        }
-    }
-}
-
-static void LoadAreaUnknownGraphics(void)
-{
-    struct SpriteSheet spriteSheet = {
-        .data = sPokedexAreaScreen->areaUnknownGraphicsBuffer,
-        .size = sizeof(sPokedexAreaScreen->areaUnknownGraphicsBuffer),
-        .tag = TAG_AREA_UNKNOWN,
-    };
-    DecompressDataWithHeaderWram(gPokedexAreaScreenAreaUnknown_Gfx, sPokedexAreaScreen->areaUnknownGraphicsBuffer);
-    LoadSpriteSheet(&spriteSheet);
-    LoadSpritePalette(&sAreaUnknownSpritePalette);
-}
-
-static void CreateAreaUnknownSprites(void)
-{
-    u16 i;
-
-    if (sPokedexAreaScreen->numOverworldAreas || sPokedexAreaScreen->numSpecialAreas)
-    {
-        // The current species is present on the map, don't create any "Area Unknown" sprites
-        for (i = 0; i < ARRAY_COUNT(sPokedexAreaScreen->areaUnknownSprites); i++)
-            sPokedexAreaScreen->areaUnknownSprites[i] = NULL;
-    }
-    else
-    {
-        // The current species is absent on the map, try to create "Area Unknown" sprites
-        for (i = 0; i < ARRAY_COUNT(sPokedexAreaScreen->areaUnknownSprites); i++)
-        {
-            u8 spriteId = CreateSpriteUnchecked(&sAreaUnknownSpriteTemplate, i * 32 + 160, 140, 0);
-            if (spriteId != MAX_SPRITES)
-            {
-                gSprites[spriteId].oam.tileNum += i * 16;
-                sPokedexAreaScreen->areaUnknownSprites[i] = &gSprites[spriteId];
-            }
-            else
-            {
-                // Failed to create sprite
-                sPokedexAreaScreen->areaUnknownSprites[i] = NULL;
-            }
-        }
-    }
 }
 
 static void LoadHGSSScreenSelectBarSubmenu(void)

@@ -24,6 +24,7 @@
 #include "decompress.h"
 #include "graphics.h"
 #include "sprite.h"
+#include "window.h"
 #include "constants/region_map_sections.h"
 #include "heal_location.h"
 #include "constants/field_specials.h"
@@ -63,7 +64,13 @@ enum {
 enum {
     WIN_MAPSEC_NAME,
     WIN_MAPSEC_NAME_TALL, // For fly destinations with subtitles (just Ever Grande)
-    WIN_FLY_TO_WHERE,
+    WIN_HELP_BAR,
+};
+
+enum {
+    FLY_INFO_BOX_NONE,
+    FLY_INFO_BOX_SHORT,
+    FLY_INFO_BOX_TALL,
 };
 
 struct MultiNameFlyDest
@@ -84,9 +91,8 @@ static EWRAM_DATA struct {
     u8 nameBuffer[0x26]; // never read
     bool8 choseFlyLocation;
     u8 headerSpriteId;
+    u8 infoBoxType;
 } *sFlyMap = NULL;
-
-static bool32 sDrawFlyDestTextWindow;
 
 static u8 ProcessRegionMapInput_Full(void);
 static u8 MoveRegionMapCursor_Full(void);
@@ -106,7 +112,6 @@ static void GetPositionOfCursorWithinMapSec(void);
 static bool8 RegionMap_IsMapSecIdInNextRow(u16 y);
 static void SpriteCB_CursorMapFull(struct Sprite *sprite);
 static void FreeRegionMapCursorSprite(void);
-static void HideRegionMapPlayerIcon(void);
 static void UnhideRegionMapPlayerIcon(void);
 static void SpriteCB_PlayerIconMapZoomed(struct Sprite *sprite);
 static void SpriteCB_PlayerIconMapFull(struct Sprite *sprite);
@@ -115,6 +120,7 @@ static void VBlankCB_FlyMap(void);
 static void CB2_FlyMap(void);
 static void SetFlyMapCallback(void callback(void));
 static void DrawFlyDestTextWindow(void);
+static void UpdateFlyMapHelpBar(void);
 static void LoadFlyDestIcons(void);
 static void CreateFlyDestIcons(void);
 static void DestroyFlyDestIcons(void);
@@ -133,6 +139,7 @@ static const u32 sRegionMapCursorSmallGfxLZ[] = INCGFX_U32("graphics/pokenav/reg
 static const u32 sRegionMapCursorLargeGfxLZ[] = INCGFX_U32("graphics/pokenav/region_map/cursor_large.png", ".4bpp.smol");
 static const u16 sRegionMapSwitchButtonPal[] = INCGFX_U16("graphics/pokenav/region_map/switch_map_icon.png", ".gbapal");
 static const u8 sRegionMapSwitchButtonGfx[] = INCGFX_U8("graphics/pokenav/region_map/switch_map_icon.png", ".4bpp");
+static const u16 sRegionMapInfoWindow_Pal[] = INCGFX_U16("graphics/pokenav/region_map/info_window.pal", ".gbapal");
 static const u16 sRegionMapBg_Pal[] = INCGFX_U16("graphics/pokenav/region_map/map.pal", ".gbapal");
 static const u32 sRegionMapBg_GfxLZ[] = INCGFX_U32("graphics/pokenav/region_map/map.png", ".8bpp.smol", "-num_tiles 233 -Wnum_tiles");
 static const u32 sRegionMapBg_TilemapLZ[] = INCGFX_U32("graphics/pokenav/region_map/map.bin", ".smolTM");
@@ -361,9 +368,6 @@ static const mapsec_u8_t sMapSecIdsOffMap[] =
     MAPSEC_NAVEL_ROCK
 };
 
-static const u16 sRegionMapFramePal[] = INCGFX_U16("graphics/pokenav/region_map/frame.png", ".gbapal");
-static const u32 sRegionMapFrameGfxLZ[] = INCGFX_U32("graphics/pokenav/region_map/frame.png", ".4bpp.smol");
-static const u32 sRegionMapFrameTilemapLZ[] = INCGFX_U32("graphics/pokenav/region_map/frame.bin", ".smolTM");
 static const u16 sFlyTargetIcons_Pal[] = INCGFX_U16("graphics/pokenav/region_map/fly_target_icons.png", ".gbapal");
 static const u32 sFlyTargetIcons_Gfx[] = INCGFX_U32("graphics/pokenav/region_map/fly_target_icons.png", ".4bpp.smol");
 
@@ -546,14 +550,6 @@ static const struct BgTemplate sFlyMapBgTemplates[] =
         .priority = 0
     },
     {
-        .bg = 1,
-        .charBaseIndex = 3,
-        .mapBaseIndex = 30,
-        .screenSize = 0,
-        .paletteMode = 0,
-        .priority = 1
-    },
-    {
         .bg = 2,
         .charBaseIndex = 2,
         .mapBaseIndex = 28,
@@ -568,29 +564,29 @@ static const struct WindowTemplate sFlyMapWindowTemplates[] =
     [WIN_MAPSEC_NAME] = {
         .bg = 0,
         .tilemapLeft = 17,
-        .tilemapTop = 17,
+        .tilemapTop = 16,
         .width = 12,
         .height = 2,
-        .paletteNum = 15,
+        .paletteNum = 11,
         .baseBlock = 0x01
     },
     [WIN_MAPSEC_NAME_TALL] = {
         .bg = 0,
         .tilemapLeft = 17,
-        .tilemapTop = 15,
+        .tilemapTop = 14,
         .width = 12,
         .height = 4,
-        .paletteNum = 15,
+        .paletteNum = 11,
         .baseBlock = 0x19
     },
-    [WIN_FLY_TO_WHERE] = {
+    [WIN_HELP_BAR] = {
         .bg = 0,
-        .tilemapLeft = 1,
+        .tilemapLeft = 0,
         .tilemapTop = 18,
-        .width = 14,
+        .width = 30,
         .height = 2,
-        .paletteNum = 15,
-        .baseBlock = 0x49
+        .paletteNum = 12,
+        .baseBlock = 0x80
     },
     DUMMY_WIN_TEMPLATE
 };
@@ -706,6 +702,82 @@ void DestroyRegionMapHeaderBanner(u8 spriteId)
     DestroySprite(&gSprites[spriteId]);
     FreeSpriteTilesByTag(TAG_MAP_HEADER_TILE);
     FreeSpritePaletteByTag(TAG_MAP_HEADER_PAL);
+}
+
+#define MAP_UI_HELP_BAR_PALETTE 12
+#define MAP_UI_INFO_BOX_PALETTE 11
+#define MAP_UI_INFO_BORDER_PALETTE 13
+#define MAP_UI_INFO_BORDER_TILE 0x300
+
+static const u8 *const sMapHelpBarTexts[] =
+{
+    [MAP_HELP_BAR_CANCEL]        = COMPOUND_STRING("{B_BUTTON}CANCEL"),
+    [MAP_HELP_BAR_SWITCH_CANCEL] = COMPOUND_STRING("{A_BUTTON}SWITCH {B_BUTTON}CANCEL"),
+    [MAP_HELP_BAR_FLY_CANCEL]    = COMPOUND_STRING("{A_BUTTON}FLY {B_BUTTON}CANCEL"),
+    [MAP_HELP_BAR_SWITCH]        = COMPOUND_STRING("{A_BUTTON}SWITCH"),
+};
+
+static const u8 sMapHelpBarTextColors[3] =
+{
+    TEXT_COLOR_RED, TEXT_COLOR_WHITE, TEXT_COLOR_DARK_GRAY
+};
+
+void DrawMapHelpBar(u8 windowId, enum MapHelpBarText textId)
+{
+    FillWindowPixelBuffer(windowId, PIXEL_FILL(4));
+    FillWindowPixelRect(windowId, PIXEL_FILL(5), 0, 0, 240, 1);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 8, 1, sMapHelpBarTextColors, 0, sMapHelpBarTexts[textId]);
+    PutWindowTilemap(windowId);
+    CopyWindowToVram(windowId, COPYWIN_FULL);
+}
+
+void InitMapUi(u8 infoWindowId, u8 helpBarWindowId, enum MapHelpBarText textId)
+{
+    LoadPalette(sRegionMapInfoWindow_Pal, BG_PLTT_ID(MAP_UI_INFO_BOX_PALETTE), PLTT_SIZE_4BPP);
+    LoadUserWindowBorderGfx_(infoWindowId, MAP_UI_INFO_BORDER_TILE, BG_PLTT_ID(MAP_UI_INFO_BORDER_PALETTE));
+    LoadPalette(gPokenavHeader_Pal, BG_PLTT_ID(MAP_UI_HELP_BAR_PALETTE), PLTT_SIZE_4BPP);
+    DrawMapHelpBar(helpBarWindowId, textId);
+}
+
+void PrepareMapInfoBox(u8 windowId)
+{
+    u8 bg = GetWindowAttribute(windowId, WINDOW_BG);
+    u16 left = GetWindowAttribute(windowId, WINDOW_TILEMAP_LEFT);
+    u16 top = GetWindowAttribute(windowId, WINDOW_TILEMAP_TOP);
+    u16 width = GetWindowAttribute(windowId, WINDOW_WIDTH);
+    u16 height = GetWindowAttribute(windowId, WINDOW_HEIGHT);
+
+    FillBgTilemapBufferRect(bg, MAP_UI_INFO_BORDER_TILE + 0, left - 1, top - 1, 1, 1, MAP_UI_INFO_BORDER_PALETTE);
+    FillBgTilemapBufferRect(bg, MAP_UI_INFO_BORDER_TILE + 1, left, top - 1, width, 1, MAP_UI_INFO_BORDER_PALETTE);
+    FillBgTilemapBufferRect(bg, MAP_UI_INFO_BORDER_TILE + 2, left + width, top - 1, 1, 1, MAP_UI_INFO_BORDER_PALETTE);
+    FillBgTilemapBufferRect(bg, MAP_UI_INFO_BORDER_TILE + 3, left - 1, top, 1, height, MAP_UI_INFO_BORDER_PALETTE);
+    FillBgTilemapBufferRect(bg, MAP_UI_INFO_BORDER_TILE + 5, left + width, top, 1, height, MAP_UI_INFO_BORDER_PALETTE);
+    FillWindowPixelBuffer(windowId, PIXEL_FILL(1));
+    PutWindowTilemap(windowId);
+}
+
+void FinishMapInfoBox(u8 windowId)
+{
+    CopyWindowToVram(windowId, COPYWIN_FULL);
+}
+
+void DrawMapInfoBox(u8 windowId, const u8 *text)
+{
+    PrepareMapInfoBox(windowId);
+    AddTextPrinterParameterized(windowId, FONT_NARROW, text, 0, 1, TEXT_SKIP_DRAW, NULL);
+    FinishMapInfoBox(windowId);
+}
+
+void HideMapInfoBox(u8 windowId)
+{
+    u8 bg = GetWindowAttribute(windowId, WINDOW_BG);
+    u16 left = GetWindowAttribute(windowId, WINDOW_TILEMAP_LEFT);
+    u16 top = GetWindowAttribute(windowId, WINDOW_TILEMAP_TOP);
+    u16 width = GetWindowAttribute(windowId, WINDOW_WIDTH);
+    u16 height = GetWindowAttribute(windowId, WINDOW_HEIGHT);
+
+    FillBgTilemapBufferRect(bg, 0, left - 1, top - 1, width + 2, height + 1, 0);
+    CopyBgTilemapBufferToVram(bg);
 }
 
 void InitRegionMap(struct RegionMap *regionMap, bool8 zoomed)
@@ -1654,7 +1726,7 @@ static u8 GetMapsecType(mapsec_u16_t mapSecId)
 
 mapsec_u16_t GetRegionMapSecIdAt(u16 x, u16 y)
 {
-    return GetMapSecIdAtForType(GetRegionMapType(gMapHeader.regionMapSectionId), x, y);
+    return GetMapSecIdAtForType(GetViewedRegionMapType(), x, y);
 }
 
 static mapsec_u16_t CorrectSpecialMapSecId_Internal(mapsec_u16_t mapSecId)
@@ -1953,7 +2025,7 @@ void CreateRegionMapPlayerIcon(u16 tileTag, u16 paletteTag)
     }
 }
 
-static void HideRegionMapPlayerIcon(void)
+void HideRegionMapPlayerIcon(void)
 {
     if (sRegionMap->playerIconSprite != NULL)
     {
@@ -2212,7 +2284,6 @@ void CB2_OpenFlyMap(void)
         gMain.state++;
         break;
     case 3:
-        LoadUserWindowBorderGfx(0, 0x65, BG_PLTT_ID(13));
         ClearScheduledBgCopiesToVram();
         gMain.state++;
         break;
@@ -2223,41 +2294,26 @@ void CB2_OpenFlyMap(void)
         CreateRegionMapSwitchButton(TAG_SWITCH_BUTTON, TAG_SWITCH_BUTTON);
         sFlyMap->mapSecId = sFlyMap->regionMap.mapSecId;
         StringFill(sFlyMap->nameBuffer, CHAR_SPACE, MAP_NAME_LENGTH);
-        sDrawFlyDestTextWindow = TRUE;
+        sFlyMap->infoBoxType = FLY_INFO_BOX_NONE;
+        InitMapUi(WIN_MAPSEC_NAME, WIN_HELP_BAR,
+            IsRegionMapSwitchButtonUnderCursor() ? MAP_HELP_BAR_SWITCH_CANCEL : MAP_HELP_BAR_FLY_CANCEL);
         DrawFlyDestTextWindow();
         gMain.state++;
         break;
     case 5:
-        DecompressDataWithHeaderVram(sRegionMapFrameGfxLZ, (u16 *)BG_CHAR_ADDR(3));
-        gMain.state++;
-        break;
-    case 6:
-        DecompressDataWithHeaderVram(sRegionMapFrameTilemapLZ, (u16 *)BG_SCREEN_ADDR(30));
-        gMain.state++;
-        break;
-    case 7:
-        LoadPalette(sRegionMapFramePal, BG_PLTT_ID(1), sizeof(sRegionMapFramePal));
-        PutWindowTilemap(WIN_FLY_TO_WHERE);
-        FillWindowPixelBuffer(WIN_FLY_TO_WHERE, PIXEL_FILL(0));
-        AddTextPrinterParameterized(WIN_FLY_TO_WHERE, FONT_NORMAL, gText_FlyToWhere, 0, 1, 0, NULL);
-        ScheduleBgCopyTilemapToVram(0);
-        gMain.state++;
-        break;
-    case 8:
         LoadFlyDestIcons();
         sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
         gMain.state++;
         break;
-    case 9:
+    case 6:
         BlendPalettes(PALETTES_ALL, 16, 0);
         SetVBlankCallback(VBlankCB_FlyMap);
         gMain.state++;
         break;
-    case 10:
+    case 7:
         SetGpuReg(REG_OFFSET_BLDCNT, 0);
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_OBJ_ON);
         ShowBg(0);
-        ShowBg(1);
         ShowBg(2);
         SetFlyMapCallback(CB_FadeInFlyMap);
         SetMainCallback2(CB2_FlyMap);
@@ -2287,58 +2343,56 @@ static void SetFlyMapCallback(void callback(void))
     sFlyMap->state = 0;
 }
 
+static void UpdateFlyMapHelpBar(void)
+{
+    DrawMapHelpBar(WIN_HELP_BAR,
+        IsRegionMapSwitchButtonUnderCursor() ? MAP_HELP_BAR_SWITCH_CANCEL : MAP_HELP_BAR_FLY_CANCEL);
+}
+
 static void DrawFlyDestTextWindow(void)
 {
     u16 i;
-    bool32 namePrinted;
-    const u8 *name;
+    const u8 *name = NULL;
+    u8 newType = FLY_INFO_BOX_NONE;
 
-    if (sFlyMap->regionMap.mapSecType > MAPSECTYPE_NONE && sFlyMap->regionMap.mapSecType < NUM_MAPSEC_TYPES)
+    if (sFlyMap->regionMap.mapSecType > MAPSECTYPE_NONE
+     && sFlyMap->regionMap.mapSecType < NUM_MAPSEC_TYPES)
     {
-        namePrinted = FALSE;
+        newType = FLY_INFO_BOX_SHORT;
         for (i = 0; i < ARRAY_COUNT(sMultiNameFlyDestinations); i++)
         {
             if (sFlyMap->regionMap.mapSecId == sMultiNameFlyDestinations[i].mapSecId)
             {
                 if (FlagGet(sMultiNameFlyDestinations[i].flag))
                 {
-                    StringLength(sMultiNameFlyDestinations[i].name[sFlyMap->regionMap.posWithinMapSec]);
-                    namePrinted = TRUE;
-                    ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME, FALSE);
-                    DrawStdFrameWithCustomTileAndPalette(WIN_MAPSEC_NAME_TALL, FALSE, 101, 13);
-                    AddTextPrinterParameterized(WIN_MAPSEC_NAME_TALL, FONT_NORMAL, sFlyMap->regionMap.mapSecName, 0, 1, 0, NULL);
                     name = sMultiNameFlyDestinations[i].name[sFlyMap->regionMap.posWithinMapSec];
-                    AddTextPrinterParameterized(WIN_MAPSEC_NAME_TALL, FONT_NORMAL, name, GetStringRightAlignXOffset(FONT_NORMAL, name, 96), 17, 0, NULL);
-                    ScheduleBgCopyTilemapToVram(0);
-                    sDrawFlyDestTextWindow = TRUE;
+                    newType = FLY_INFO_BOX_TALL;
                 }
                 break;
             }
         }
-        if (!namePrinted)
-        {
-            if (sDrawFlyDestTextWindow == TRUE)
-            {
-                ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME_TALL, FALSE);
-                DrawStdFrameWithCustomTileAndPalette(WIN_MAPSEC_NAME, FALSE, 101, 13);
-            }
-            else
-            {
-                // Window is already drawn, just empty it
-                FillWindowPixelBuffer(WIN_MAPSEC_NAME, PIXEL_FILL(1));
-            }
-            AddTextPrinterParameterized(WIN_MAPSEC_NAME, FONT_NORMAL, sFlyMap->regionMap.mapSecName, 0, 1, 0, NULL);
-            ScheduleBgCopyTilemapToVram(0);
-            sDrawFlyDestTextWindow = FALSE;
-        }
     }
-    else
+
+    if (sFlyMap->infoBoxType != newType)
     {
-        // Selection is on MAPSECTYPE_NONE, hide the fly destination text window
-        ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME_TALL, FALSE);
-        ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME, FALSE);
-        ScheduleBgCopyTilemapToVram(0);
-        sDrawFlyDestTextWindow = TRUE;
+        if (sFlyMap->infoBoxType == FLY_INFO_BOX_SHORT)
+            HideMapInfoBox(WIN_MAPSEC_NAME);
+        else if (sFlyMap->infoBoxType == FLY_INFO_BOX_TALL)
+            HideMapInfoBox(WIN_MAPSEC_NAME_TALL);
+        sFlyMap->infoBoxType = newType;
+    }
+
+    if (newType == FLY_INFO_BOX_TALL)
+    {
+        PrepareMapInfoBox(WIN_MAPSEC_NAME_TALL);
+        AddTextPrinterParameterized(WIN_MAPSEC_NAME_TALL, FONT_NARROW, sFlyMap->regionMap.mapSecName, 0, 1, TEXT_SKIP_DRAW, NULL);
+        AddTextPrinterParameterized(WIN_MAPSEC_NAME_TALL, FONT_NARROW, name,
+            GetStringRightAlignXOffset(FONT_NARROW, name, 96), 17, TEXT_SKIP_DRAW, NULL);
+        FinishMapInfoBox(WIN_MAPSEC_NAME_TALL);
+    }
+    else if (newType == FLY_INFO_BOX_SHORT)
+    {
+        DrawMapInfoBox(WIN_MAPSEC_NAME, sFlyMap->regionMap.mapSecName);
     }
 }
 
@@ -2691,6 +2745,7 @@ static void CB_HandleFlyMapInput(void)
             break;
         case MAP_INPUT_MOVE_END:
             DrawFlyDestTextWindow();
+            UpdateFlyMapHelpBar();
             break;
         case MAP_INPUT_A_BUTTON:
             if (IsRegionMapSwitchButtonUnderCursor())
@@ -2734,6 +2789,7 @@ static void CB_SwitchFlyMap(void)
             CreateFlyDestIcons();
             TryCreateRedOutlineFlyDestIcons();
             DrawFlyDestTextWindow();
+            UpdateFlyMapHelpBar();
             BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
             sFlyMap->state++;
         }

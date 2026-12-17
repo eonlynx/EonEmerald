@@ -30,6 +30,7 @@
 
 enum {
     WIN_MAPSEC_NAME,
+    WIN_HELP_BAR,
 };
 
 enum {
@@ -52,6 +53,7 @@ static void VBCB_FieldUpdateRegionMap(void);
 static void MCB2_FieldUpdateRegionMap(void);
 static void FieldUpdateRegionMap(void);
 static void PrintRegionMapSecName();
+static void UpdateFieldMapHelpBar(void);
 
 static const struct BgTemplate sFieldRegionMapBgTemplates[] = {
     {
@@ -78,11 +80,20 @@ static const struct WindowTemplate sFieldRegionMapWindowTemplates[] =
     [WIN_MAPSEC_NAME] = {
         .bg = 0,
         .tilemapLeft = 17,
-        .tilemapTop = 17,
+        .tilemapTop = 16,
         .width = 12,
         .height = 2,
-        .paletteNum = 15,
+        .paletteNum = 11,
         .baseBlock = 1
+    },
+    [WIN_HELP_BAR] = {
+        .bg = 0,
+        .tilemapLeft = 0,
+        .tilemapTop = 18,
+        .width = 30,
+        .height = 2,
+        .paletteNum = 12,
+        .baseBlock = 0x80
     },
     DUMMY_WIN_TEMPLATE
 };
@@ -114,7 +125,6 @@ static void MCB2_InitRegionMapRegisters(void)
     InitBgsFromTemplates(1, sFieldRegionMapBgTemplates, ARRAY_COUNT(sFieldRegionMapBgTemplates));
     InitWindows(sFieldRegionMapWindowTemplates);
     DeactivateAllTextPrinters();
-    LoadUserWindowBorderGfx(0, 0x27, BG_PLTT_ID(13));
     ClearScheduledBgCopiesToVram();
     SetMainCallback2(MCB2_FieldUpdateRegionMap);
     SetVBlankCallback(VBCB_FieldUpdateRegionMap);
@@ -149,6 +159,8 @@ static void FieldUpdateRegionMap(void)
         sFieldRegionMapHandler->state++;
         break;
     case 1:
+        InitMapUi(WIN_MAPSEC_NAME, WIN_HELP_BAR,
+            IsRegionMapSwitchButtonUnderCursor() ? MAP_HELP_BAR_SWITCH_CANCEL : MAP_HELP_BAR_CANCEL);
         PrintRegionMapSecName();
         BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
         sFieldRegionMapHandler->state++;
@@ -170,6 +182,7 @@ static void FieldUpdateRegionMap(void)
         {
         case MAP_INPUT_MOVE_END:
                 PrintRegionMapSecName();
+                UpdateFieldMapHelpBar();
                 break;
         case MAP_INPUT_A_BUTTON:
                 if (IsRegionMapSwitchButtonUnderCursor())
@@ -216,6 +229,7 @@ static void FieldUpdateRegionMap(void)
             DestroyRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
             sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
             PrintRegionMapSecName();
+            UpdateFieldMapHelpBar();
             BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
             sFieldRegionMapHandler->state = 8;
         }
@@ -227,22 +241,22 @@ static void FieldUpdateRegionMap(void)
     }
 }
 
+static void UpdateFieldMapHelpBar(void)
+{
+    DrawMapHelpBar(WIN_HELP_BAR,
+        IsRegionMapSwitchButtonUnderCursor() ? MAP_HELP_BAR_SWITCH_CANCEL : MAP_HELP_BAR_CANCEL);
+}
+
 static void PrintRegionMapSecName(void)
 {
     if (sFieldRegionMapHandler->regionMap.mapSecType != MAPSECTYPE_NONE)
     {
-        if (!sFieldRegionMapHandler->mapSecNameWindowVisible)
-        {
-            DrawStdFrameWithCustomTileAndPalette(WIN_MAPSEC_NAME, FALSE, 0x27, 0xd);
-            sFieldRegionMapHandler->mapSecNameWindowVisible = TRUE;
-        }
-        FillWindowPixelBuffer(WIN_MAPSEC_NAME, PIXEL_FILL(1));
-        AddTextPrinterParameterized(WIN_MAPSEC_NAME, FONT_NORMAL, sFieldRegionMapHandler->regionMap.mapSecName, 0, 1, 0, NULL);
-        ScheduleBgCopyTilemapToVram(WIN_MAPSEC_NAME);
+        DrawMapInfoBox(WIN_MAPSEC_NAME, sFieldRegionMapHandler->regionMap.mapSecName);
+        sFieldRegionMapHandler->mapSecNameWindowVisible = TRUE;
     }
     else if (sFieldRegionMapHandler->mapSecNameWindowVisible)
     {
-        ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME, TRUE);
+        HideMapInfoBox(WIN_MAPSEC_NAME);
         sFieldRegionMapHandler->mapSecNameWindowVisible = FALSE;
     }
 }

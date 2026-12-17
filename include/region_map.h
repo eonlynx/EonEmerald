@@ -129,10 +129,24 @@ bool8 UpdateRegionMapZoom(void);
 void FreeRegionMapIconResources(void);
 mapsec_u16_t GetRegionMapSecIdAt(u16 x, u16 y);
 void CreateRegionMapPlayerIcon(u16 tileTag, u16 paletteTag);
+void HideRegionMapPlayerIcon(void);
 void CreateRegionMapCursor(u16 tileTag, u16 paletteTag);
 void CreateRegionMapSwitchButton(u16 tileTag, u16 paletteTag);
 u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset);
 void DestroyRegionMapHeaderBanner(u8 spriteId);
+enum MapHelpBarText
+{
+    MAP_HELP_BAR_CANCEL,
+    MAP_HELP_BAR_SWITCH_CANCEL,
+    MAP_HELP_BAR_FLY_CANCEL,
+    MAP_HELP_BAR_SWITCH,
+};
+void DrawMapHelpBar(u8 windowId, enum MapHelpBarText textId);
+void InitMapUi(u8 infoWindowId, u8 helpBarWindowId, enum MapHelpBarText textId);
+void PrepareMapInfoBox(u8 windowId);
+void FinishMapInfoBox(u8 windowId);
+void DrawMapInfoBox(u8 windowId, const u8 *text);
+void HideMapInfoBox(u8 windowId);
 bool8 IsRegionMapSwitchButtonUnderCursor(void);
 bool8 ToggleRegionMapViewType(void);
 void ReloadRegionMapTypeGfxSync(void);
