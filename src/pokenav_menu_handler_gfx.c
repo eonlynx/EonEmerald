@@ -35,12 +35,14 @@
 #define OPTION_SELECTED_X  130
 #define OPTION_EXIT_X      (DISPLAY_WIDTH + 16)
 
-// Switch Off is anchored to the left edge and grows to the right when selected,
-// mirroring the right-side options. Its default visible width matches the
-// MAIN MENU header (88 px).
+// Left-side options are anchored to the left edge and grow to the right when
+// selected, mirroring the right-side options. Their default visible width
+// matches the MAIN MENU header (88 px), and they sit at the same bottom row as
+// Switch Off.
 #define OPTION_LEFT_DEFAULT_X  -24
 #define OPTION_LEFT_SELECTED_X -14
 #define OPTION_LEFT_EXIT_X     -112
+#define OPTION_LEFT_Y          122
 
 struct Pokenav_MenuGfx
 {
@@ -262,15 +264,15 @@ struct
     },
     [POKENAV_MENU_TYPE_CONDITION_SEARCH] =
     {
-        .yStart = 40,
-        .deltaY = 16,
+        .yStart = 42,
+        .deltaY = 20,
         .gfx = {
-            sOptionsLabelGfx_Cool,
-            sOptionsLabelGfx_Beauty,
-            sOptionsLabelGfx_Cute,
-            sOptionsLabelGfx_Smart,
-            sOptionsLabelGfx_Tough,
-            sOptionsLabelGfx_Cancel
+            [0] = sOptionsLabelGfx_Cool,
+            [1] = sOptionsLabelGfx_Beauty,
+            [2] = sOptionsLabelGfx_Cute,
+            [3] = sOptionsLabelGfx_Smart,
+            [4] = sOptionsLabelGfx_Tough,
+            [POKENAV_CONDITION_SEARCH_CANCEL_POS] = sOptionsLabelGfx_CancelLeft
         }
     },
 };
@@ -533,7 +535,7 @@ static u32 LoopedTask_OpenMenu(s32 state)
         switch (GetPokenavMenuType())
         {
         case POKENAV_MENU_TYPE_CONDITION_SEARCH:
-            LoadLeftHeaderGfxForIndex(7);
+            LoadLeftHeaderGfxForIndex(POKENAV_GFX_SEARCH_MENU);
             // fallthrough
         case POKENAV_MENU_TYPE_CONDITION:
             LoadLeftHeaderGfxForIndex(1);
@@ -549,7 +551,7 @@ static u32 LoopedTask_OpenMenu(s32 state)
         switch (GetPokenavMenuType())
         {
         case POKENAV_MENU_TYPE_CONDITION_SEARCH:
-            ShowLeftHeaderGfx(7, FALSE, FALSE);
+            ShowLeftHeaderGfx(POKENAV_GFX_SEARCH_MENU, FALSE, FALSE);
             // fallthrough
         case POKENAV_MENU_TYPE_CONDITION:
             ShowLeftHeaderGfx(1, FALSE, FALSE);
@@ -680,12 +682,12 @@ static u32 LoopedTask_OpenConditionSearchMenu(s32 state)
     case 1:
         if (AreMenuOptionSpritesMoving())
             return LT_PAUSE;
-        LoadLeftHeaderGfxForIndex(7);
+        LoadLeftHeaderGfxForIndex(POKENAV_GFX_SEARCH_MENU);
         DrawCurrentMenuOptionLabels();
         return LT_INC_AND_PAUSE;
     case 2:
         StartOptionAnimations_Enter();
-        ShowLeftHeaderGfx(7, FALSE, FALSE);
+        ShowLeftHeaderGfx(POKENAV_GFX_SEARCH_MENU, FALSE, FALSE);
         PrintCurrentOptionDescription();
         return LT_INC_AND_PAUSE;
     case 3:
@@ -897,12 +899,14 @@ static void DrawOptionLabelGfx(const u16 *const *optionGfx, s32 yPos, s32 deltaY
     {
         if (*optionGfx != NULL)
         {
+            s32 optionY = IsLeftSideOption(i) ? OPTION_LEFT_Y : yPos;
+
             for (j = 0; j < NUM_OPTION_SUBSPRITES; j++)
             {
                 gfx->iconSprites[i][j]->oam.tileNum = (*optionGfx)[0] + baseTile + 8 * j;
                 gfx->iconSprites[i][j]->oam.paletteNum = IndexOfSpritePaletteTag((*optionGfx)[1] + PALTAG_OPTIONS_START);
                 gfx->iconSprites[i][j]->invisible = TRUE;
-                gfx->iconSprites[i][j]->y = yPos;
+                gfx->iconSprites[i][j]->y = optionY;
                 gfx->iconSprites[i][j]->x = GetOptionDefaultX(i);
                 gfx->iconSprites[i][j]->x2 = 32 * j;
             }
@@ -927,6 +931,9 @@ static bool32 IsLeftSideOption(s32 index)
 
     if (menuType == POKENAV_MENU_TYPE_CONDITION)
         return index == POKENAV_CONDITION_CANCEL_POS;
+
+    if (menuType == POKENAV_MENU_TYPE_CONDITION_SEARCH)
+        return index == POKENAV_CONDITION_SEARCH_CANCEL_POS;
 
     return (menuType == POKENAV_MENU_TYPE_DEFAULT
          || menuType == POKENAV_MENU_TYPE_UNLOCK_MC
@@ -1426,7 +1433,10 @@ static void SetMenuOptionGlow(void)
     struct Pokenav_MenuGfx *gfx = GetSubstructPtr(POKENAV_SUBSTRUCT_MENU_GFX);
     int menuType = gfx->menuType;
     int cursorPos = GetPokenavCursorPos();
-    int r4 = sPokenavMenuOptionLabelGfx[menuType].deltaY * cursorPos + sPokenavMenuOptionLabelGfx[menuType].yStart - 8;
+    int yPos = IsLeftSideOption(cursorPos)
+        ? OPTION_LEFT_Y
+        : sPokenavMenuOptionLabelGfx[menuType].deltaY * cursorPos + sPokenavMenuOptionLabelGfx[menuType].yStart;
+    int r4 = yPos - 8;
     u16 glowRange = IsLeftSideOption(cursorPos)
         ? WIN_RANGE(0, OPTION_LEFT_SELECTED_X - 16 + NUM_OPTION_SUBSPRITES * 32)
         : WIN_RANGE(OPTION_SELECTED_X - 16, DISPLAY_WIDTH);

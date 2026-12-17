@@ -25,7 +25,6 @@ static void ReturnToConditionMenu(struct Pokenav_Menu *);
 static void ReturnToMainMenu(struct Pokenav_Menu *);
 static u32 GetMenuId(struct Pokenav_Menu *);
 static void SetMenuIdAndCB(struct Pokenav_Menu *, u32);
-static u32 CB2_ReturnToConditionMenu(struct Pokenav_Menu *);
 static u32 CB2_ReturnToMainMenu(struct Pokenav_Menu *);
 static u32 HandleConditionSearchMenuInput(struct Pokenav_Menu *);
 static u32 HandleConditionMenuInput(struct Pokenav_Menu *);
@@ -81,12 +80,12 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
     },
     [POKENAV_MENU_TYPE_CONDITION_SEARCH] =
     {
-        POKENAV_MENUITEM_CONDITION_SEARCH_COOL,
-        POKENAV_MENUITEM_CONDITION_SEARCH_BEAUTY,
-        POKENAV_MENUITEM_CONDITION_SEARCH_CUTE,
-        POKENAV_MENUITEM_CONDITION_SEARCH_SMART,
-        POKENAV_MENUITEM_CONDITION_SEARCH_TOUGH,
-        POKENAV_MENUITEM_CONDITION_SEARCH_CANCEL
+        [0] = POKENAV_MENUITEM_CONDITION_SEARCH_COOL,
+        [1] = POKENAV_MENUITEM_CONDITION_SEARCH_BEAUTY,
+        [2] = POKENAV_MENUITEM_CONDITION_SEARCH_CUTE,
+        [3] = POKENAV_MENUITEM_CONDITION_SEARCH_SMART,
+        [4] = POKENAV_MENUITEM_CONDITION_SEARCH_TOUGH,
+        [POKENAV_CONDITION_SEARCH_CANCEL_POS] = POKENAV_MENUITEM_CONDITION_SEARCH_CANCEL
     },
 };
 
@@ -452,18 +451,9 @@ static u32 HandleConditionSearchMenuInput(struct Pokenav_Menu *menu)
     }
     if (JOY_NEW(B_BUTTON))
     {
-        if (menu->cursorPos != sLastCursorPositions[menu->menuType])
-        {
-            menu->cursorPos = sLastCursorPositions[menu->menuType];
-            menu->callback = CB2_ReturnToConditionMenu;
-            return POKENAV_MENU_FUNC_MOVE_CURSOR;
-        }
-        else
-        {
-            PlaySE(SE_SELECT);
-            ReturnToConditionMenu(menu);
-            return POKENAV_MENU_FUNC_RETURN_TO_CONDITION;
-        }
+        PlaySE(SE_SELECT);
+        ReturnToConditionMenu(menu);
+        return POKENAV_MENU_FUNC_RETURN_TO_CONDITION;
     }
     return POKENAV_MENU_FUNC_NONE;
 }
@@ -472,12 +462,6 @@ static u32 CB2_ReturnToMainMenu(struct Pokenav_Menu *menu)
 {
     ReturnToMainMenu(menu);
     return POKENAV_MENU_FUNC_RETURN_TO_MAIN;
-}
-
-static u32 CB2_ReturnToConditionMenu(struct Pokenav_Menu *menu)
-{
-    ReturnToConditionMenu(menu);
-    return POKENAV_MENU_FUNC_RETURN_TO_CONDITION;
 }
 
 static void SetMenuIdAndCB(struct Pokenav_Menu *menu, u32 menuId)
@@ -560,6 +544,48 @@ static bool32 UpdateMainMenuCursorPos(struct Pokenav_Menu *menu)
     return TRUE;
 }
 
+static bool32 UpdateConditionSearchMenuCursorPos(struct Pokenav_Menu *menu)
+{
+    s32 newPos = menu->cursorPos;
+    const s32 lastRightPos = POKENAV_CONDITION_SEARCH_CANCEL_POS - 1;
+
+    if (JOY_NEW(DPAD_LEFT))
+    {
+        if (menu->cursorPos != POKENAV_CONDITION_SEARCH_CANCEL_POS)
+            newPos = POKENAV_CONDITION_SEARCH_CANCEL_POS;
+    }
+    else if (JOY_NEW(DPAD_RIGHT))
+    {
+        if (menu->cursorPos == POKENAV_CONDITION_SEARCH_CANCEL_POS)
+            newPos = 0;
+    }
+    else if (JOY_NEW(DPAD_UP))
+    {
+        if (menu->cursorPos == 0)
+            newPos = lastRightPos;
+        else if (menu->cursorPos <= lastRightPos)
+            newPos--;
+    }
+    else if (JOY_NEW(DPAD_DOWN))
+    {
+        if (menu->cursorPos == lastRightPos)
+            newPos = 0;
+        else if (menu->cursorPos < lastRightPos)
+            newPos++;
+    }
+    else
+    {
+        return FALSE;
+    }
+
+    if (newPos == menu->cursorPos)
+        return FALSE;
+
+    menu->cursorPos = newPos;
+    menu->currMenuItem = sMenuItems[menu->menuType][menu->cursorPos];
+    return TRUE;
+}
+
 static bool32 UpdateMenuCursorPos(struct Pokenav_Menu *menu)
 {
     if (IsMainMenuType(menu->menuType))
@@ -588,6 +614,9 @@ static bool32 UpdateMenuCursorPos(struct Pokenav_Menu *menu)
             return FALSE;
         }
     }
+
+    if (menu->menuType == POKENAV_MENU_TYPE_CONDITION_SEARCH)
+        return UpdateConditionSearchMenuCursorPos(menu);
 
     if (JOY_NEW(DPAD_UP))
     {
