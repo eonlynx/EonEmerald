@@ -786,6 +786,11 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         HideBg(3);
         HideBg(2);
         HideBg(0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_CHARBASEINDEX, 0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_MAPBASEINDEX, 12);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_SCREENSIZE, 0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_PALETTEMODE, 0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_PRIORITY, 0);
         FillBgTilemapBufferRect(HELP_BAR_BG, 0, 0, 0, 32, 32, 0);
         DeactivateAllTextPrinters();
         ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
@@ -863,6 +868,12 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         sPokedexAreaScreen->headerSpriteId = MAX_SPRITES;
         ResetDrawAreaGlowState();
         HideBg(2);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_CHARBASEINDEX, 0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_MAPBASEINDEX, 12);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_SCREENSIZE, 0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_PALETTEMODE, 0);
+        SetBgAttribute(HELP_BAR_BG, BG_ATTR_PRIORITY, 0);
+        ShowBg(HELP_BAR_BG);
         DeactivateAllTextPrinters();
         ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         sPokedexAreaScreen->regionMap.viewedMapType = sPokedexAreaMapType;
