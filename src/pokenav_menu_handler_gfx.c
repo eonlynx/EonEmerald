@@ -36,9 +36,10 @@
 #define OPTION_EXIT_X      (DISPLAY_WIDTH + 16)
 
 // Switch Off is anchored to the left edge and grows to the right when selected,
-// mirroring the right-side options.
-#define OPTION_LEFT_DEFAULT_X  4
-#define OPTION_LEFT_SELECTED_X 14
+// mirroring the right-side options. Its default visible width matches the
+// MAIN MENU header (88 px).
+#define OPTION_LEFT_DEFAULT_X  -24
+#define OPTION_LEFT_SELECTED_X -14
 #define OPTION_LEFT_EXIT_X     -112
 
 struct Pokenav_MenuGfx
@@ -1384,10 +1385,14 @@ static void SetMenuOptionGlow(void)
     int menuType = GetPokenavMenuType();
     int cursorPos = GetPokenavCursorPos();
     int r4 = sPokenavMenuOptionLabelGfx[menuType].deltaY * cursorPos + sPokenavMenuOptionLabelGfx[menuType].yStart - 8;
+    u16 glowRange = IsLeftSideOption(cursorPos)
+        ? WIN_RANGE(0, OPTION_LEFT_SELECTED_X - 16 + NUM_OPTION_SUBSPRITES * 32)
+        : WIN_RANGE(OPTION_SELECTED_X - 16, DISPLAY_WIDTH);
+
     CpuFill16(0, gScanlineEffectRegBuffers[0], DISPLAY_HEIGHT * 2);
     CpuFill16(0, gScanlineEffectRegBuffers[1], DISPLAY_HEIGHT * 2);
-    CpuFill16(RGB(16, 23, 28), &gScanlineEffectRegBuffers[0][r4], 0x20);
-    CpuFill16(RGB(16, 23, 28), &gScanlineEffectRegBuffers[1][r4], 0x20);
+    CpuFill16(glowRange, &gScanlineEffectRegBuffers[0][r4], 0x20);
+    CpuFill16(glowRange, &gScanlineEffectRegBuffers[1][r4], 0x20);
 }
 
 void ResetBldCnt_(void)
