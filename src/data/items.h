@@ -2294,8 +2294,8 @@ const struct ItemInfo gItemsInfo[] =
         .fieldUseFunc = ItemUseOutOfBattle_AlteringCaveLure,
         .secondaryId = 1,
         .flingPower = 30,
-        .iconPic = gItemIcon_Repel,
-        .iconPalette = gItemIconPalette_Repel,
+        .iconPic = gItemIcon_Lure,
+        .iconPalette = gItemIconPalette_NormalLure,
     },
 
     [ITEM_WATER_LURE] =

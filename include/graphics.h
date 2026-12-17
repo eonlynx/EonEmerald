@@ -575,6 +575,7 @@ extern const u16 gItemIconPalette_SuperLure[];
 extern const u16 gItemIconPalette_MaxLure[];
 extern const u16 gItemIconPalette_WaterLure[];
 extern const u16 gItemIconPalette_RockLure[];
+extern const u16 gItemIconPalette_NormalLure[];
 extern const u32 gItemIcon_EscapeRope[];
 extern const u16 gItemIconPalette_EscapeRope[];
 // X Items
