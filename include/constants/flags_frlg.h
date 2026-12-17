@@ -2514,6 +2514,13 @@
 #define FLAG_VISITED_MOSSDEEP_CITY                  0
 #define FLAG_VISITED_SOOTOPOLIS_CITY                0
 #define FLAG_VISITED_EVER_GRANDE_CITY               0
+#define FLAG_VISITED_ONE_ISLAND                     0
+#define FLAG_VISITED_THREE_ISLAND                   0
+#define FLAG_VISITED_FOUR_ISLAND                    0
+#define FLAG_VISITED_FIVE_ISLAND                    0
+#define FLAG_VISITED_SIX_ISLAND                     0
+#define FLAG_VISITED_SEVEN_ISLAND                   0
+#define FLAG_VISITED_INDIGO_PLATEAU                 0
 
 #define FLAG_SYS_WEATHER_CTRL                       0
 #define FLAG_SYS_CYCLING_ROAD                       0

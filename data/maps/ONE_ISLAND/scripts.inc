@@ -2,6 +2,7 @@ ONE_ISLAND_MapScripts::
 	map_script MAP_SCRIPT_ON_TRANSITION, OneIsland_PokemonCenter_1F_OnTransition
 	.byte 0
 OneIsland_PokemonCenter_1F_OnTransition::
+	setflag FLAG_VISITED_ONE_ISLAND
 	setrespawn HEAL_LOCATION_ONE_ISLAND
 	end
 	

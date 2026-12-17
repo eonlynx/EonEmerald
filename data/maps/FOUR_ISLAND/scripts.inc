@@ -5,6 +5,7 @@ FOUR_ISLAND_MapScripts::
 	.byte 0
 	
 FourIsland_PokemonCenter_1F_OnTransition::
+	setflag FLAG_VISITED_FOUR_ISLAND
 	setrespawn HEAL_LOCATION_FOUR_ISLAND
 	end
 

@@ -21,6 +21,11 @@ static const u16 sKantoSubregionMapsecs[KANTO_SUBREGION_COUNT][30] = {
         MAPSEC_BERRY_FOREST,
         MAPSEC_THREE_ISLE_PATH,
         MAPSEC_EMBER_SPA,
+        MAPSEC_SEVII_ISLE_6,
+#if !IS_FRLG
+        MAPSEC_ROUTE_8,
+        MAPSEC_ROUTE_14,
+#endif
         MAPSEC_NONE
     },
     [KANTO_SUBREGION_SEVII45] =
@@ -35,6 +40,9 @@ static const u16 sKantoSubregionMapsecs[KANTO_SUBREGION_COUNT][30] = {
         MAPSEC_ICEFALL_CAVE,
         MAPSEC_ROCKET_WAREHOUSE,
         MAPSEC_LOST_CAVE,
+#if !IS_FRLG
+        MAPSEC_POKEMON_MANSION,
+#endif
         MAPSEC_NONE
     },
     [KANTO_SUBREGION_SEVII67] =
@@ -66,6 +74,9 @@ static const u16 sKantoSubregionMapsecs[KANTO_SUBREGION_COUNT][30] = {
         MAPSEC_SCUFIB_CHAMBER,
         MAPSEC_RIXY_CHAMBER,
         MAPSEC_VIAPOIS_CHAMBER,
+#if !IS_FRLG
+        MAPSEC_INDIGO_PLATEAU,
+#endif
         MAPSEC_NONE
     }
 };

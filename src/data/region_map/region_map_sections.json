@@ -869,8 +869,8 @@
     {
       "id": "MAPSEC_ROUTE_8",
       "name": "Thunder Path",
-      "x": 20,
-      "y": 1,
+      "x": 17,
+      "y": 3,
       "width": 1,
       "height": 1
     },
@@ -917,8 +917,8 @@
     {
       "id": "MAPSEC_ROUTE_14",
       "name": "Purity Forest",
-      "x": 20,
-      "y": 0,
+      "x": 23,
+      "y": 2,
       "width": 1,
       "height": 1
     },
@@ -1087,8 +1087,8 @@
     {
       "id": "MAPSEC_POKEMON_MANSION",
       "name": "Island Warehouse",
-      "x": 26,
-      "y": 2,
+      "x": 23,
+      "y": 8,
       "width": 1,
       "height": 1
     },

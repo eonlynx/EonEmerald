@@ -78,6 +78,7 @@ ThreeIsland_Mart_EventScript_Youngster::
 	end
 
 ThreeIsland_PokemonCenter_1F_OnTransition::
+	setflag FLAG_VISITED_THREE_ISLAND
 	setrespawn HEAL_LOCATION_THREE_ISLAND
 	end
 	

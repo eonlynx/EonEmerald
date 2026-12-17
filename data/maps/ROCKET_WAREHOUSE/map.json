@@ -3,7 +3,7 @@
   "name": "ROCKET_WAREHOUSE",
   "layout": "LAYOUT_ROCKET_WAREHOUSE",
   "music": "MUS_RG_SEVII_ROUTE",
-  "region_map_section": "MAPSEC_GREEN_PATH",
+  "region_map_section": "MAPSEC_ROCKET_WAREHOUSE",
   "requires_flash": false,
   "weather": "WEATHER_NONE",
   "map_type": "MAP_TYPE_INDOOR",

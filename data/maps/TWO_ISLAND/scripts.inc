@@ -3,6 +3,7 @@ TWO_ISLAND_MapScripts::
 	.byte 0
 	
 TwoIsland_PokemonCenter_1F_OnTransition::
+	setflag FLAG_VISITED_TWO_ISLAND
 	setrespawn HEAL_LOCATION_TWO_ISLAND
 	end
 	

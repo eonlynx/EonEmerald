@@ -3,6 +3,7 @@ SIX_ISLAND_MapScripts::
 	.byte 0
 	
 SixIsland_PokemonCenter_1F_OnTransition::
+	setflag FLAG_VISITED_SIX_ISLAND
 	setrespawn HEAL_LOCATION_SIX_ISLAND
 	end
 	

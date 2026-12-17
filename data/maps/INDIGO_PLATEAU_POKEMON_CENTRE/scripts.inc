@@ -4,5 +4,6 @@ INDIGO_PLATEAU_POKEMON_CENTRE_MapScripts::
 	.byte 0
 	
 INDIGO_PLATEAU_PokemonLeague_1F_OnTransition:
+	setflag FLAG_VISITED_INDIGO_PLATEAU
 	setrespawn HEAL_LOCATION_INDIGO_PLATEAU
 	end

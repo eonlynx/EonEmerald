@@ -1257,7 +1257,7 @@
 #define FLAG_UNUSED_0x4B3                                           0x4B3 // Unused Flag
 #define FLAG_UNUSED_0x4B4                                           0x4B4 // Unused Flag
 #define FLAG_UNUSED_0x4B5                                           0x4B5 // Unused Flag
-#define FLAG_UNUSED_0x4B6                                           0x4B6 // Unused Flag
+#define FLAG_VISITED_ONE_ISLAND                                           0x4B6
 #define FLAG_DEFEATED_MICHAEL                                           0x4B7 // Unused Flag
 #define FLAG_DEFEATED_DJ                                           0x4B8 // Unused Flag
 #define FLAG_DEFEATED_JL                                           0x4B9 // Unused Flag

@@ -1510,6 +1510,18 @@ static const u16 sLocationFlags[] =
     FLAG_VISITED_EVER_GRANDE_CITY,
     FLAG_LANDMARK_POKEMON_LEAGUE,
     FLAG_LANDMARK_BATTLE_FRONTIER,
+    FLAG_VISITED_ONE_ISLAND,
+    FLAG_VISITED_TWO_ISLAND,
+    FLAG_VISITED_THREE_ISLAND,
+    FLAG_VISITED_FOUR_ISLAND,
+    FLAG_VISITED_FIVE_ISLAND,
+    FLAG_VISITED_SIX_ISLAND,
+    FLAG_VISITED_SEVEN_ISLAND,
+    FLAG_VISITED_INDIGO_PLATEAU,
+    FLAG_ENABLE_SHIP_SOUTHERN_ISLAND,
+    FLAG_ENABLE_SHIP_BIRTH_ISLAND,
+    FLAG_ENABLE_SHIP_FARAWAY_ISLAND,
+    FLAG_ENABLE_SHIP_NAVEL_ROCK,
     FLAG_WORLD_MAP_PALLET_TOWN,
     FLAG_WORLD_MAP_VIRIDIAN_CITY,
     FLAG_WORLD_MAP_PEWTER_CITY,
@@ -3028,18 +3040,23 @@ static void DebugAction_FlagsVars_WishCharmInfinite(u8 taskId)
 
 static void DebugAction_FlagsVars_ToggleFlyFlags(u8 taskId)
 {
-    u32 checkedFlag = sLocationFlags[0] == 0 ? sLocationFlags[ARRAY_COUNT(sLocationFlags) - 1] : sLocationFlags[0];
-    if (FlagGet(checkedFlag))
+    if (Debug_CheckToggleFlags(DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_LOCATIONS))
     {
         PlaySE(SE_PC_OFF);
         for (u32 i = 0; i < ARRAY_COUNT(sLocationFlags); i++)
-            FlagClear(sLocationFlags[i]);
+        {
+            if (sLocationFlags[i] != 0)
+                FlagClear(sLocationFlags[i]);
+        }
     }
     else
     {
         PlaySE(SE_PC_LOGIN);
         for (u32 i = 0; i < ARRAY_COUNT(sLocationFlags); i++)
-            FlagSet(sLocationFlags[i]);
+        {
+            if (sLocationFlags[i] != 0)
+                FlagSet(sLocationFlags[i]);
+        }
     }
 }
 
