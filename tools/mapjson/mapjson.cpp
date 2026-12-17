@@ -38,7 +38,7 @@ string version;
 string sep;
 
 string read_text_file(string filepath) {
-    ifstream in_file(filepath);
+    ifstream in_file(filepath, std::ifstream::binary);
 
     if (!in_file.is_open())
         FATAL_ERROR("Cannot open file %s for reading.\n", filepath.c_str());
@@ -56,7 +56,22 @@ string read_text_file(string filepath) {
     return text;
 }
 
-void write_text_file(string filepath, string text) {
+void write_text_file(string filepath, string text, bool refresh_if_unchanged = false) {
+    ifstream in_file(filepath, std::ifstream::binary);
+
+    if (in_file.is_open()) {
+        ostringstream existing;
+        existing << in_file.rdbuf();
+        in_file.close();
+        if (existing.str() == text) {
+            if (refresh_if_unchanged) {
+                std::error_code ec;
+                std::filesystem::last_write_time(filepath, std::filesystem::file_time_type::clock::now(), ec);
+            }
+            return;
+        }
+    }
+
     ofstream out_file(filepath, std::ofstream::binary);
 
     if (!out_file.is_open())
@@ -424,9 +439,9 @@ void process_map(string map_filepath, string layouts_filepath, string output_dir
     string connections_text = generate_map_connections_text(map_data);
 
     string out_dir = strip_trailing_separator(output_dir).append(sep);
-    write_text_file(out_dir + "header.inc", header_text);
-    write_text_file(out_dir + "events.inc", events_text);
-    write_text_file(out_dir + "connections.inc", connections_text);
+    write_text_file(out_dir + "header.inc", header_text, true);
+    write_text_file(out_dir + "events.inc", events_text, true);
+    write_text_file(out_dir + "connections.inc", connections_text, true);
 }
 
 void process_event_constants(const vector<string> &map_filepaths, string output_ids_file) {
@@ -931,12 +946,43 @@ void process_layouts(string layouts_filepath, string output_asm, string output_c
     string layouts_table_text = generate_layouts_table_text(layouts_data);
     string layouts_constants_text = generate_layouts_constants_text(layouts_data);
 
-    write_text_file(output_asm + "layouts.inc", layout_headers_text);
-    write_text_file(output_asm + "layouts_table.inc", layouts_table_text);
+    write_text_file(output_asm + "layouts.inc", layout_headers_text, true);
+    write_text_file(output_asm + "layouts_table.inc", layouts_table_text, true);
     write_text_file(output_c + "layouts.h", layouts_constants_text);
 }
 
 int main(int argc, char *argv[]) {
+    vector<string> args_storage;
+    bool has_response_file = false;
+
+    for (int i = 0; i < argc; i++) {
+        string arg = argv[i];
+        if (arg.size() > 1 && arg[0] == '@') {
+            has_response_file = true;
+            ifstream list_file(arg.substr(1));
+            if (!list_file.is_open())
+                FATAL_ERROR("Cannot open response file %s for reading.\n", arg.c_str() + 1);
+
+            string line;
+            while (getline(list_file, line)) {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+                if (!line.empty())
+                    args_storage.push_back(line);
+            }
+        } else {
+            args_storage.push_back(arg);
+        }
+    }
+
+    vector<char *> args_ptrs;
+    if (has_response_file) {
+        for (string &arg : args_storage)
+            args_ptrs.push_back(arg.data());
+        argc = args_ptrs.size();
+        argv = args_ptrs.data();
+    }
+
     if (argc < 3)
         FATAL_ERROR("USAGE: mapjson <mode> <game-version> [options]\n");
 
