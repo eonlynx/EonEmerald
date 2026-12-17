@@ -5,6 +5,8 @@
 #include "jsonproc.h"
 
 #include <map>
+#include <fstream>
+#include <sstream>
 
 #include <string>
 using std::string; using std::to_string;
@@ -122,7 +124,25 @@ int main(int argc, char *argv[])
 
     try
     {
-        env.write_with_json_file(templateFilepath, jsonfilepath, outputFilepath);
+        string rendered = env.render_file_with_json_file(templateFilepath, jsonfilepath);
+        bool changed = true;
+        {
+            std::ifstream in_file(outputFilepath, std::ifstream::binary);
+            if (in_file.is_open())
+            {
+                std::ostringstream existing;
+                existing << in_file.rdbuf();
+                if (existing.str() == rendered)
+                    changed = false;
+            }
+        }
+        if (changed)
+        {
+            std::ofstream out_file(outputFilepath, std::ofstream::binary);
+            if (!out_file.is_open())
+                FATAL_ERROR("JSONPROC_ERROR: Could not open output file '%s'\n", outputFilepath.c_str());
+            out_file << rendered;
+        }
     }
     catch (const std::exception& e)
     {

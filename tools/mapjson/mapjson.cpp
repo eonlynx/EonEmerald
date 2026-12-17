@@ -946,8 +946,8 @@ void process_layouts(string layouts_filepath, string output_asm, string output_c
     string layouts_table_text = generate_layouts_table_text(layouts_data);
     string layouts_constants_text = generate_layouts_constants_text(layouts_data);
 
-    write_text_file(output_asm + "layouts.inc", layout_headers_text, true);
-    write_text_file(output_asm + "layouts_table.inc", layouts_table_text, true);
+    write_text_file(output_asm + "layouts.inc", layout_headers_text);
+    write_text_file(output_asm + "layouts_table.inc", layouts_table_text);
     write_text_file(output_c + "layouts.h", layouts_constants_text);
 }
 
