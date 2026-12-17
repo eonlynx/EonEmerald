@@ -145,7 +145,7 @@ static void FieldUpdateRegionMap(void)
         CreateRegionMapPlayerIcon(TAG_PLAYER_ICON, TAG_PLAYER_ICON);
         CreateRegionMapCursor(TAG_CURSOR, TAG_CURSOR);
         CreateRegionMapSwitchButton(TAG_SWITCH_BUTTON, TAG_SWITCH_BUTTON);
-        sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
+        sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
         sFieldRegionMapHandler->state++;
         break;
     case 1:
@@ -214,7 +214,7 @@ static void FieldUpdateRegionMap(void)
             ToggleRegionMapViewType();
             ReloadRegionMapTypeGfxSync();
             DestroyRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
-            sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
+            sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
             PrintRegionMapSecName();
             BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
             sFieldRegionMapHandler->state = 8;

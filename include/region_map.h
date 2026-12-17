@@ -131,7 +131,7 @@ mapsec_u16_t GetRegionMapSecIdAt(u16 x, u16 y);
 void CreateRegionMapPlayerIcon(u16 tileTag, u16 paletteTag);
 void CreateRegionMapCursor(u16 tileTag, u16 paletteTag);
 void CreateRegionMapSwitchButton(u16 tileTag, u16 paletteTag);
-u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType);
+u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset);
 void DestroyRegionMapHeaderBanner(u8 spriteId);
 bool8 IsRegionMapSwitchButtonUnderCursor(void);
 bool8 ToggleRegionMapViewType(void);

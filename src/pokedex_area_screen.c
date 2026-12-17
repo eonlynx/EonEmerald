@@ -761,7 +761,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         CreateRegionMapPlayerIcon(1, 1);
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, -8);
-        sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
+        sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 16);
         break;
     case 6:
         CreateAreaMarkerSprites();
@@ -836,7 +836,7 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         CreateRegionMapPlayerIcon(1, 1);
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, -8);
         CreateAreaMarkerSprites();
-        sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
+        sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 16);
         break;
     case 5:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);

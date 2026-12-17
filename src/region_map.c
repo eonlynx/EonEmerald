@@ -682,7 +682,7 @@ static const struct SpriteTemplate sFlyDestIconSpriteTemplate =
     .anims = sFlyDestIcon_Anims,
 };
 
-u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType)
+u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset)
 {
     struct CompressedSpriteSheet sheet =
     {
@@ -698,7 +698,7 @@ u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType)
 
     LoadCompressedSpriteSheet(&sheet);
     LoadSpritePalette(&palette);
-    return CreateSprite(&sRegionMapHeaderSpriteTemplate, 208, 16, 0);
+    return CreateSprite(&sRegionMapHeaderSpriteTemplate, 216, 16 + yOffset, 0);
 }
 
 void DestroyRegionMapHeaderBanner(u8 spriteId)
@@ -2245,7 +2245,7 @@ void CB2_OpenFlyMap(void)
         break;
     case 8:
         LoadFlyDestIcons();
-        sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
+        sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
         gMain.state++;
         break;
     case 9:
@@ -2729,7 +2729,7 @@ static void CB_SwitchFlyMap(void)
             ToggleRegionMapViewType();
             ReloadRegionMapTypeGfxSync();
             DestroyRegionMapHeaderBanner(sFlyMap->headerSpriteId);
-            sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
+            sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
             DestroyFlyDestIcons();
             CreateFlyDestIcons();
             TryCreateRedOutlineFlyDestIcons();
