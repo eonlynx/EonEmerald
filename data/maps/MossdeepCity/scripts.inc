@@ -68,6 +68,10 @@ MossdeepCity_EventScript_SpaceCenterSign::
 	msgbox MossdeepCity_Text_SpaceCenterSign, MSGBOX_SIGN
 	end
 
+MossdeepCity_EventScript_GameCornerSign::
+	msgbox MossdeepCity_Text_GameCornerSign, MSGBOX_SIGN
+	end
+
 MossdeepCity_EventScript_VisitedMossdeep::
 	setflag FLAG_VISITED_MOSSDEEP_CITY
 	setvar VAR_TEMP_1, 1
@@ -402,6 +406,10 @@ MossdeepCity_Text_CitySign:
 MossdeepCity_Text_SpaceCenterSign:
 	.string "MOSSDEEP SPACE CENTER\n"
 	.string "“The closest place to space.”$"
+
+MossdeepCity_Text_GameCornerSign:
+	.string "Jump, pick, and crush!\n"
+	.string "MOSSDEEP GAME CORNER$"
 
 MossdeepCity_Text_ScottSomethingWrongWithTown:
 	.string "SCOTT: {PLAYER}{KUN}, feeling good?\n"
