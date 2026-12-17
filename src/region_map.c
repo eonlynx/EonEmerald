@@ -45,8 +45,8 @@
 #define MAPCURSOR_Y_MIN 2
 #define MAPCURSOR_X_MAX (MAPCURSOR_X_MIN + MAP_WIDTH - 1)
 #define MAPCURSOR_Y_MAX (MAPCURSOR_Y_MIN + MAP_HEIGHT - 1)
-#define SWITCH_BUTTON_X MAPCURSOR_X_MAX
-#define SWITCH_BUTTON_Y MAPCURSOR_Y_MAX
+#define SWITCH_BUTTON_X (MAPCURSOR_X_MAX - 1)
+#define SWITCH_BUTTON_Y (MAPCURSOR_Y_MAX - 1)
 #define FRLG_SWITCH_BUTTON_X 22
 #define FRLG_SWITCH_BUTTON_Y 15
 
@@ -277,7 +277,7 @@ static const struct OamData sRegionMapSwitchButtonOam =
 {
     .shape = SPRITE_SHAPE(16x16),
     .size = SPRITE_SIZE(16x16),
-    .priority = 1
+    .priority = 2
 };
 
 static const union AnimCmd sRegionMapSwitchButtonAnim[] =
