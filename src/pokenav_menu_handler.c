@@ -74,11 +74,10 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
     },
     [POKENAV_MENU_TYPE_CONDITION] =
     {
-        POKENAV_MENUITEM_CONDITION_ACCESS_PC,
-		POKENAV_MENUITEM_CONDITION_PARTY,
-        POKENAV_MENUITEM_CONDITION_SEARCH,
-        POKENAV_MENUITEM_CONDITION_CANCEL,
-        [4 ... MAX_POKENAV_MENUITEMS - 1] = POKENAV_MENUITEM_SWITCH_OFF
+        [0] = POKENAV_MENUITEM_CONDITION_ACCESS_PC,
+        [1] = POKENAV_MENUITEM_CONDITION_PARTY,
+        [2] = POKENAV_MENUITEM_CONDITION_SEARCH,
+        [POKENAV_CONDITION_CANCEL_POS] = POKENAV_MENUITEM_CONDITION_CANCEL
     },
     [POKENAV_MENU_TYPE_CONDITION_SEARCH] =
     {
@@ -565,6 +564,30 @@ static bool32 UpdateMenuCursorPos(struct Pokenav_Menu *menu)
 {
     if (IsMainMenuType(menu->menuType))
         return UpdateMainMenuCursorPos(menu);
+
+    if (menu->menuType == POKENAV_MENU_TYPE_CONDITION)
+    {
+        if (JOY_NEW(DPAD_LEFT))
+        {
+            if (menu->cursorPos != POKENAV_CONDITION_CANCEL_POS)
+            {
+                menu->cursorPos = POKENAV_CONDITION_CANCEL_POS;
+                menu->currMenuItem = sMenuItems[menu->menuType][menu->cursorPos];
+                return TRUE;
+            }
+            return FALSE;
+        }
+        if (JOY_NEW(DPAD_RIGHT))
+        {
+            if (menu->cursorPos == POKENAV_CONDITION_CANCEL_POS)
+            {
+                menu->cursorPos = 0;
+                menu->currMenuItem = sMenuItems[menu->menuType][menu->cursorPos];
+                return TRUE;
+            }
+            return FALSE;
+        }
+    }
 
     if (JOY_NEW(DPAD_UP))
     {

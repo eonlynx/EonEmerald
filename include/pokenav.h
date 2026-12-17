@@ -167,6 +167,7 @@ enum
 
 // Max menu options (condition search uses 6)
 #define MAX_POKENAV_MENUITEMS 6
+#define POKENAV_CONDITION_CANCEL_POS 3
 
 enum
 {
