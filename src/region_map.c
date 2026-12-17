@@ -1835,7 +1835,11 @@ static u8 GetMapsecType(mapsec_u16_t mapSecId)
 	case MAPSEC_SIX_ISLAND:
         return FlagGet(IS_FRLG ? FLAG_WORLD_MAP_SIX_ISLAND : FLAG_VISITED_SIX_ISLAND) ? MAPSECTYPE_CITY_CANFLY : MAPSECTYPE_CITY_CANTFLY;
 	case MAPSEC_INDIGO_PLATEAU:
-        return FlagGet(IS_FRLG ? FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR : FLAG_VISITED_INDIGO_PLATEAU) ? MAPSECTYPE_CITY_CANFLY : MAPSECTYPE_CITY_CANTFLY;
+#if IS_FRLG
+        return FlagGet(FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR) ? MAPSECTYPE_CITY_CANFLY : MAPSECTYPE_CITY_CANTFLY;
+#else
+        return MAPSECTYPE_CITY_CANTFLY;
+#endif
     default:
         return MAPSECTYPE_ROUTE;
     }
@@ -2665,11 +2669,13 @@ static const struct FlyLocation sFlyLocations[] =
         .mapsec = MAPSEC_CINNABAR_ISLAND,
         .flag = FLAG_WORLD_MAP_CINNABAR_ISLAND,
     },
+#if IS_FRLG
     {
-        .regionMapType = IS_FRLG ? REGION_MAP_KANTO : REGION_MAP_SEVII123,
+        .regionMapType = REGION_MAP_KANTO,
         .mapsec = MAPSEC_INDIGO_PLATEAU,
-        .flag = IS_FRLG ? FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR : FLAG_VISITED_INDIGO_PLATEAU,
+        .flag = FLAG_WORLD_MAP_INDIGO_PLATEAU_EXTERIOR,
     },
+#endif
     {
         .regionMapType = REGION_MAP_KANTO,
         .mapsec = MAPSEC_SAFFRON_CITY,
