@@ -22,6 +22,8 @@
 #include "regions.h"
 #include "region_map.h"
 #include "decompress.h"
+#include "graphics.h"
+#include "sprite.h"
 #include "constants/region_map_sections.h"
 #include "heal_location.h"
 #include "constants/field_specials.h"
@@ -81,6 +83,7 @@ static EWRAM_DATA struct {
     u8 tileBuffer[0x1c0];
     u8 nameBuffer[0x26]; // never read
     bool8 choseFlyLocation;
+    u8 headerSpriteId;
 } *sFlyMap = NULL;
 
 static bool32 sDrawFlyDestTextWindow;
@@ -295,6 +298,38 @@ static const struct SpriteTemplate sRegionMapSwitchButtonSpriteTemplate =
     .paletteTag = TAG_SWITCH_BUTTON,
     .oam = &sRegionMapSwitchButtonOam,
     .anims = sRegionMapSwitchButtonAnimTable,
+    .images = NULL,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCallbackDummy
+};
+
+#define TAG_MAP_HEADER_TILE 20
+#define TAG_MAP_HEADER_PAL 21
+
+static const struct OamData sRegionMapHeaderOam =
+{
+    .shape = SPRITE_SHAPE(64x32),
+    .size = SPRITE_SIZE(64x32),
+    .priority = 0
+};
+
+static const union AnimCmd sRegionMapHeaderAnim[] =
+{
+    ANIMCMD_FRAME(0, 5),
+    ANIMCMD_END
+};
+
+static const union AnimCmd *const sRegionMapHeaderAnimTable[] =
+{
+    sRegionMapHeaderAnim
+};
+
+static const struct SpriteTemplate sRegionMapHeaderSpriteTemplate =
+{
+    .tileTag = TAG_MAP_HEADER_TILE,
+    .paletteTag = TAG_MAP_HEADER_PAL,
+    .oam = &sRegionMapHeaderOam,
+    .anims = sRegionMapHeaderAnimTable,
     .images = NULL,
     .affineAnims = gDummySpriteAffineAnimTable,
     .callback = SpriteCallbackDummy
@@ -646,6 +681,32 @@ static const struct SpriteTemplate sFlyDestIconSpriteTemplate =
     .oam = &sFlyDestIcon_OamData,
     .anims = sFlyDestIcon_Anims,
 };
+
+u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType)
+{
+    struct CompressedSpriteSheet sheet =
+    {
+        .data = (regionMapType == REGION_MAP_SEVII123) ? gPokenavLeftHeaderSeviiMap_Gfx : gPokenavLeftHeaderHoennMap_Gfx,
+        .size = 0xC00,
+        .tag = TAG_MAP_HEADER_TILE,
+    };
+    struct SpritePalette palette =
+    {
+        .data = gPokenavLeftHeader_Pal,
+        .tag = TAG_MAP_HEADER_PAL,
+    };
+
+    LoadCompressedSpriteSheet(&sheet);
+    LoadSpritePalette(&palette);
+    return CreateSprite(&sRegionMapHeaderSpriteTemplate, 208, 16, 0);
+}
+
+void DestroyRegionMapHeaderBanner(u8 spriteId)
+{
+    DestroySprite(&gSprites[spriteId]);
+    FreeSpriteTilesByTag(TAG_MAP_HEADER_TILE);
+    FreeSpritePaletteByTag(TAG_MAP_HEADER_PAL);
+}
 
 void InitRegionMap(struct RegionMap *regionMap, bool8 zoomed)
 {
@@ -2184,6 +2245,7 @@ void CB2_OpenFlyMap(void)
         break;
     case 8:
         LoadFlyDestIcons();
+        sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
         gMain.state++;
         break;
     case 9:
@@ -2666,6 +2728,8 @@ static void CB_SwitchFlyMap(void)
         {
             ToggleRegionMapViewType();
             ReloadRegionMapTypeGfxSync();
+            DestroyRegionMapHeaderBanner(sFlyMap->headerSpriteId);
+            sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
             DestroyFlyDestIcons();
             CreateFlyDestIcons();
             TryCreateRedOutlineFlyDestIcons();
@@ -2692,6 +2756,7 @@ static void CB_ExitFlyMap(void)
     case 1:
         if (!UpdatePaletteFade())
         {
+            DestroyRegionMapHeaderBanner(sFlyMap->headerSpriteId);
             FreeRegionMapIconResources();
             if (sFlyMap->choseFlyLocation)
             {

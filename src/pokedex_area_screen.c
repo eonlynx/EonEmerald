@@ -112,6 +112,7 @@ struct
     /*0xFBC*/ u8 areaUnknownGraphicsBuffer[0x600];
     /*0xFC0*/ u8 areaScreenLabelIds[NUM_LABEL_WINDOWS];
     /*0xFC8*/ u8 areaState;
+    u8 headerSpriteId;
 } static EWRAM_DATA *sPokedexAreaScreen = NULL;
 
 EWRAM_DATA u8 gAreaTimeOfDay = 0;
@@ -734,6 +735,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
     case 0:
         ResetSpriteData();
         FreeAllSpritePalettes();
+        sPokedexAreaScreen->headerSpriteId = MAX_SPRITES;
         HideBg(3);
         HideBg(2);
         HideBg(0);
@@ -759,6 +761,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         CreateRegionMapPlayerIcon(1, 1);
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, -8);
+        sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
         break;
     case 6:
         CreateAreaMarkerSprites();
@@ -809,6 +812,7 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         ClearAreaWindowLabel(DEX_AREA_LABEL_AREA_UNKNOWN);
         ResetSpriteData();
         FreeAllSpritePalettes();
+        sPokedexAreaScreen->headerSpriteId = MAX_SPRITES;
         ResetDrawAreaGlowState();
         HideBg(2);
         HideBg(0);
@@ -832,6 +836,7 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         CreateRegionMapPlayerIcon(1, 1);
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, -8);
         CreateAreaMarkerSprites();
+        sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
         break;
     case 5:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
@@ -971,6 +976,12 @@ static void CreateAreaMarkerSprites(void)
 static void DestroyAreaScreenSprites(void)
 {
     u16 i;
+
+    if (sPokedexAreaScreen->headerSpriteId != MAX_SPRITES)
+    {
+        DestroyRegionMapHeaderBanner(sPokedexAreaScreen->headerSpriteId);
+        sPokedexAreaScreen->headerSpriteId = MAX_SPRITES;
+    }
 
     // Destroy area marker sprites
     FreeSpriteTilesByTag(TAG_AREA_MARKER);

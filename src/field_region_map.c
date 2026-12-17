@@ -30,7 +30,6 @@
 
 enum {
     WIN_MAPSEC_NAME,
-    WIN_TITLE,
 };
 
 enum {
@@ -45,6 +44,7 @@ static EWRAM_DATA struct {
     struct RegionMap regionMap;
     u16 state;
     bool8 mapSecNameWindowVisible;
+    u8 headerSpriteId;
 } *sFieldRegionMapHandler = NULL;
 
 static void MCB2_InitRegionMapRegisters(void);
@@ -52,7 +52,6 @@ static void VBCB_FieldUpdateRegionMap(void);
 static void MCB2_FieldUpdateRegionMap(void);
 static void FieldUpdateRegionMap(void);
 static void PrintRegionMapSecName();
-static void PrintTitleWindowText();
 
 static const struct BgTemplate sFieldRegionMapBgTemplates[] = {
     {
@@ -84,15 +83,6 @@ static const struct WindowTemplate sFieldRegionMapWindowTemplates[] =
         .height = 2,
         .paletteNum = 15,
         .baseBlock = 1
-    },
-    [WIN_TITLE] = {
-        .bg = 0,
-        .tilemapLeft = 22,
-        .tilemapTop = 1,
-        .width = 7,
-        .height = 2,
-        .paletteNum = 15,
-        .baseBlock = 25
     },
     DUMMY_WIN_TEMPLATE
 };
@@ -155,13 +145,10 @@ static void FieldUpdateRegionMap(void)
         CreateRegionMapPlayerIcon(TAG_PLAYER_ICON, TAG_PLAYER_ICON);
         CreateRegionMapCursor(TAG_CURSOR, TAG_CURSOR);
         CreateRegionMapSwitchButton(TAG_SWITCH_BUTTON, TAG_SWITCH_BUTTON);
+        sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
         sFieldRegionMapHandler->state++;
         break;
     case 1:
-        DrawStdFrameWithCustomTileAndPalette(WIN_TITLE, FALSE, 0x27, 0xd);
-        FillWindowPixelBuffer(WIN_TITLE, PIXEL_FILL(1));
-        PrintTitleWindowText();
-        ScheduleBgCopyTilemapToVram(0);
         PrintRegionMapSecName();
         BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
         sFieldRegionMapHandler->state++;
@@ -183,7 +170,6 @@ static void FieldUpdateRegionMap(void)
         {
         case MAP_INPUT_MOVE_END:
                 PrintRegionMapSecName();
-                PrintTitleWindowText();
                 break;
         case MAP_INPUT_A_BUTTON:
                 if (IsRegionMapSwitchButtonUnderCursor())
@@ -215,6 +201,7 @@ static void FieldUpdateRegionMap(void)
     case 6:
         if (!gPaletteFade.active)
         {
+            DestroyRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
             FreeRegionMapIconResources();
             SetMainCallback2(sFieldRegionMapHandler->callback);
             TRY_FREE_AND_SET_NULL(sFieldRegionMapHandler);
@@ -226,8 +213,9 @@ static void FieldUpdateRegionMap(void)
         {
             ToggleRegionMapViewType();
             ReloadRegionMapTypeGfxSync();
+            DestroyRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
+            sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType());
             PrintRegionMapSecName();
-            PrintTitleWindowText();
             BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
             sFieldRegionMapHandler->state = 8;
         }
@@ -256,35 +244,5 @@ static void PrintRegionMapSecName(void)
     {
         ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME, TRUE);
         sFieldRegionMapHandler->mapSecNameWindowVisible = FALSE;
-    }
-}
-
-static void PrintTitleWindowText(void)
-{
-    static const u8 FlyPromptText[] = _("{R_BUTTON} FLY");
-    static const u8 SeviiIslandsText[] = _("SEVII");
-    const u8 *region;
-
-    if (!IS_FRLG && GetViewedRegionMapType() == REGION_MAP_SEVII123)
-        region = SeviiIslandsText;
-    else if (IS_FRLG)
-        region = gText_Kanto;
-    else
-        region = gText_Hoenn;
-    u32 hoennOffset = GetStringCenterAlignXOffset(FONT_NORMAL, region, 0x38);
-    u32 flyOffset = GetStringCenterAlignXOffset(FONT_NORMAL, FlyPromptText, 0x38);
-
-    FillWindowPixelBuffer(WIN_TITLE, PIXEL_FILL(1));
-
-    if (sFieldRegionMapHandler->regionMap.mapSecType == MAPSECTYPE_CITY_CANFLY
-        && FlagGet(OW_FLAG_POKE_RIDER) && Overworld_MapTypeAllowsTeleportAndFly(gMapHeader.mapType) == TRUE)
-    {
-        AddTextPrinterParameterized(WIN_TITLE, FONT_NORMAL, FlyPromptText, flyOffset, 1, 0, NULL);
-        ScheduleBgCopyTilemapToVram(WIN_TITLE);
-    }
-    else
-    {
-        AddTextPrinterParameterized(WIN_TITLE, FONT_NORMAL, region, hoennOffset, 1, 0, NULL);
-        CopyWindowToVram(WIN_TITLE, COPYWIN_FULL);
     }
 }
