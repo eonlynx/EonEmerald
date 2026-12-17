@@ -3501,6 +3501,8 @@ void Task_ReloadAreaScreen(u8 taskId)
         break;
     case 1:
         LoadPokedexBgPalette(sPokedexView->isSearchResults);
+        // Keep the reloaded palettes faded to black until the fade-in starts.
+        BlendPalettes(PALETTES_ALL & ~(0x14), 16, RGB_BLACK);
         SetGpuReg(REG_OFFSET_BG1CNT, BGCNT_PRIORITY(0) | BGCNT_CHARBASE(0) | BGCNT_SCREENBASE(13) | BGCNT_16COLOR | BGCNT_TXT256x256);
         gMain.state++;
         break;

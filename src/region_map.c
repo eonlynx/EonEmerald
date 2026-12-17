@@ -694,6 +694,8 @@ u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset)
 
     LoadCompressedSpriteSheet(&sheet);
     LoadSpritePalette(&palette);
+    // Keep the new sprite palette faded to black until the screen fades back in.
+    BlendPalettes(PALETTES_OBJECTS, 16, RGB_BLACK);
     return CreateSprite(&sRegionMapHeaderSpriteTemplate, 216, 16 + yOffset, 0);
 }
 
@@ -736,6 +738,7 @@ void InitMapUi(u8 infoWindowId, u8 helpBarWindowId, enum MapHelpBarText textId)
     LoadPalette(sRegionMapInfoWindow_Pal, BG_PLTT_ID(MAP_UI_INFO_BOX_PALETTE), PLTT_SIZE_4BPP);
     LoadUserWindowBorderGfx_(infoWindowId, MAP_UI_INFO_BORDER_TILE, BG_PLTT_ID(MAP_UI_INFO_BORDER_PALETTE));
     LoadPalette(gPokenavHeader_Pal, BG_PLTT_ID(MAP_UI_HELP_BAR_PALETTE), PLTT_SIZE_4BPP);
+    BlendPalettes((1 << MAP_UI_INFO_BOX_PALETTE) | (1 << MAP_UI_HELP_BAR_PALETTE) | (1 << MAP_UI_INFO_BORDER_PALETTE), 16, RGB_BLACK);
     DrawMapHelpBar(helpBarWindowId, textId);
 }
 
@@ -951,6 +954,8 @@ void ReloadRegionMapTypeGfxSync(void)
     DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapGfx, (u16 *)BG_CHAR_ADDR(sRegionMap->charBaseIdx));
     DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapTilemap, (u16 *)BG_SCREEN_ADDR(sRegionMap->mapBaseIdx));
     LoadPalette(gRegionMapInfos[regionMapType].regionMapPalette, BG_PLTT_ID(7), 3 * PLTT_SIZE_4BPP);
+    // Keep the map palette faded to black until the fade-in starts.
+    BlendPalettes(0x380, 16, RGB_BLACK);
     sRegionMap->mapTypeGfxStep = 0;
 }
 

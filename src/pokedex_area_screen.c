@@ -802,6 +802,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         break;
     case 5:
         CreateRegionMapPlayerIcon(1, 1);
+        BlendPalettes(PALETTES_OBJECTS, 16, RGB_BLACK);
         UpdateAreaPlayerIconVisibility();
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetViewedRegionMapType() == REGION_MAP_SEVII123 ? -16 : -8);
         sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 16);
@@ -870,6 +871,7 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         break;
     case 4:
         CreateRegionMapPlayerIcon(1, 1);
+        BlendPalettes(PALETTES_OBJECTS, 16, RGB_BLACK);
         UpdateAreaPlayerIconVisibility();
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetViewedRegionMapType() == REGION_MAP_SEVII123 ? -16 : -8);
         CreateAreaMarkerSprites();
@@ -1010,6 +1012,7 @@ static void CreateAreaMarkerSprites(void)
 
     LoadSpriteSheet(&sAreaMarkerSpriteSheet);
     LoadSpritePalette(&sAreaMarkerSpritePalette);
+    BlendPalettes(PALETTES_OBJECTS, 16, RGB_BLACK);
     numSprites = 0;
     for (i = 0; i < sPokedexAreaScreen->numSpecialAreas; i++)
     {
