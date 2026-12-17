@@ -152,8 +152,8 @@ bool32 PokenavCallback_Init_ConditionMenu(void)
         return FALSE;
 
     menu->menuType = POKENAV_MENU_TYPE_CONDITION;
-    menu->cursorPos = 0;   //party
-    menu->currMenuItem = POKENAV_MENUITEM_CONDITION_ACCESS_PC;
+    menu->cursorPos = 1;   // Party PKMN
+    menu->currMenuItem = POKENAV_MENUITEM_CONDITION_PARTY;
     menu->helpBarIndex = HELPBAR_NONE;
     SetMenuInputHandler(menu);
     return TRUE;
@@ -486,8 +486,8 @@ static void ReturnToMainMenu(struct Pokenav_Menu *menu)
 static void ReturnToConditionMenu(struct Pokenav_Menu *menu)
 {
     menu->menuType = POKENAV_MENU_TYPE_CONDITION;
-    menu->cursorPos = 1;
-    menu->currMenuItem = sMenuItems[POKENAV_MENU_TYPE_CONDITION][1];
+    menu->cursorPos = 2;   // Search
+    menu->currMenuItem = POKENAV_MENUITEM_CONDITION_SEARCH;
     menu->callback = HandleConditionMenuInput;
 }
 
