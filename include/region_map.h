@@ -133,7 +133,12 @@ void HideRegionMapPlayerIcon(void);
 void CreateRegionMapCursor(u16 tileTag, u16 paletteTag);
 void CreateRegionMapSwitchButton(u16 tileTag, u16 paletteTag);
 u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset);
+void UpdateRegionMapHeaderBanner(enum RegionMapType regionMapType);
 void DestroyRegionMapHeaderBanner(u8 spriteId);
+#define MAP_UI_HELP_BAR_PALETTE 12
+#define MAP_UI_INFO_BOX_PALETTE 11
+#define MAP_UI_INFO_BORDER_PALETTE 13
+#define MAP_UI_HELP_BAR_FADE_MASK (1 << MAP_UI_HELP_BAR_PALETTE)
 enum MapHelpBarText
 {
     MAP_HELP_BAR_CANCEL,

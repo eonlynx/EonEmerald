@@ -478,7 +478,7 @@ static u32 LoopedTask_RegionMapSwitchMap(s32 taskState)
     {
     case 0:
         PlaySE(SE_SELECT);
-        PokenavFadeScreen(POKENAV_FADE_TO_BLACK_ALL);
+        PokenavFadeScreen(POKENAV_FADE_TO_BLACK);
         return LT_INC_AND_PAUSE;
     case 1:
         if (IsPaletteFadeActive())
@@ -491,7 +491,7 @@ static u32 LoopedTask_RegionMapSwitchMap(s32 taskState)
         LoadRegionMapLeftHeaderGfx(IsRegionMapZoomed() ? POKENAV_GFX_MAP_MENU_ZOOMED_IN : POKENAV_GFX_MAP_MENU_ZOOMED_OUT);
         UpdateMapSecInfoWindow(state);
         UpdateRegionMapHelpBarText();
-        PokenavFadeScreen(POKENAV_FADE_FROM_BLACK_ALL);
+        PokenavFadeScreen(POKENAV_FADE_FROM_BLACK);
         return LT_INC_AND_PAUSE;
     case 3:
         if (IsPaletteFadeActive() || IsDma3ManagerBusyWithBgCopy_(state))

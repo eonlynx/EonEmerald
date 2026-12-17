@@ -3,6 +3,11 @@
 
 #include "rtc.h"
 
+// Palette 0 is the HGSS select bar, palette 12 is the bottom help bar, and
+// palettes 2 and 4 are preserved across Pokedex area screen fades.
+#define POKEDEX_AREA_PRESERVED_PALETTES (0x14 | (1 << 0) | (1 << 12))
+#define POKEDEX_AREA_FADE_PALETTES (PALETTES_ALL & ~POKEDEX_AREA_PRESERVED_PALETTES)
+
 extern u8 gAreaTimeOfDay;
 
 enum PokedexAreaScreenState

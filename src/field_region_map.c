@@ -162,7 +162,7 @@ static void FieldUpdateRegionMap(void)
         InitMapUi(WIN_MAPSEC_NAME, WIN_HELP_BAR,
             IsRegionMapSwitchButtonUnderCursor() ? MAP_HELP_BAR_SWITCH_CANCEL : MAP_HELP_BAR_CANCEL);
         PrintRegionMapSecName();
-        BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
+        BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, 0, 16, 0, RGB_BLACK);
         sFieldRegionMapHandler->state++;
         break;
     case 2:
@@ -187,7 +187,7 @@ static void FieldUpdateRegionMap(void)
         case MAP_INPUT_A_BUTTON:
                 if (IsRegionMapSwitchButtonUnderCursor())
                 {
-                    BeginNormalPaletteFade(PALETTES_ALL, -2, 0, 16, RGB_BLACK);
+                    BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, -2, 0, 16, RGB_BLACK);
                     sFieldRegionMapHandler->state = 7;
                     break;
                 }
@@ -226,11 +226,10 @@ static void FieldUpdateRegionMap(void)
         {
             ToggleRegionMapViewType();
             ReloadRegionMapTypeGfxSync();
-            DestroyRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
-            sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
+            UpdateRegionMapHeaderBanner(GetViewedRegionMapType());
             PrintRegionMapSecName();
             UpdateFieldMapHelpBar();
-            BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
+            BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, -2, 16, 0, RGB_BLACK);
             sFieldRegionMapHandler->state = 8;
         }
         break;

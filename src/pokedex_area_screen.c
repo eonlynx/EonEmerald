@@ -141,7 +141,7 @@ static void ShowEncounterInfoLabel(void);
 static void PrintAreaLabelText(const u8 *text, enum PokedexAreaLabels labelId, int textXPos);
 static void ClearAreaWindowLabel(enum PokedexAreaLabels labelId);
 static void CreateAreaScreenUi(void);
-static void DestroyAreaScreenUi(void);
+static void DestroyAreaScreenUi(bool8 keepHelpBar);
 static void UpdateAreaPlayerIconVisibility(void);
 
 bool32 ShouldShowAreaUnknownLabel(void);
@@ -723,9 +723,10 @@ static void CreateAreaScreenUi(void)
     HideMapInfoBox(sPokedexAreaScreen->infoBoxWindowId);
 }
 
-static void DestroyAreaScreenUi(void)
+static void DestroyAreaScreenUi(bool8 keepHelpBar)
 {
-    FillBgTilemapBufferRect(LABEL_WINDOW_BG, 0, 0, 15, 30, 5, 0);
+    // Keep the bottom help bar tilemap visible while reloading the area screen.
+    FillBgTilemapBufferRect(LABEL_WINDOW_BG, 0, 0, 15, 30, keepHelpBar ? 3 : 5, 0);
     CopyBgTilemapBufferToVram(LABEL_WINDOW_BG);
     if (sPokedexAreaScreen->helpBarWindowId != WINDOW_NONE)
         RemoveWindow(sPokedexAreaScreen->helpBarWindowId);
@@ -811,7 +812,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         CreateAreaMarkerSprites();
         break;
     case 7:
-        BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 16, 0, RGB_BLACK);
+        BeginNormalPaletteFade(POKEDEX_AREA_FADE_PALETTES, 0, 16, 0, RGB_BLACK);
         break;
     case 8:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
@@ -874,8 +875,8 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         BlendPalettes(PALETTES_OBJECTS, 16, RGB_BLACK);
         UpdateAreaPlayerIconVisibility();
         PokedexAreaScreen_UpdateRegionMapVariablesAndVideoRegs(0, GetViewedRegionMapType() == REGION_MAP_SEVII123 ? -16 : -8);
-        CreateAreaMarkerSprites();
         sPokedexAreaScreen->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 16);
+        CreateAreaMarkerSprites();
         break;
     case 5:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
@@ -889,7 +890,7 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
             DrawMapInfoBox(sPokedexAreaScreen->infoBoxWindowId, sText_AreaUnknown);
         ShowBg(2);
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON);
-        BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 16, 0, RGB_BLACK);
+        BeginNormalPaletteFade(POKEDEX_AREA_FADE_PALETTES, 0, 16, 0, RGB_BLACK);
         break;
     case 6:
         gTasks[taskId].func = Task_HandlePokedexAreaScreenInput;
@@ -962,7 +963,7 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
         }
         break;
     case 2:
-        BeginNormalPaletteFade(PALETTES_ALL & ~(0x14), 0, 0, 16, RGB_BLACK);
+        BeginNormalPaletteFade(POKEDEX_AREA_FADE_PALETTES, 0, 0, 16, RGB_BLACK);
         break;
     case 3:
         if (gPaletteFade.active)
@@ -982,7 +983,7 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
                 }
             }
         }
-        DestroyAreaScreenUi();
+        DestroyAreaScreenUi(gTasks[taskId].data[1] == 3);
 
         sPokedexAreaScreen->screenSwitchState[0] = gTasks[taskId].data[1];
         ResetPokedexAreaMapBg();

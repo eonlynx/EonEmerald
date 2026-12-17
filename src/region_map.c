@@ -24,6 +24,7 @@
 #include "decompress.h"
 #include "graphics.h"
 #include "sprite.h"
+#include "dma3.h"
 #include "window.h"
 #include "constants/region_map_sections.h"
 #include "heal_location.h"
@@ -699,6 +700,20 @@ u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset)
     return CreateSprite(&sRegionMapHeaderSpriteTemplate, 216, 16 + yOffset, 0);
 }
 
+void UpdateRegionMapHeaderBanner(enum RegionMapType regionMapType)
+{
+    ALIGNED(4) EWRAM_DATA static u8 sHeaderTileBuffer[0xC00];
+    const u32 *gfx = (regionMapType == REGION_MAP_SEVII123) ? gPokenavLeftHeaderSeviiMap_Gfx : gPokenavLeftHeaderHoennMap_Gfx;
+    u16 tileStart = GetSpriteTileStartByTag(TAG_MAP_HEADER_TILE);
+    u32 size = GetDecompressedDataSize(gfx);
+
+    if (tileStart == 0xFFFF)
+        return;
+
+    DecompressDataWithHeaderWram(gfx, sHeaderTileBuffer);
+    RequestDma3Copy(sHeaderTileBuffer, (void *)OBJ_VRAM0 + tileStart * 0x20, size, 1);
+}
+
 void DestroyRegionMapHeaderBanner(u8 spriteId)
 {
     DestroySprite(&gSprites[spriteId]);
@@ -706,9 +721,6 @@ void DestroyRegionMapHeaderBanner(u8 spriteId)
     FreeSpritePaletteByTag(TAG_MAP_HEADER_PAL);
 }
 
-#define MAP_UI_HELP_BAR_PALETTE 12
-#define MAP_UI_INFO_BOX_PALETTE 11
-#define MAP_UI_INFO_BORDER_PALETTE 13
 #define MAP_UI_INFO_BORDER_TILE 0x300
 
 static const u8 *const sMapHelpBarTexts[] =
@@ -738,7 +750,7 @@ void InitMapUi(u8 infoWindowId, u8 helpBarWindowId, enum MapHelpBarText textId)
     LoadPalette(sRegionMapInfoWindow_Pal, BG_PLTT_ID(MAP_UI_INFO_BOX_PALETTE), PLTT_SIZE_4BPP);
     LoadUserWindowBorderGfx_(infoWindowId, MAP_UI_INFO_BORDER_TILE, BG_PLTT_ID(MAP_UI_INFO_BORDER_PALETTE));
     LoadPalette(gPokenavHeader_Pal, BG_PLTT_ID(MAP_UI_HELP_BAR_PALETTE), PLTT_SIZE_4BPP);
-    BlendPalettes((1 << MAP_UI_INFO_BOX_PALETTE) | (1 << MAP_UI_HELP_BAR_PALETTE) | (1 << MAP_UI_INFO_BORDER_PALETTE), 16, RGB_BLACK);
+    BlendPalettes((1 << MAP_UI_INFO_BOX_PALETTE) | (1 << MAP_UI_INFO_BORDER_PALETTE), 16, RGB_BLACK);
     DrawMapHelpBar(helpBarWindowId, textId);
 }
 
@@ -939,7 +951,8 @@ bool8 LoadRegionMapTypeGfxStep(void)
     case 2:
         if (sRegionMap->bgManaged && FreeTempTileDataBuffersIfPossible())
             return TRUE;
-        LoadPalette(gRegionMapInfos[regionMapType].regionMapPalette, BG_PLTT_ID(7), 3 * PLTT_SIZE_4BPP);
+        // Keep the faded map palette black until the fade-in starts.
+        CpuCopy16(gRegionMapInfos[regionMapType].regionMapPalette, &gPlttBufferUnfaded[BG_PLTT_ID(7)], 3 * PLTT_SIZE_4BPP);
         sRegionMap->mapTypeGfxStep = 3;
         return FALSE;
     default:
@@ -2311,7 +2324,7 @@ void CB2_OpenFlyMap(void)
         gMain.state++;
         break;
     case 6:
-        BlendPalettes(PALETTES_ALL, 16, 0);
+        BlendPalettes(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, 16, 0);
         SetVBlankCallback(VBlankCB_FlyMap);
         gMain.state++;
         break;
@@ -2726,7 +2739,7 @@ static void CB_FadeInFlyMap(void)
     switch (sFlyMap->state)
     {
     case 0:
-        BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
+        BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, 0, 16, 0, RGB_BLACK);
         sFlyMap->state++;
         break;
     case 1:
@@ -2780,7 +2793,7 @@ static void CB_SwitchFlyMap(void)
     switch (sFlyMap->state)
     {
     case 0:
-        BeginNormalPaletteFade(PALETTES_ALL, -2, 0, 16, RGB_BLACK);
+        BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, -2, 0, 16, RGB_BLACK);
         sFlyMap->state++;
         break;
     case 1:
@@ -2788,14 +2801,13 @@ static void CB_SwitchFlyMap(void)
         {
             ToggleRegionMapViewType();
             ReloadRegionMapTypeGfxSync();
-            DestroyRegionMapHeaderBanner(sFlyMap->headerSpriteId);
-            sFlyMap->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
+            UpdateRegionMapHeaderBanner(GetViewedRegionMapType());
             DestroyFlyDestIcons();
             CreateFlyDestIcons();
             TryCreateRedOutlineFlyDestIcons();
             DrawFlyDestTextWindow();
             UpdateFlyMapHelpBar();
-            BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
+            BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, -2, 16, 0, RGB_BLACK);
             sFlyMap->state++;
         }
         break;

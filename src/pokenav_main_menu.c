@@ -674,7 +674,7 @@ void LoadRegionMapLeftHeaderGfx(u32 menuGfxId)
     else
         gfx = gPokenavLeftHeaderHoennMap_Gfx;
     size = GetDecompressedDataSize(gfx);
-    LoadPalette(&gPokenavLeftHeader_Pal[0], OBJ_PLTT_ID(IndexOfSpritePaletteTag(1)), PLTT_SIZE_4BPP);
+    CopyPaletteIntoBufferUnfaded(&gPokenavLeftHeader_Pal[0], OBJ_PLTT_ID(IndexOfSpritePaletteTag(1)), PLTT_SIZE_4BPP);
     DecompressDataWithHeaderWram(gfx, menu->leftHeaderMenuBuffer);
     RequestDma3Copy(menu->leftHeaderMenuBuffer, (void *)OBJ_VRAM0 + (GetSpriteTileStartByTag(2) * 32), size, 1);
     menu->leftHeaderSprites[1]->oam.tileNum = GetSpriteTileStartByTag(2) + sMenuLeftHeaderSpriteSheets[menuGfxId].size;
