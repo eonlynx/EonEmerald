@@ -21,7 +21,9 @@
 #include "constants/region_map_sections.h"
 
 #define GFXTAG_CITY_ZOOM 6
+#define GFXTAG_REGION_MAP_SWITCH 7
 #define PALTAG_CITY_ZOOM 11
+#define PALTAG_REGION_MAP_SWITCH 12
 
 #define NUM_CITY_MAPS 22
 
@@ -75,6 +77,7 @@ static void SpriteCB_CityZoomText(struct Sprite *sprite);
 static u32 LoopedTask_UpdateInfoAfterCursorMove(s32);
 static u32 LoopedTask_RegionMapZoomOut(s32);
 static u32 LoopedTask_RegionMapZoomIn(s32);
+static u32 LoopedTask_RegionMapSwitchMap(s32);
 static u32 LoopedTask_ExitRegionMap(s32);
 static u32 LoopedTask_TreatAsPokeNavFlyMap(s32);
 
@@ -125,6 +128,7 @@ static const LoopedTask sRegionMapLoopTaskFuncs[] =
     [POKENAV_MAP_FUNC_ZOOM_IN]      = LoopedTask_RegionMapZoomIn,
     [POKENAV_MAP_FUNC_EXIT]         = LoopedTask_ExitRegionMap,
     [POKENAV_MAP_FUNC_FLY]          = LoopedTask_TreatAsPokeNavFlyMap,
+    [POKENAV_MAP_FUNC_SWITCH_MAP]   = LoopedTask_RegionMapSwitchMap,
 };
 
 static const struct CompressedSpriteSheet sCityZoomTextSpriteSheet[1] =
@@ -213,6 +217,8 @@ static u32 HandleRegionMapInput(struct Pokenav_RegionMapMenu *state)
     case MAP_INPUT_MOVE_END:
         return POKENAV_MAP_FUNC_CURSOR_MOVED;
     case MAP_INPUT_A_BUTTON:
+        if (IsRegionMapSwitchButtonUnderCursor())
+            return POKENAV_MAP_FUNC_SWITCH_MAP;
         if (!IsRegionMapZoomed())
             return POKENAV_MAP_FUNC_ZOOM_IN;
         return POKENAV_MAP_FUNC_ZOOM_OUT;
@@ -334,6 +340,7 @@ static u32 LoopedTask_OpenRegionMap(s32 taskState)
         {
             CreateRegionMapPlayerIcon(4, 9);
             CreateRegionMapCursor(5, 10);
+            CreateRegionMapSwitchButton(GFXTAG_REGION_MAP_SWITCH, PALTAG_REGION_MAP_SWITCH);
             TrySetPlayerIconBlink();
         }
         else
@@ -464,6 +471,30 @@ static u32 LoopedTask_RegionMapZoomIn(s32 taskState)
     return LT_FINISH;
 }
 
+static u32 LoopedTask_RegionMapSwitchMap(s32 taskState)
+{
+    struct Pokenav_RegionMapGfx *state = GetSubstructPtr(POKENAV_SUBSTRUCT_REGION_MAP_ZOOM);
+    switch (taskState)
+    {
+    case 0:
+        PlaySE(SE_SELECT);
+        ToggleRegionMapViewType();
+        return LT_INC_AND_PAUSE;
+    case 1:
+        if (LoadRegionMapTypeGfxStep())
+            return LT_PAUSE;
+        UpdateMapSecInfoWindow(state);
+        UpdateRegionMapHelpBarText();
+        return LT_INC_AND_PAUSE;
+    case 2:
+        if (IsDma3ManagerBusyWithBgCopy_(state))
+            return LT_PAUSE;
+        break;
+    }
+
+    return LT_FINISH;
+}
+
 static u32 LoopedTask_ExitRegionMap(s32 taskState)
 {
     switch (taskState)
@@ -557,6 +588,18 @@ static bool32 TryFreeTempTileDataBuffers(void)
     return FreeTempTileDataBuffersIfPossible();
 }
 
+static bool32 HasPokenavCityMap(mapsec_u16_t mapSecId, int pos)
+{
+    u32 i;
+
+    for (i = 0; i < NUM_CITY_MAPS; i++)
+    {
+        if (sPokenavCityMaps[i].mapSecId == mapSecId && sPokenavCityMaps[i].index == pos)
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static void UpdateMapSecInfoWindow(struct Pokenav_RegionMapGfx *state)
 {
     struct RegionMap *regionMap = GetSubstructPtr(POKENAV_SUBSTRUCT_REGION_MAP);
@@ -566,6 +609,13 @@ static void UpdateMapSecInfoWindow(struct Pokenav_RegionMapGfx *state)
         FillWindowPixelBuffer(state->infoWindowId, PIXEL_FILL(1));
         PutWindowRectTilemap(state->infoWindowId, 0, 0, 12, 2);
         AddTextPrinterParameterized(state->infoWindowId, FONT_NARROW, regionMap->mapSecName, 0, 1, TEXT_SKIP_DRAW, NULL);
+        if (!HasPokenavCityMap(regionMap->mapSecId, regionMap->posWithinMapSec))
+        {
+            FillBgTilemapBufferRect(1, 0x1041, 17, 6, 12, 11, 17);
+            CopyWindowToVram(state->infoWindowId, COPYWIN_FULL);
+            SetCityZoomTextInvisibility(TRUE);
+            break;
+        }
         DrawCityMap(state, regionMap->mapSecId, regionMap->posWithinMapSec);
         CopyWindowToVram(state->infoWindowId, COPYWIN_FULL);
         SetCityZoomTextInvisibility(FALSE);
@@ -772,7 +822,11 @@ void UpdateRegionMapHelpBarText(void)
 {
     struct RegionMap* regionMap = GetSubstructPtr(POKENAV_SUBSTRUCT_REGION_MAP);
 
-    if (regionMap->mapSecType == MAPSECTYPE_CITY_CANFLY && FlagGet(OW_FLAG_POKE_RIDER)
+    if (IsRegionMapSwitchButtonUnderCursor())
+    {
+        PrintHelpBarText(HELPBAR_MAP_SWITCH_MAP);
+    }
+    else if (regionMap->mapSecType == MAPSECTYPE_CITY_CANFLY && FlagGet(OW_FLAG_POKE_RIDER)
         && Overworld_MapTypeAllowsTeleportAndFly(gMapHeader.mapType) == TRUE)
     {
         if (IsRegionMapZoomed())

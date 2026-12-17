@@ -36,6 +36,7 @@ enum {
 enum {
     TAG_PLAYER_ICON,
     TAG_CURSOR,
+    TAG_SWITCH_BUTTON,
 };
 
 static EWRAM_DATA struct {
@@ -151,6 +152,7 @@ static void FieldUpdateRegionMap(void)
         InitRegionMap(&sFieldRegionMapHandler->regionMap, FALSE);
         CreateRegionMapPlayerIcon(TAG_PLAYER_ICON, TAG_PLAYER_ICON);
         CreateRegionMapCursor(TAG_CURSOR, TAG_CURSOR);
+        CreateRegionMapSwitchButton(TAG_SWITCH_BUTTON, TAG_SWITCH_BUTTON);
         sFieldRegionMapHandler->state++;
         break;
     case 1:
@@ -183,6 +185,15 @@ static void FieldUpdateRegionMap(void)
                 PrintTitleWindowText();
                 break;
         case MAP_INPUT_A_BUTTON:
+                if (IsRegionMapSwitchButtonUnderCursor() && ToggleRegionMapViewType())
+                {
+                    ReloadRegionMapTypeGfxSync();
+                    PrintRegionMapSecName();
+                    PrintTitleWindowText();
+                    break;
+                }
+                sFieldRegionMapHandler->state++;
+                break;
         case MAP_INPUT_B_BUTTON:
                 sFieldRegionMapHandler->state++;
                 break;
@@ -231,8 +242,12 @@ static void PrintRegionMapSecName(void)
 static void PrintTitleWindowText(void)
 {
     static const u8 FlyPromptText[] = _("{R_BUTTON} FLY");
+    static const u8 SeviiIslandsText[] = _("SEVII");
     const u8 *region;
-    if (IS_FRLG)
+
+    if (!IS_FRLG && GetViewedRegionMapType() == REGION_MAP_SEVII123)
+        region = SeviiIslandsText;
+    else if (IS_FRLG)
         region = gText_Kanto;
     else
         region = gText_Hoenn;

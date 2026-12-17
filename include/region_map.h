@@ -96,7 +96,14 @@ struct RegionMap {
     /*0x081*/ u8 charBaseIdx;
     /*0x082*/ u8 mapBaseIdx;
     /*0x083*/ bool8 bgManaged;
-    /*0x084*/ u8 filler_084[0x100];
+    /*0x084*/ u8 viewedMapType;
+    /*0x085*/ bool8 switchButtonEnabled;
+    /*0x086*/ u8 mapTypeGfxStep;
+    /*0x087*/ u8 filler_087;
+    /*0x088*/ struct Sprite *switchButtonSprite;
+    /*0x08c*/ u16 switchButtonTileTag;
+    /*0x08e*/ u16 switchButtonPaletteTag;
+    /*0x090*/ u8 filler_084[0xF4];
     /*0x184*/ u8 cursorSmallImage[0x100];
     /*0x284*/ u8 cursorLargeImage[0x600];
 }; // size = 0x884
@@ -123,6 +130,12 @@ void FreeRegionMapIconResources(void);
 mapsec_u16_t GetRegionMapSecIdAt(u16 x, u16 y);
 void CreateRegionMapPlayerIcon(u16 tileTag, u16 paletteTag);
 void CreateRegionMapCursor(u16 tileTag, u16 paletteTag);
+void CreateRegionMapSwitchButton(u16 tileTag, u16 paletteTag);
+bool8 IsRegionMapSwitchButtonUnderCursor(void);
+bool8 ToggleRegionMapViewType(void);
+void ReloadRegionMapTypeGfxSync(void);
+bool8 LoadRegionMapTypeGfxStep(void);
+enum RegionMapType GetViewedRegionMapType(void);
 bool32 IsEventIslandMapSecId(mapsec_u8_t mapSecId);
 u8 *GetMapName(u8 *dest, mapsec_u16_t regionMapId, u16 padLength);
 u8 *GetMapNameGeneric(u8 *dest, mapsec_u16_t mapSecId);

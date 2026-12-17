@@ -45,6 +45,10 @@
 #define MAPCURSOR_Y_MIN 2
 #define MAPCURSOR_X_MAX (MAPCURSOR_X_MIN + MAP_WIDTH - 1)
 #define MAPCURSOR_Y_MAX (MAPCURSOR_Y_MIN + MAP_HEIGHT - 1)
+#define SWITCH_BUTTON_X MAPCURSOR_X_MAX
+#define SWITCH_BUTTON_Y MAPCURSOR_Y_MAX
+#define FRLG_SWITCH_BUTTON_X 22
+#define FRLG_SWITCH_BUTTON_Y 15
 
 #define FLYDESTICON_RED_OUTLINE 6
 
@@ -52,6 +56,7 @@ enum {
     TAG_CURSOR,
     TAG_PLAYER_ICON,
     TAG_FLY_ICON,
+    TAG_SWITCH_BUTTON,
 };
 
 // Window IDs for the fly map
@@ -111,15 +116,21 @@ static void SetFlyMapCallback(void callback(void));
 static void DrawFlyDestTextWindow(void);
 static void LoadFlyDestIcons(void);
 static void CreateFlyDestIcons(void);
+static void DestroyFlyDestIcons(void);
 static void TryCreateRedOutlineFlyDestIcons(void);
 static void SpriteCB_FlyDestIcon(struct Sprite *sprite);
 static void CB_FadeInFlyMap(void);
 static void CB_HandleFlyMapInput(void);
 static void CB_ExitFlyMap(void);
+static void UpdateRegionMapSwitchButtonVisibility(void);
+static void GetRegionMapSwitchButtonCoords(u16 *x, u16 *y);
+static bool8 IsPlayerOnViewedRegionMap(void);
 
 static const u16 sRegionMapCursorPal[] = INCGFX_U16("graphics/pokenav/region_map/cursor.pal", ".gbapal");
 static const u32 sRegionMapCursorSmallGfxLZ[] = INCGFX_U32("graphics/pokenav/region_map/cursor_small.png", ".4bpp.smol");
 static const u32 sRegionMapCursorLargeGfxLZ[] = INCGFX_U32("graphics/pokenav/region_map/cursor_large.png", ".4bpp.smol");
+static const u16 sRegionMapSwitchButtonPal[] = INCGFX_U16("graphics/pokenav/region_map/switch_map_icon.png", ".gbapal");
+static const u8 sRegionMapSwitchButtonGfx[] = INCGFX_U8("graphics/pokenav/region_map/switch_map_icon.png", ".4bpp");
 static const u16 sRegionMapBg_Pal[] = INCGFX_U16("graphics/pokenav/region_map/map.pal", ".gbapal");
 static const u32 sRegionMapBg_GfxLZ[] = INCGFX_U32("graphics/pokenav/region_map/map.png", ".8bpp.smol", "-num_tiles 233 -Wnum_tiles");
 static const u32 sRegionMapBg_TilemapLZ[] = INCGFX_U32("graphics/pokenav/region_map/map.bin", ".smolTM");
@@ -259,6 +270,35 @@ static const struct SpriteTemplate sRegionMapCursorSpriteTemplate =
     .oam = &sRegionMapCursorOam,
     .anims = sRegionMapCursorAnimTable,
     .callback = SpriteCB_CursorMapFull
+};
+
+static const struct OamData sRegionMapSwitchButtonOam =
+{
+    .shape = SPRITE_SHAPE(16x16),
+    .size = SPRITE_SIZE(16x16),
+    .priority = 1
+};
+
+static const union AnimCmd sRegionMapSwitchButtonAnim[] =
+{
+    ANIMCMD_FRAME(0, 5),
+    ANIMCMD_END
+};
+
+static const union AnimCmd *const sRegionMapSwitchButtonAnimTable[] =
+{
+    sRegionMapSwitchButtonAnim
+};
+
+static const struct SpriteTemplate sRegionMapSwitchButtonSpriteTemplate =
+{
+    .tileTag = TAG_SWITCH_BUTTON,
+    .paletteTag = TAG_SWITCH_BUTTON,
+    .oam = &sRegionMapSwitchButtonOam,
+    .anims = sRegionMapSwitchButtonAnimTable,
+    .images = NULL,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCallbackDummy
 };
 
 static const struct OamData sRegionMapPlayerIconOam =
@@ -634,11 +674,20 @@ void InitRegionMapData(struct RegionMap *regionMap, const struct BgTemplate *tem
         sRegionMap->mapBaseIdx = 28;
         sRegionMap->bgManaged = FALSE;
     }
+    sRegionMap->viewedMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+    sRegionMap->switchButtonEnabled = !IS_FRLG
+        && (sRegionMap->viewedMapType == REGION_MAP_HOENN || sRegionMap->viewedMapType == REGION_MAP_SEVII123);
+    sRegionMap->mapTypeGfxStep = 0;
+    sRegionMap->switchButtonSprite = NULL;
 }
 
 void ShowRegionMapForPokedexAreaScreen(struct RegionMap *regionMap)
 {
     sRegionMap = regionMap;
+    sRegionMap->viewedMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+    sRegionMap->switchButtonEnabled = FALSE;
+    sRegionMap->mapTypeGfxStep = 0;
+    sRegionMap->switchButtonSprite = NULL;
     InitMapBasedOnPlayerLocation();
     sRegionMap->playerIconSpritePosX = sRegionMap->cursorPosX;
     sRegionMap->playerIconSpritePosY = sRegionMap->cursorPosY;
@@ -650,14 +699,14 @@ bool8 LoadRegionMapGfx(void)
     switch (sRegionMap->initStep)
     {
     case 0:
-        regionMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+        regionMapType = sRegionMap->viewedMapType;
         if (sRegionMap->bgManaged)
             DecompressAndCopyTileDataToVram(sRegionMap->bgNum, gRegionMapInfos[regionMapType].regionMapGfx, 0, 0, 0);
         else
             DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapGfx, (u16 *)BG_CHAR_ADDR(2));
         break;
     case 1:
-        regionMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+        regionMapType = sRegionMap->viewedMapType;
         if (sRegionMap->bgManaged)
         {
             if (!FreeTempTileDataBuffersIfPossible())
@@ -669,7 +718,7 @@ bool8 LoadRegionMapGfx(void)
         }
         break;
     case 2:
-        regionMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+        regionMapType = sRegionMap->viewedMapType;
         if (!FreeTempTileDataBuffersIfPossible())
             LoadPalette(gRegionMapInfos[regionMapType].regionMapPalette, BG_PLTT_ID(7), 3 * PLTT_SIZE_4BPP);
         break;
@@ -706,6 +755,7 @@ bool8 LoadRegionMapGfx(void)
         UpdateRegionMapVideoRegs();
         sRegionMap->cursorSprite = NULL;
         sRegionMap->playerIconSprite = NULL;
+        sRegionMap->switchButtonSprite = NULL;
         sRegionMap->cursorMovementFrameCounter = 0;
         sRegionMap->blinkPlayerIcon = FALSE;
         if (sRegionMap->bgManaged)
@@ -723,6 +773,52 @@ bool8 LoadRegionMapGfx(void)
     }
     sRegionMap->initStep++;
     return TRUE;
+}
+
+bool8 LoadRegionMapTypeGfxStep(void)
+{
+    enum RegionMapType regionMapType = sRegionMap->viewedMapType;
+
+    switch (sRegionMap->mapTypeGfxStep)
+    {
+    case 0:
+        if (sRegionMap->bgManaged)
+            DecompressAndCopyTileDataToVram(sRegionMap->bgNum, gRegionMapInfos[regionMapType].regionMapGfx, 0, 0, 0);
+        else
+            DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapGfx, (u16 *)BG_CHAR_ADDR(sRegionMap->charBaseIdx));
+        break;
+    case 1:
+        if (sRegionMap->bgManaged)
+        {
+            if (FreeTempTileDataBuffersIfPossible())
+                return TRUE;
+            DecompressAndCopyTileDataToVram(sRegionMap->bgNum, gRegionMapInfos[regionMapType].regionMapTilemap, 0, 0, 1);
+        }
+        else
+        {
+            DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapTilemap, (u16 *)BG_SCREEN_ADDR(sRegionMap->mapBaseIdx));
+        }
+        break;
+    case 2:
+        if (FreeTempTileDataBuffersIfPossible())
+            return TRUE;
+        LoadPalette(gRegionMapInfos[regionMapType].regionMapPalette, BG_PLTT_ID(7), 3 * PLTT_SIZE_4BPP);
+        break;
+    default:
+        return FALSE;
+    }
+    sRegionMap->mapTypeGfxStep++;
+    return TRUE;
+}
+
+void ReloadRegionMapTypeGfxSync(void)
+{
+    enum RegionMapType regionMapType = sRegionMap->viewedMapType;
+
+    DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapGfx, (u16 *)BG_CHAR_ADDR(sRegionMap->charBaseIdx));
+    DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapTilemap, (u16 *)BG_SCREEN_ADDR(sRegionMap->mapBaseIdx));
+    LoadPalette(gRegionMapInfos[regionMapType].regionMapPalette, BG_PLTT_ID(7), 3 * PLTT_SIZE_4BPP);
+    sRegionMap->mapTypeGfxStep = 0;
 }
 
 void BlendRegionMap(u16 color, u32 coeff)
@@ -744,6 +840,13 @@ void FreeRegionMapIconResources(void)
         DestroySprite(sRegionMap->playerIconSprite);
         FreeSpriteTilesByTag(sRegionMap->playerIconTileTag);
         FreeSpritePaletteByTag(sRegionMap->playerIconPaletteTag);
+    }
+    if (sRegionMap->switchButtonSprite != NULL)
+    {
+        DestroySprite(sRegionMap->switchButtonSprite);
+        FreeSpriteTilesByTag(sRegionMap->switchButtonTileTag);
+        FreeSpritePaletteByTag(sRegionMap->switchButtonPaletteTag);
+        sRegionMap->switchButtonSprite = NULL;
     }
 }
 
@@ -949,6 +1052,8 @@ void SetRegionMapDataForZoom(void)
     sRegionMap->unk_06e = 0;
     FreeRegionMapCursorSprite();
     HideRegionMapPlayerIcon();
+    if (sRegionMap->switchButtonSprite != NULL)
+        sRegionMap->switchButtonSprite->invisible = TRUE;
 }
 
 bool8 UpdateRegionMapZoom(void)
@@ -971,6 +1076,7 @@ bool8 UpdateRegionMapZoom(void)
         sRegionMap->inputCallback = (sRegionMap->zoomed == FALSE) ? ProcessRegionMapInput_Full : ProcessRegionMapInput_Zoomed;
         CreateRegionMapCursor(sRegionMap->cursorTileTag, sRegionMap->cursorPaletteTag);
         UnhideRegionMapPlayerIcon();
+        UpdateRegionMapSwitchButtonVisibility();
         retVal = FALSE;
     }
     else
@@ -1092,7 +1198,7 @@ enum RegionMapType GetRegionMapType(u32 mapSecId)
     }
 }
 
-static mapsec_u16_t GetMapSecIdAt(u16 x, u16 y)
+static mapsec_u16_t GetMapSecIdAtForType(enum RegionMapType regionMapType, u16 x, u16 y)
 {
     if (y < MAPCURSOR_Y_MIN || y > MAPCURSOR_Y_MAX || x < MAPCURSOR_X_MIN || x > MAPCURSOR_X_MAX)
     {
@@ -1101,25 +1207,115 @@ static mapsec_u16_t GetMapSecIdAt(u16 x, u16 y)
     y -= MAPCURSOR_Y_MIN;
     x -= MAPCURSOR_X_MIN;
 
-    switch (GetCurrentRegion())
+    switch (regionMapType)
     {
-    case REGION_KANTO:
-        switch (GetKantoSubregion(gMapHeader.regionMapSectionId))
-        {
-        case KANTO_SUBREGION_SEVII123:
-                return sRegionMapSections_Sevii123[y][x];
-        case KANTO_SUBREGION_SEVII45:
-                return sRegionMapSections_Sevii45[y][x];
-        case KANTO_SUBREGION_SEVII67:
-                return sRegionMapSections_Sevii67[y][x];
-        case KANTO_SUBREGION_KANTO:
-        default:
-                return sRegionMapSections_Kanto[y][x];
-        }
-    case REGION_HOENN:
+    case REGION_MAP_KANTO:
+        return sRegionMapSections_Kanto[y][x];
+    case REGION_MAP_SEVII123:
+        return sRegionMapSections_Sevii123[y][x];
+    case REGION_MAP_SEVII45:
+        return sRegionMapSections_Sevii45[y][x];
+    case REGION_MAP_SEVII67:
+        return sRegionMapSections_Sevii67[y][x];
+    case REGION_MAP_HOENN:
     default:
-            return sRegionMap_MapSectionLayout[y][x];
+        return sRegionMap_MapSectionLayout[y][x];
     }
+}
+
+static mapsec_u16_t GetMapSecIdAt(u16 x, u16 y)
+{
+    return GetMapSecIdAtForType(sRegionMap->viewedMapType, x, y);
+}
+
+enum RegionMapType GetViewedRegionMapType(void)
+{
+    return sRegionMap->viewedMapType;
+}
+
+static bool8 IsPlayerOnViewedRegionMap(void)
+{
+    return sRegionMap->viewedMapType == GetRegionMapType(gMapHeader.regionMapSectionId);
+}
+
+static void UpdateRegionMapSwitchButtonVisibility(void)
+{
+    if (sRegionMap->switchButtonSprite != NULL)
+        sRegionMap->switchButtonSprite->invisible = sRegionMap->zoomed || sRegionMap->viewedMapType != REGION_MAP_HOENN;
+}
+
+static void GetRegionMapSwitchButtonCoords(u16 *x, u16 *y)
+{
+    if (sRegionMap->viewedMapType == REGION_MAP_HOENN)
+    {
+        *x = SWITCH_BUTTON_X;
+        *y = SWITCH_BUTTON_Y;
+    }
+    else
+    {
+        *x = FRLG_SWITCH_BUTTON_X;
+        *y = FRLG_SWITCH_BUTTON_Y;
+    }
+}
+
+bool8 IsRegionMapSwitchButtonUnderCursor(void)
+{
+    u16 x;
+    u16 y;
+
+    if (!sRegionMap->switchButtonEnabled || sRegionMap->zoomed)
+        return FALSE;
+    GetRegionMapSwitchButtonCoords(&x, &y);
+    return sRegionMap->cursorPosX == x && sRegionMap->cursorPosY == y;
+}
+
+bool8 ToggleRegionMapViewType(void)
+{
+    enum RegionMapType newType;
+    u16 switchX;
+    u16 switchY;
+
+    if (!sRegionMap->switchButtonEnabled)
+        return FALSE;
+
+    switch (sRegionMap->viewedMapType)
+    {
+    case REGION_MAP_HOENN:
+        newType = REGION_MAP_SEVII123;
+        break;
+    case REGION_MAP_SEVII123:
+        newType = REGION_MAP_HOENN;
+        break;
+    default:
+        return FALSE;
+    }
+
+    sRegionMap->viewedMapType = newType;
+    sRegionMap->mapTypeGfxStep = 0;
+    GetRegionMapSwitchButtonCoords(&switchX, &switchY);
+    sRegionMap->cursorPosX = switchX;
+    sRegionMap->cursorPosY = switchY;
+    sRegionMap->cursorDeltaX = 0;
+    sRegionMap->cursorDeltaY = 0;
+    sRegionMap->cursorMovementFrameCounter = 0;
+    sRegionMap->inputCallback = ProcessRegionMapInput_Full;
+    if (sRegionMap->cursorSprite != NULL && !sRegionMap->zoomed)
+    {
+        sRegionMap->cursorSprite->x = 8 * switchX + 4;
+        sRegionMap->cursorSprite->y = 8 * switchY + 4;
+        sRegionMap->cursorSprite->x2 = 0;
+        sRegionMap->cursorSprite->y2 = 0;
+    }
+    sRegionMap->mapSecId = CorrectSpecialMapSecId_Internal(GetMapSecIdAt(sRegionMap->cursorPosX, sRegionMap->cursorPosY));
+    sRegionMap->mapSecType = GetMapsecType(sRegionMap->mapSecId);
+    GetMapName(sRegionMap->mapSecName, sRegionMap->mapSecId, MAP_NAME_LENGTH);
+    GetPositionOfCursorWithinMapSec();
+    if (IsPlayerOnViewedRegionMap())
+        UnhideRegionMapPlayerIcon();
+    else
+        HideRegionMapPlayerIcon();
+    UpdateRegionMapSwitchButtonVisibility();
+    return TRUE;
 }
 
 static void InitMapBasedOnPlayerLocation(void)
@@ -1406,7 +1602,7 @@ static u8 GetMapsecType(mapsec_u16_t mapSecId)
 
 mapsec_u16_t GetRegionMapSecIdAt(u16 x, u16 y)
 {
-    return GetMapSecIdAt(x, y);
+    return GetMapSecIdAtForType(GetRegionMapType(gMapHeader.regionMapSectionId), x, y);
 }
 
 static mapsec_u16_t CorrectSpecialMapSecId_Internal(mapsec_u16_t mapSecId)
@@ -1609,6 +1805,35 @@ void CreateRegionMapCursor(u16 tileTag, u16 paletteTag)
     }
 }
 
+void CreateRegionMapSwitchButton(u16 tileTag, u16 paletteTag)
+{
+    u8 spriteId;
+    struct SpriteSheet sheet;
+    struct SpritePalette palette;
+    struct SpriteTemplate template;
+
+    if (!sRegionMap->switchButtonEnabled)
+    {
+        sRegionMap->switchButtonSprite = NULL;
+        return;
+    }
+    sheet.data = sRegionMapSwitchButtonGfx;
+    sheet.size = sizeof(sRegionMapSwitchButtonGfx);
+    sheet.tag = tileTag;
+    palette.data = sRegionMapSwitchButtonPal;
+    palette.tag = paletteTag;
+    template = sRegionMapSwitchButtonSpriteTemplate;
+    template.tileTag = tileTag;
+    template.paletteTag = paletteTag;
+    sRegionMap->switchButtonTileTag = tileTag;
+    sRegionMap->switchButtonPaletteTag = paletteTag;
+    LoadSpriteSheet(&sheet);
+    LoadSpritePalette(&palette);
+    spriteId = CreateSprite(&template, 8 * SWITCH_BUTTON_X + 4, 8 * SWITCH_BUTTON_Y + 4, 1);
+    sRegionMap->switchButtonSprite = &gSprites[spriteId];
+    UpdateRegionMapSwitchButtonVisibility();
+}
+
 static void FreeRegionMapCursorSprite(void)
 {
     if (sRegionMap->cursorSprite != NULL)
@@ -1660,6 +1885,8 @@ void CreateRegionMapPlayerIcon(u16 tileTag, u16 paletteTag)
     LoadSpritePalette(&palette);
     spriteId = CreateSprite(&template, 0, 0, 1);
     sRegionMap->playerIconSprite = &gSprites[spriteId];
+    sRegionMap->playerIconTileTag = tileTag;
+    sRegionMap->playerIconPaletteTag = paletteTag;
     if (!sRegionMap->zoomed)
     {
         sRegionMap->playerIconSprite->x = sRegionMap->playerIconSpritePosX * 8 + 4;
@@ -1687,6 +1914,11 @@ static void UnhideRegionMapPlayerIcon(void)
 {
     if (sRegionMap->playerIconSprite != NULL)
     {
+        if (!IsPlayerOnViewedRegionMap())
+        {
+            HideRegionMapPlayerIcon();
+            return;
+        }
         if (sRegionMap->zoomed == TRUE)
         {
             sRegionMap->playerIconSprite->x = sRegionMap->playerIconSpritePosX * 16 - 0x30;
@@ -1822,6 +2054,55 @@ static void GetMapSecDimensions(mapsec_u16_t mapSecId, u16 *x, u16 *y, u16 *widt
     *height = gRegionMapEntries[mapSecId].height;
 }
 
+static void GetViewedMapSecDimensions(mapsec_u16_t mapSecId, u16 *x, u16 *y, u16 *width, u16 *height)
+{
+    if (sRegionMap->viewedMapType == REGION_MAP_SEVII123)
+    {
+        u16 i;
+        u16 j;
+        bool32 found = FALSE;
+        u16 minX = 0;
+        u16 minY = 0;
+        u16 maxX = 0;
+        u16 maxY = 0;
+
+        for (j = 0; j < MAP_HEIGHT; j++)
+        {
+            for (i = 0; i < MAP_WIDTH; i++)
+            {
+                if (sRegionMapSections_Sevii123[j][i] != mapSecId)
+                    continue;
+                if (!found)
+                {
+                    minX = maxX = i;
+                    minY = maxY = j;
+                    found = TRUE;
+                }
+                else
+                {
+                    if (i < minX)
+                        minX = i;
+                    if (i > maxX)
+                        maxX = i;
+                    if (j < minY)
+                        minY = j;
+                    if (j > maxY)
+                        maxY = j;
+                }
+            }
+        }
+        if (found)
+        {
+            *x = minX;
+            *y = minY;
+            *width = maxX - minX + 1;
+            *height = maxY - minY + 1;
+            return;
+        }
+    }
+    GetMapSecDimensions(mapSecId, x, y, width, height);
+}
+
 bool8 IsRegionMapZoomed(void)
 {
     return sRegionMap->zoomed;
@@ -1887,6 +2168,7 @@ void CB2_OpenFlyMap(void)
         InitRegionMap(&sFlyMap->regionMap, FALSE);
         CreateRegionMapCursor(TAG_CURSOR, TAG_CURSOR);
         CreateRegionMapPlayerIcon(TAG_PLAYER_ICON, TAG_PLAYER_ICON);
+        CreateRegionMapSwitchButton(TAG_SWITCH_BUTTON, TAG_SWITCH_BUTTON);
         sFlyMap->mapSecId = sFlyMap->regionMap.mapSecId;
         StringFill(sFlyMap->nameBuffer, CHAR_SPACE, MAP_NAME_LENGTH);
         sDrawFlyDestTextWindow = TRUE;
@@ -2223,9 +2505,20 @@ static const struct FlyLocation sFlyLocations[] =
 #define sIconMapSec   data[0]
 #define sFlickerTimer data[1]
 
+static void DestroyFlyDestIcons(void)
+{
+    u32 i;
+
+    for (i = 0; i < MAX_SPRITES; i++)
+    {
+        if (gSprites[i].inUse && gSprites[i].template == &sFlyDestIconSpriteTemplate)
+            DestroySprite(&gSprites[i]);
+    }
+}
+
 static void CreateFlyDestIcons(void)
 {
-    enum RegionMapType regionMapType = GetRegionMapType(gMapHeader.regionMapSectionId);
+    enum RegionMapType regionMapType = sRegionMap->viewedMapType;
     u32 i;
     u16 x;
     u16 y;
@@ -2239,7 +2532,7 @@ static void CreateFlyDestIcons(void)
         if (sFlyLocations[i].regionMapType != regionMapType)
             continue;
 
-        GetMapSecDimensions(sFlyLocations[i].mapsec, &x, &y, &width, &height);
+        GetViewedMapSecDimensions(sFlyLocations[i].mapsec, &x, &y, &width, &height);
         x = (x + MAPCURSOR_X_MIN) * 8 + 4;
         y = (y + MAPCURSOR_Y_MIN) * 8 + 4;
 
@@ -2283,7 +2576,9 @@ static void TryCreateRedOutlineFlyDestIcons(void)
         if (FlagGet(sRedOutlineFlyDestinations[i][0]))
         {
             mapSecId = sRedOutlineFlyDestinations[i][1];
-            GetMapSecDimensions(mapSecId, &x, &y, &width, &height);
+            if (GetRegionMapType(mapSecId) != sRegionMap->viewedMapType)
+                continue;
+            GetViewedMapSecDimensions(mapSecId, &x, &y, &width, &height);
             x = (x + MAPCURSOR_X_MIN) * 8;
             y = (y + MAPCURSOR_Y_MIN) * 8;
             spriteId = CreateSpriteUnchecked(&sFlyDestIconSpriteTemplate, x, y, 10);
@@ -2350,6 +2645,19 @@ static void CB_HandleFlyMapInput(void)
             DrawFlyDestTextWindow();
             break;
         case MAP_INPUT_A_BUTTON:
+            if (IsRegionMapSwitchButtonUnderCursor())
+            {
+                m4aSongNumStart(SE_SELECT);
+                if (ToggleRegionMapViewType())
+                {
+                    ReloadRegionMapTypeGfxSync();
+                    DestroyFlyDestIcons();
+                    CreateFlyDestIcons();
+                    TryCreateRedOutlineFlyDestIcons();
+                    DrawFlyDestTextWindow();
+                }
+                break;
+            }
             if (sFlyMap->regionMap.mapSecType == MAPSECTYPE_CITY_CANFLY || sFlyMap->regionMap.mapSecType == MAPSECTYPE_BATTLE_FRONTIER)
             {
                 m4aSongNumStart(SE_SELECT);
