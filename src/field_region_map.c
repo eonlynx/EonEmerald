@@ -44,6 +44,7 @@ static EWRAM_DATA struct {
     u32 unused;
     struct RegionMap regionMap;
     u16 state;
+    bool8 mapSecNameWindowVisible;
 } *sFieldRegionMapHandler = NULL;
 
 static void MCB2_InitRegionMapRegisters(void);
@@ -101,6 +102,7 @@ void FieldInitRegionMap(MainCallback callback)
     SetVBlankCallback(NULL);
     sFieldRegionMapHandler = Alloc(sizeof(*sFieldRegionMapHandler));
     sFieldRegionMapHandler->state = 0;
+    sFieldRegionMapHandler->mapSecNameWindowVisible = FALSE;
     sFieldRegionMapHandler->callback = callback;
     SetMainCallback2(MCB2_InitRegionMapRegisters);
 }
@@ -160,7 +162,6 @@ static void FieldUpdateRegionMap(void)
         FillWindowPixelBuffer(WIN_TITLE, PIXEL_FILL(1));
         PrintTitleWindowText();
         ScheduleBgCopyTilemapToVram(0);
-        DrawStdFrameWithCustomTileAndPalette(WIN_MAPSEC_NAME, FALSE, 0x27, 0xd);
         PrintRegionMapSecName();
         BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
         sFieldRegionMapHandler->state++;
@@ -185,11 +186,10 @@ static void FieldUpdateRegionMap(void)
                 PrintTitleWindowText();
                 break;
         case MAP_INPUT_A_BUTTON:
-                if (IsRegionMapSwitchButtonUnderCursor() && ToggleRegionMapViewType())
+                if (IsRegionMapSwitchButtonUnderCursor())
                 {
-                    ReloadRegionMapTypeGfxSync();
-                    PrintRegionMapSecName();
-                    PrintTitleWindowText();
+                    BeginNormalPaletteFade(PALETTES_ALL, -2, 0, 16, RGB_BLACK);
+                    sFieldRegionMapHandler->state = 7;
                     break;
                 }
                 sFieldRegionMapHandler->state++;
@@ -221,6 +221,21 @@ static void FieldUpdateRegionMap(void)
             FreeAllWindowBuffers();
         }
         break;
+    case 7:
+        if (!gPaletteFade.active)
+        {
+            ToggleRegionMapViewType();
+            ReloadRegionMapTypeGfxSync();
+            PrintRegionMapSecName();
+            PrintTitleWindowText();
+            BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
+            sFieldRegionMapHandler->state = 8;
+        }
+        break;
+    case 8:
+        if (!gPaletteFade.active)
+            sFieldRegionMapHandler->state = 4;
+        break;
     }
 }
 
@@ -228,14 +243,19 @@ static void PrintRegionMapSecName(void)
 {
     if (sFieldRegionMapHandler->regionMap.mapSecType != MAPSECTYPE_NONE)
     {
+        if (!sFieldRegionMapHandler->mapSecNameWindowVisible)
+        {
+            DrawStdFrameWithCustomTileAndPalette(WIN_MAPSEC_NAME, FALSE, 0x27, 0xd);
+            sFieldRegionMapHandler->mapSecNameWindowVisible = TRUE;
+        }
         FillWindowPixelBuffer(WIN_MAPSEC_NAME, PIXEL_FILL(1));
         AddTextPrinterParameterized(WIN_MAPSEC_NAME, FONT_NORMAL, sFieldRegionMapHandler->regionMap.mapSecName, 0, 1, 0, NULL);
         ScheduleBgCopyTilemapToVram(WIN_MAPSEC_NAME);
     }
-    else
+    else if (sFieldRegionMapHandler->mapSecNameWindowVisible)
     {
-        FillWindowPixelBuffer(WIN_MAPSEC_NAME, PIXEL_FILL(1));
-        CopyWindowToVram(WIN_MAPSEC_NAME, COPYWIN_FULL);
+        ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME, TRUE);
+        sFieldRegionMapHandler->mapSecNameWindowVisible = FALSE;
     }
 }
 

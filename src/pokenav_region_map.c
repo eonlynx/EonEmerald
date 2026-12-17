@@ -381,7 +381,7 @@ static u32 LoopedTask_OpenRegionMap(s32 taskState)
             menuGfxId = POKENAV_GFX_MAP_MENU_ZOOMED_IN;
 
         UpdateRegionMapHelpBarText();
-        LoadLeftHeaderGfxForIndex(menuGfxId);
+        LoadRegionMapLeftHeaderGfx(menuGfxId);
         ShowLeftHeaderGfx(menuGfxId, TRUE, TRUE);
         PokenavFadeScreen(POKENAV_FADE_FROM_BLACK);
         return LT_INC_AND_PAUSE;
@@ -478,16 +478,23 @@ static u32 LoopedTask_RegionMapSwitchMap(s32 taskState)
     {
     case 0:
         PlaySE(SE_SELECT);
-        ToggleRegionMapViewType();
+        PokenavFadeScreen(POKENAV_FADE_TO_BLACK_ALL);
         return LT_INC_AND_PAUSE;
     case 1:
-        if (LoadRegionMapTypeGfxStep())
+        if (IsPaletteFadeActive())
             return LT_PAUSE;
-        UpdateMapSecInfoWindow(state);
-        UpdateRegionMapHelpBarText();
+        ToggleRegionMapViewType();
         return LT_INC_AND_PAUSE;
     case 2:
-        if (IsDma3ManagerBusyWithBgCopy_(state))
+        if (LoadRegionMapTypeGfxStep())
+            return LT_PAUSE;
+        LoadRegionMapLeftHeaderGfx(IsRegionMapZoomed() ? POKENAV_GFX_MAP_MENU_ZOOMED_IN : POKENAV_GFX_MAP_MENU_ZOOMED_OUT);
+        UpdateMapSecInfoWindow(state);
+        UpdateRegionMapHelpBarText();
+        PokenavFadeScreen(POKENAV_FADE_FROM_BLACK_ALL);
+        return LT_INC_AND_PAUSE;
+    case 3:
+        if (IsPaletteFadeActive() || IsDma3ManagerBusyWithBgCopy_(state))
             return LT_PAUSE;
         break;
     }
@@ -606,6 +613,7 @@ static void UpdateMapSecInfoWindow(struct Pokenav_RegionMapGfx *state)
     switch (regionMap->mapSecType)
     {
     case MAPSECTYPE_CITY_CANFLY:
+        DrawTextBorderOuter(state->infoWindowId, 0x42, 4);
         FillWindowPixelBuffer(state->infoWindowId, PIXEL_FILL(1));
         PutWindowRectTilemap(state->infoWindowId, 0, 0, 12, 2);
         AddTextPrinterParameterized(state->infoWindowId, FONT_NARROW, regionMap->mapSecName, 0, 1, TEXT_SKIP_DRAW, NULL);
@@ -621,6 +629,7 @@ static void UpdateMapSecInfoWindow(struct Pokenav_RegionMapGfx *state)
         SetCityZoomTextInvisibility(FALSE);
         break;
     case MAPSECTYPE_CITY_CANTFLY:
+        DrawTextBorderOuter(state->infoWindowId, 0x42, 4);
         FillWindowPixelBuffer(state->infoWindowId, PIXEL_FILL(1));
         PutWindowRectTilemap(state->infoWindowId, 0, 0, 12, 2);
         AddTextPrinterParameterized(state->infoWindowId, FONT_NARROW, regionMap->mapSecName, 0, 1, TEXT_SKIP_DRAW, NULL);
@@ -630,6 +639,7 @@ static void UpdateMapSecInfoWindow(struct Pokenav_RegionMapGfx *state)
         break;
     case MAPSECTYPE_ROUTE:
     case MAPSECTYPE_BATTLE_FRONTIER:
+        DrawTextBorderOuter(state->infoWindowId, 0x42, 4);
         FillWindowPixelBuffer(state->infoWindowId, PIXEL_FILL(1));
         PutWindowTilemap(state->infoWindowId);
         AddTextPrinterParameterized(state->infoWindowId, FONT_NARROW, regionMap->mapSecName, 0, 1, TEXT_SKIP_DRAW, NULL);
@@ -638,7 +648,7 @@ static void UpdateMapSecInfoWindow(struct Pokenav_RegionMapGfx *state)
         SetCityZoomTextInvisibility(TRUE);
         break;
     case MAPSECTYPE_NONE:
-        FillBgTilemapBufferRect(1, 0x1041, 17, 4, 12, 13, 17);
+        FillBgTilemapBufferRect(1, 0x1040, 16, 3, 14, 15, 1);
         CopyBgTilemapBufferToVram(1);
         SetCityZoomTextInvisibility(TRUE);
         break;

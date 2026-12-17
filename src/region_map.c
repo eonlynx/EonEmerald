@@ -121,6 +121,7 @@ static void TryCreateRedOutlineFlyDestIcons(void);
 static void SpriteCB_FlyDestIcon(struct Sprite *sprite);
 static void CB_FadeInFlyMap(void);
 static void CB_HandleFlyMapInput(void);
+static void CB_SwitchFlyMap(void);
 static void CB_ExitFlyMap(void);
 static void UpdateRegionMapSwitchButtonVisibility(void);
 static void GetRegionMapSwitchButtonCoords(u16 *x, u16 *y);
@@ -786,7 +787,8 @@ bool8 LoadRegionMapTypeGfxStep(void)
             DecompressAndCopyTileDataToVram(sRegionMap->bgNum, gRegionMapInfos[regionMapType].regionMapGfx, 0, 0, 0);
         else
             DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapGfx, (u16 *)BG_CHAR_ADDR(sRegionMap->charBaseIdx));
-        break;
+        sRegionMap->mapTypeGfxStep = 1;
+        return TRUE;
     case 1:
         if (sRegionMap->bgManaged)
         {
@@ -798,17 +800,17 @@ bool8 LoadRegionMapTypeGfxStep(void)
         {
             DecompressDataWithHeaderVram(gRegionMapInfos[regionMapType].regionMapTilemap, (u16 *)BG_SCREEN_ADDR(sRegionMap->mapBaseIdx));
         }
-        break;
+        sRegionMap->mapTypeGfxStep = 2;
+        return TRUE;
     case 2:
-        if (FreeTempTileDataBuffersIfPossible())
+        if (sRegionMap->bgManaged && FreeTempTileDataBuffersIfPossible())
             return TRUE;
         LoadPalette(gRegionMapInfos[regionMapType].regionMapPalette, BG_PLTT_ID(7), 3 * PLTT_SIZE_4BPP);
-        break;
+        sRegionMap->mapTypeGfxStep = 3;
+        return FALSE;
     default:
         return FALSE;
     }
-    sRegionMap->mapTypeGfxStep++;
-    return TRUE;
 }
 
 void ReloadRegionMapTypeGfxSync(void)
@@ -2281,16 +2283,11 @@ static void DrawFlyDestTextWindow(void)
     }
     else
     {
-        // Selection is on MAPSECTYPE_NONE, draw empty fly destination text window
-        if (sDrawFlyDestTextWindow == TRUE)
-        {
-            ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME_TALL, FALSE);
-            DrawStdFrameWithCustomTileAndPalette(WIN_MAPSEC_NAME, FALSE, 101, 13);
-        }
-        FillWindowPixelBuffer(WIN_MAPSEC_NAME, PIXEL_FILL(1));
-        CopyWindowToVram(WIN_MAPSEC_NAME, COPYWIN_GFX);
+        // Selection is on MAPSECTYPE_NONE, hide the fly destination text window
+        ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME_TALL, FALSE);
+        ClearStdWindowAndFrameToTransparent(WIN_MAPSEC_NAME, FALSE);
         ScheduleBgCopyTilemapToVram(0);
-        sDrawFlyDestTextWindow = FALSE;
+        sDrawFlyDestTextWindow = TRUE;
     }
 }
 
@@ -2648,14 +2645,7 @@ static void CB_HandleFlyMapInput(void)
             if (IsRegionMapSwitchButtonUnderCursor())
             {
                 m4aSongNumStart(SE_SELECT);
-                if (ToggleRegionMapViewType())
-                {
-                    ReloadRegionMapTypeGfxSync();
-                    DestroyFlyDestIcons();
-                    CreateFlyDestIcons();
-                    TryCreateRedOutlineFlyDestIcons();
-                    DrawFlyDestTextWindow();
-                }
+                SetFlyMapCallback(CB_SwitchFlyMap);
                 break;
             }
             if (sFlyMap->regionMap.mapSecType == MAPSECTYPE_CITY_CANFLY || sFlyMap->regionMap.mapSecType == MAPSECTYPE_BATTLE_FRONTIER)
@@ -2671,6 +2661,34 @@ static void CB_HandleFlyMapInput(void)
             SetFlyMapCallback(CB_ExitFlyMap);
             break;
         }
+    }
+}
+
+static void CB_SwitchFlyMap(void)
+{
+    switch (sFlyMap->state)
+    {
+    case 0:
+        BeginNormalPaletteFade(PALETTES_ALL, -2, 0, 16, RGB_BLACK);
+        sFlyMap->state++;
+        break;
+    case 1:
+        if (!UpdatePaletteFade())
+        {
+            ToggleRegionMapViewType();
+            ReloadRegionMapTypeGfxSync();
+            DestroyFlyDestIcons();
+            CreateFlyDestIcons();
+            TryCreateRedOutlineFlyDestIcons();
+            DrawFlyDestTextWindow();
+            BeginNormalPaletteFade(PALETTES_ALL, -2, 16, 0, RGB_BLACK);
+            sFlyMap->state++;
+        }
+        break;
+    case 2:
+        if (!UpdatePaletteFade())
+            SetFlyMapCallback(CB_HandleFlyMapInput);
+        break;
     }
 }
 
