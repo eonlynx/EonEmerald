@@ -66,6 +66,7 @@
 #define MAX_AREA_MARKERS 32 // Maximum number of circular spot highlights
 
 #define LABEL_WINDOW_BG 1
+#define HELP_BAR_BG 0
 #define NUM_LABEL_WINDOWS 2
 #define AREA_HELP_BAR_PALETTE 12
 #define AREA_INFO_BOX_PALETTE 11
@@ -213,9 +214,9 @@ static const u8 sFontColor_AreaInfo[3] = {TEXT_COLOR_TRANSPARENT, TEXT_COLOR_WHI
 static const u8 sText_AreaUnknown[] = _("AREA UNKNOWN");
 static const struct WindowTemplate sAreaHelpBarWindowTemplate =
 {
-    .bg = LABEL_WINDOW_BG,
+    .bg = HELP_BAR_BG,
     .tilemapLeft = 0,
-    .tilemapTop = 18,
+    .tilemapTop = 20,
     .width = 30,
     .height = 2,
     .paletteNum = AREA_HELP_BAR_PALETTE,
@@ -725,9 +726,14 @@ static void CreateAreaScreenUi(void)
 
 static void DestroyAreaScreenUi(bool8 keepHelpBar)
 {
-    // Keep the bottom help bar tilemap visible while reloading the area screen.
-    FillBgTilemapBufferRect(LABEL_WINDOW_BG, 0, 0, 15, 30, keepHelpBar ? 3 : 5, 0);
+    FillBgTilemapBufferRect(LABEL_WINDOW_BG, 0, 0, 15, 30, 3, 0);
     CopyBgTilemapBufferToVram(LABEL_WINDOW_BG);
+    if (!keepHelpBar)
+    {
+        FillBgTilemapBufferRect(HELP_BAR_BG, 0, 0, 0, 32, 32, 0);
+        CopyBgTilemapBufferToVram(HELP_BAR_BG);
+        HideBg(HELP_BAR_BG);
+    }
     if (sPokedexAreaScreen->helpBarWindowId != WINDOW_NONE)
         RemoveWindow(sPokedexAreaScreen->helpBarWindowId);
     if (sPokedexAreaScreen->infoBoxWindowId != WINDOW_NONE)
@@ -770,6 +776,7 @@ void DisplayPokedexAreaScreen(enum Species species, u8 *screenSwitchState, enum 
 
 static void Task_ShowPokedexAreaScreen(u8 taskId)
 {
+    UpdateMapHelpBarSlide();
     switch (gTasks[taskId].tState)
     {
     case 0:
@@ -779,6 +786,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         HideBg(3);
         HideBg(2);
         HideBg(0);
+        FillBgTilemapBufferRect(HELP_BAR_BG, 0, 0, 0, 32, 32, 0);
         DeactivateAllTextPrinters();
         ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         sPokedexAreaScreen->regionMap.viewedMapType = sPokedexAreaMapType;
@@ -813,6 +821,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
         break;
     case 7:
         BeginNormalPaletteFade(POKEDEX_AREA_FADE_PALETTES, 0, 16, 0, RGB_BLACK);
+        SlideRegionMapHeaderBanner(sPokedexAreaScreen->headerSpriteId);
         break;
     case 8:
         SetGpuReg(REG_OFFSET_BLDCNT, BLDCNT_TGT1_BG0 | BLDCNT_EFFECT_BLEND | BLDCNT_TGT2_BG0 | BLDCNT_TGT2_ALL);
@@ -827,6 +836,9 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
             DrawMapInfoBox(sPokedexAreaScreen->infoBoxWindowId, sText_AreaUnknown);
         if (POKEDEX_PLUS_HGSS)
             LoadHGSSScreenSelectBarSubmenu();
+        ShowBg(0);
+        InitMapHelpBarScroll(HELP_BAR_BG);
+        SlideMapHelpBarIn(HELP_BAR_BG);
         ShowBg(2);
         ShowBg(3); // TryShowPokedexAreaMap will have done this already
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON);
@@ -842,6 +854,7 @@ static void Task_ShowPokedexAreaScreen(u8 taskId)
 
 static void Task_UpdatePokedexAreaScreen(u8 taskId)
 {
+    UpdateMapHelpBarSlide();
     switch (gTasks[taskId].tState)
     {
     case 0:
@@ -850,7 +863,6 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
         sPokedexAreaScreen->headerSpriteId = MAX_SPRITES;
         ResetDrawAreaGlowState();
         HideBg(2);
-        HideBg(0);
         DeactivateAllTextPrinters();
         ShowRegionMapForPokedexAreaScreen(&sPokedexAreaScreen->regionMap);
         sPokedexAreaScreen->regionMap.viewedMapType = sPokedexAreaMapType;
@@ -903,6 +915,7 @@ static void Task_UpdatePokedexAreaScreen(u8 taskId)
 
 static void Task_HandlePokedexAreaScreenInput(u8 taskId)
 {
+    UpdateMapHelpBarSlide();
     DoAreaGlow();
     switch (gTasks[taskId].tState)
     {
@@ -910,7 +923,7 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
         gTasks[taskId].tState = 0;
         // fall through
     case 0:
-        if (gPaletteFade.active)
+        if (gPaletteFade.active || IsMapHelpBarSliding())
             return;
         break;
     case 1:
@@ -964,9 +977,11 @@ static void Task_HandlePokedexAreaScreenInput(u8 taskId)
         break;
     case 2:
         BeginNormalPaletteFade(POKEDEX_AREA_FADE_PALETTES, 0, 0, 16, RGB_BLACK);
+        if (gTasks[taskId].data[1] != 3)
+            SlideMapHelpBarOut(HELP_BAR_BG);
         break;
     case 3:
-        if (gPaletteFade.active)
+        if (gPaletteFade.active || IsMapHelpBarSliding())
             return;
         DestroyAreaScreenSprites();
         if (OW_TIME_OF_DAY_ENCOUNTERS)

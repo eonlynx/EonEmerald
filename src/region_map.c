@@ -551,6 +551,14 @@ static const struct BgTemplate sFlyMapBgTemplates[] =
         .priority = 0
     },
     {
+        .bg = 1,
+        .charBaseIndex = 0,
+        .mapBaseIndex = 30,
+        .screenSize = 0,
+        .paletteMode = 0,
+        .priority = 1
+    },
+    {
         .bg = 2,
         .charBaseIndex = 2,
         .mapBaseIndex = 28,
@@ -581,9 +589,9 @@ static const struct WindowTemplate sFlyMapWindowTemplates[] =
         .baseBlock = 0x19
     },
     [WIN_HELP_BAR] = {
-        .bg = 0,
+        .bg = 1,
         .tilemapLeft = 0,
-        .tilemapTop = 18,
+        .tilemapTop = 20,
         .width = 30,
         .height = 2,
         .paletteNum = 12,
@@ -700,6 +708,38 @@ u8 CreateRegionMapHeaderBanner(enum RegionMapType regionMapType, u8 yOffset)
     return CreateSprite(&sRegionMapHeaderSpriteTemplate, 216, 16 + yOffset, 0);
 }
 
+static void SpriteCB_SlideMapHeader(struct Sprite *sprite)
+{
+    if (sprite->data[2] != 0)
+    {
+        sprite->data[2]--;
+        sprite->data[0] += sprite->data[1];
+        sprite->x = sprite->data[0] >> 4;
+    }
+    else
+    {
+        sprite->x = sprite->data[3];
+        sprite->callback = SpriteCallbackDummy;
+    }
+}
+
+void SlideRegionMapHeaderBanner(u8 spriteId)
+{
+    struct Sprite *sprite = &gSprites[spriteId];
+    s32 targetX = sprite->x;
+    s32 startX = 280;
+
+    if (targetX >= startX)
+        return;
+
+    sprite->x = startX;
+    sprite->data[0] = startX << 4;
+    sprite->data[1] = ((targetX - startX) << 4) / 12;
+    sprite->data[2] = 12;
+    sprite->data[3] = targetX;
+    sprite->callback = SpriteCB_SlideMapHeader;
+}
+
 void UpdateRegionMapHeaderBanner(enum RegionMapType regionMapType)
 {
     ALIGNED(4) EWRAM_DATA static u8 sHeaderTileBuffer[0xC00];
@@ -722,6 +762,10 @@ void DestroyRegionMapHeaderBanner(u8 spriteId)
 }
 
 #define MAP_UI_INFO_BORDER_TILE 0x300
+
+static EWRAM_DATA u8 sHelpBarSlideBg;
+static EWRAM_DATA bool8 sHelpBarSlideActive;
+static EWRAM_DATA bool8 sHelpBarSlideIn;
 
 static const u8 *const sMapHelpBarTexts[] =
 {
@@ -752,6 +796,57 @@ void InitMapUi(u8 infoWindowId, u8 helpBarWindowId, enum MapHelpBarText textId)
     LoadPalette(gPokenavHeader_Pal, BG_PLTT_ID(MAP_UI_HELP_BAR_PALETTE), PLTT_SIZE_4BPP);
     BlendPalettes((1 << MAP_UI_INFO_BOX_PALETTE) | (1 << MAP_UI_INFO_BORDER_PALETTE), 16, RGB_BLACK);
     DrawMapHelpBar(helpBarWindowId, textId);
+}
+
+void InitMapHelpBarScroll(u8 bg)
+{
+    sHelpBarSlideBg = bg;
+    sHelpBarSlideActive = FALSE;
+    ChangeBgY(bg, 0, BG_COORD_SET);
+}
+
+void SlideMapHelpBarIn(u8 bg)
+{
+    sHelpBarSlideBg = bg;
+    ChangeBgY(bg, 0, BG_COORD_SET);
+    sHelpBarSlideActive = TRUE;
+    sHelpBarSlideIn = TRUE;
+}
+
+void SlideMapHelpBarOut(u8 bg)
+{
+    sHelpBarSlideBg = bg;
+    ChangeBgY(bg, MAP_UI_HELP_BAR_VISIBLE_SCROLL, BG_COORD_SET);
+    sHelpBarSlideActive = TRUE;
+    sHelpBarSlideIn = FALSE;
+}
+
+void UpdateMapHelpBarSlide(void)
+{
+    if (!sHelpBarSlideActive)
+        return;
+
+    if (sHelpBarSlideIn)
+    {
+        if (ChangeBgY(sHelpBarSlideBg, 384, BG_COORD_ADD) >= MAP_UI_HELP_BAR_VISIBLE_SCROLL)
+        {
+            ChangeBgY(sHelpBarSlideBg, MAP_UI_HELP_BAR_VISIBLE_SCROLL, BG_COORD_SET);
+            sHelpBarSlideActive = FALSE;
+        }
+    }
+    else
+    {
+        if (ChangeBgY(sHelpBarSlideBg, 384, BG_COORD_SUB) <= 0)
+        {
+            ChangeBgY(sHelpBarSlideBg, 0, BG_COORD_SET);
+            sHelpBarSlideActive = FALSE;
+        }
+    }
+}
+
+bool8 IsMapHelpBarSliding(void)
+{
+    return sHelpBarSlideActive;
 }
 
 void PrepareMapInfoBox(u8 windowId)
@@ -2332,7 +2427,9 @@ void CB2_OpenFlyMap(void)
         SetGpuReg(REG_OFFSET_BLDCNT, 0);
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_OBJ_ON);
         ShowBg(0);
+        ShowBg(1);
         ShowBg(2);
+        InitMapHelpBarScroll(1);
         SetFlyMapCallback(CB_FadeInFlyMap);
         SetMainCallback2(CB2_FlyMap);
         gMain.state++;
@@ -2350,6 +2447,7 @@ static void VBlankCB_FlyMap(void)
 static void CB2_FlyMap(void)
 {
     sFlyMap->callback();
+    UpdateMapHelpBarSlide();
     AnimateSprites();
     BuildOamBuffer();
     DoScheduledBgTilemapCopiesToVram();
@@ -2740,10 +2838,12 @@ static void CB_FadeInFlyMap(void)
     {
     case 0:
         BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, 0, 16, 0, RGB_BLACK);
+        SlideRegionMapHeaderBanner(sFlyMap->headerSpriteId);
+        SlideMapHelpBarIn(1);
         sFlyMap->state++;
         break;
     case 1:
-        if (!UpdatePaletteFade())
+        if (!UpdatePaletteFade() && !IsMapHelpBarSliding())
         {
             SetFlyMapCallback(CB_HandleFlyMapInput);
         }
@@ -2823,11 +2923,12 @@ static void CB_ExitFlyMap(void)
     switch (sFlyMap->state)
     {
     case 0:
-        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+        BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, 0, 0, 16, RGB_BLACK);
+        SlideMapHelpBarOut(1);
         sFlyMap->state++;
         break;
     case 1:
-        if (!UpdatePaletteFade())
+        if (!UpdatePaletteFade() && !IsMapHelpBarSliding())
         {
             DestroyRegionMapHeaderBanner(sFlyMap->headerSpriteId);
             FreeRegionMapIconResources();

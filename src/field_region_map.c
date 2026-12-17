@@ -65,6 +65,14 @@ static const struct BgTemplate sFieldRegionMapBgTemplates[] = {
         .priority = 0,
         .baseTile = 0
     }, {
+        .bg = 1,
+        .charBaseIndex = 0,
+        .mapBaseIndex = 30,
+        .screenSize = 0,
+        .paletteMode = 0,
+        .priority = 1,
+        .baseTile = 0
+    }, {
         .bg = 2,
         .charBaseIndex = 2,
         .mapBaseIndex = 28,
@@ -87,9 +95,9 @@ static const struct WindowTemplate sFieldRegionMapWindowTemplates[] =
         .baseBlock = 1
     },
     [WIN_HELP_BAR] = {
-        .bg = 0,
+        .bg = 1,
         .tilemapLeft = 0,
-        .tilemapTop = 18,
+        .tilemapTop = 20,
         .width = 30,
         .height = 2,
         .paletteNum = 12,
@@ -140,6 +148,7 @@ static void VBCB_FieldUpdateRegionMap(void)
 static void MCB2_FieldUpdateRegionMap(void)
 {
     FieldUpdateRegionMap();
+    UpdateMapHelpBarSlide();
     AnimateSprites();
     BuildOamBuffer();
     UpdatePaletteFade();
@@ -156,6 +165,7 @@ static void FieldUpdateRegionMap(void)
         CreateRegionMapCursor(TAG_CURSOR, TAG_CURSOR);
         CreateRegionMapSwitchButton(TAG_SWITCH_BUTTON, TAG_SWITCH_BUTTON);
         sFieldRegionMapHandler->headerSpriteId = CreateRegionMapHeaderBanner(GetViewedRegionMapType(), 0);
+        SlideRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
         sFieldRegionMapHandler->state++;
         break;
     case 1:
@@ -168,11 +178,13 @@ static void FieldUpdateRegionMap(void)
     case 2:
         SetGpuRegBits(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_OBJ_ON);
         ShowBg(0);
+        ShowBg(1);
         ShowBg(2);
+        SlideMapHelpBarIn(1);
         sFieldRegionMapHandler->state++;
         break;
     case 3:
-        if (!gPaletteFade.active)
+        if (!gPaletteFade.active && !IsMapHelpBarSliding())
         {
             sFieldRegionMapHandler->state++;
         }
@@ -208,11 +220,12 @@ static void FieldUpdateRegionMap(void)
         }
         break;
     case 5:
-        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+        BeginNormalPaletteFade(PALETTES_ALL & ~MAP_UI_HELP_BAR_FADE_MASK, 0, 0, 16, RGB_BLACK);
+        SlideMapHelpBarOut(1);
         sFieldRegionMapHandler->state++;
         break;
     case 6:
-        if (!gPaletteFade.active)
+        if (!gPaletteFade.active && !IsMapHelpBarSliding())
         {
             DestroyRegionMapHeaderBanner(sFieldRegionMapHandler->headerSpriteId);
             FreeRegionMapIconResources();
