@@ -47,6 +47,7 @@ struct Pokenav_MenuGfx
     bool32 (*isTaskActiveCB)(void);
     u32 loopedTaskId;
     u16 optionDescWindowId;
+    u16 menuType;
     u8 bg3ScrollTaskId;
     u8 cursorPos;
     u8 numIconsBlending;
@@ -856,6 +857,9 @@ static void DestroyMenuOptionSprites(void)
 static void DrawCurrentMenuOptionLabels(void)
 {
     s32 menuType = GetPokenavMenuType();
+    struct Pokenav_MenuGfx *gfx = GetSubstructPtr(POKENAV_SUBSTRUCT_MENU_GFX);
+
+    gfx->menuType = menuType;
     DrawOptionLabelGfx(sPokenavMenuOptionLabelGfx[menuType].gfx, sPokenavMenuOptionLabelGfx[menuType].yStart, sPokenavMenuOptionLabelGfx[menuType].deltaY);
 }
 
@@ -894,7 +898,8 @@ static void DrawOptionLabelGfx(const u16 *const *optionGfx, s32 yPos, s32 deltaY
 
 static bool32 IsLeftSideOption(s32 index)
 {
-    s32 menuType = GetPokenavMenuType();
+    struct Pokenav_MenuGfx *gfx = GetSubstructPtr(POKENAV_SUBSTRUCT_MENU_GFX);
+    s32 menuType = gfx->menuType;
 
     return (menuType == POKENAV_MENU_TYPE_DEFAULT
          || menuType == POKENAV_MENU_TYPE_UNLOCK_MC
@@ -1382,7 +1387,8 @@ static void Task_CurrentMenuOptionGlow(u8 taskId)
 
 static void SetMenuOptionGlow(void)
 {
-    int menuType = GetPokenavMenuType();
+    struct Pokenav_MenuGfx *gfx = GetSubstructPtr(POKENAV_SUBSTRUCT_MENU_GFX);
+    int menuType = gfx->menuType;
     int cursorPos = GetPokenavCursorPos();
     int r4 = sPokenavMenuOptionLabelGfx[menuType].deltaY * cursorPos + sPokenavMenuOptionLabelGfx[menuType].yStart - 8;
     u16 glowRange = IsLeftSideOption(cursorPos)
