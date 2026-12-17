@@ -1152,97 +1152,97 @@
     {
       "id": "MAPSEC_ONE_ISLAND",
       "name": "ONE ISLAND",
-      "x": 17,
-      "y": 0,
+      "x": 3,
+      "y": 5,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_TWO_ISLAND",
       "name": "TWO ISLAND",
-      "x": 19,
-      "y": 1,
+      "x": 10,
+      "y": 3,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_THREE_ISLAND",
       "name": "THREE ISLAND",
-      "x": 20,
-      "y": 0,
+      "x": 23,
+      "y": 2,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_FOUR_ISLAND",
       "name": "FOUR ISLAND",
-      "x": 22,
-      "y": 0,
+      "x": 15,
+      "y": 2,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_FIVE_ISLAND",
       "name": "FIVE ISLAND",
-      "x": 25,
-      "y": 1,
+      "x": 22,
+      "y": 8,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_SEVEN_ISLAND",
       "name": "SEVEN ISLAND",
-      "x": 27,
-      "y": 4,
+      "x": 7,
+      "y": 9,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_SIX_ISLAND",
       "name": "SIX ISLAND",
-      "x": 26,
-      "y": 3,
+      "x": 16,
+      "y": 10,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_KINDLE_ROAD",
       "name": "KINDLE ROAD",
-      "x": 18,
+      "x": 4,
       "y": 0,
-      "width": 2,
-      "height": 1
+      "width": 1,
+      "height": 6
     },
     {
       "id": "MAPSEC_TREASURE_BEACH",
       "name": "TREASURE BEACH",
-      "x": 0,
-      "y": 0,
+      "x": 3,
+      "y": 6,
       "width": 1,
-      "height": 1
+      "height": 2
     },
     {
       "id": "MAPSEC_CAPE_BRINK",
       "name": "CAPE BRINK",
-      "x": 19,
+      "x": 10,
       "y": 1,
       "width": 1,
-      "height": 1
+      "height": 2
     },
     {
       "id": "MAPSEC_BOND_BRIDGE",
       "name": "BOND BRIDGE",
-      "x": 20,
-      "y": 0,
-      "width": 1,
+      "x": 19,
+      "y": 2,
+      "width": 4,
       "height": 1
     },
     {
       "id": "MAPSEC_THREE_ISLE_PORT",
       "name": "THREE ISLE PORT",
-      "x": 20,
-      "y": 0,
-      "width": 1,
+      "x": 23,
+      "y": 3,
+      "width": 2,
       "height": 1
     },
     {
@@ -1280,160 +1280,160 @@
     {
       "id": "MAPSEC_RESORT_GORGEOUS",
       "name": "RESORT GORGEOUS",
-      "x": 25,
-      "y": 0,
-      "width": 1,
+      "x": 22,
+      "y": 6,
+      "width": 3,
       "height": 1
     },
     {
       "id": "MAPSEC_WATER_LABYRINTH",
       "name": "WATER LABYRINTH",
-      "x": 21,
-      "y": 0,
-      "width": 1,
+      "x": 20,
+      "y": 7,
+      "width": 3,
       "height": 1
     },
     {
       "id": "MAPSEC_FIVE_ISLE_MEADOW",
       "name": "FIVE ISLE MEADOW",
-      "x": 26,
-      "y": 1,
+      "x": 23,
+      "y": 8,
       "width": 1,
-      "height": 1
+      "height": 2
     },
     {
       "id": "MAPSEC_MEMORIAL_PILLAR",
       "name": "MEMORIAL PILLAR",
-      "x": 26,
-      "y": 2,
+      "x": 24,
+      "y": 9,
       "width": 1,
-      "height": 1
+      "height": 3
     },
     {
       "id": "MAPSEC_OUTCAST_ISLAND",
       "name": "OUTCAST ISLAND",
-      "x": 0,
-      "y": 0,
+      "x": 14,
+      "y": 5,
       "width": 1,
-      "height": 1
+      "height": 3
     },
     {
       "id": "MAPSEC_GREEN_PATH",
-      "name": "Weather Inst.",
-      "x": 10,
-      "y": 3,
-      "width": 1,
+      "name": "GREEN PATH",
+      "x": 14,
+      "y": 8,
+      "width": 3,
       "height": 1
     },
     {
       "id": "MAPSEC_WATER_PATH",
       "name": "WATER PATH",
-      "x": 26,
-      "y": 4,
+      "x": 17,
+      "y": 8,
       "width": 1,
-      "height": 1
+      "height": 5
     },
     {
       "id": "MAPSEC_RUIN_VALLEY",
       "name": "RUIN VALLEY",
-      "x": 0,
-      "y": 0,
-      "width": 1,
-      "height": 1
+      "x": 15,
+      "y": 12,
+      "width": 2,
+      "height": 2
     },
     {
       "id": "MAPSEC_TRAINER_TOWER",
       "name": "TRAINER TOWER",
-      "x": 0,
-      "y": 0,
+      "x": 7,
+      "y": 7,
       "width": 1,
-      "height": 1
+      "height": 2
     },
     {
       "id": "MAPSEC_CANYON_ENTRANCE",
       "name": "CANYON ENTRANCE",
-      "x": 27,
-      "y": 5,
+      "x": 7,
+      "y": 10,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_SEVAULT_CANYON",
       "name": "SEVAULT CANYON",
-      "x": 27,
-      "y": 5,
+      "x": 8,
+      "y": 10,
       "width": 1,
-      "height": 1
+      "height": 3
     },
     {
       "id": "MAPSEC_TANOBY_RUINS",
       "name": "TANOBY RUINS",
-      "x": 27,
-      "y": 5,
-      "width": 1,
+      "x": 5,
+      "y": 13,
+      "width": 7,
       "height": 1
     },
     {
       "id": "MAPSEC_SEVII_ISLE_22",
       "name": "SEVII ISLE 22",
-      "x": 0,
-      "y": 0,
+      "x": 9,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_SEVII_ISLE_23",
       "name": "SEVII ISLE 23",
-      "x": 0,
-      "y": 0,
+      "x": 10,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_SEVII_ISLE_24",
       "name": "SEVII ISLE 24",
-      "x": 0,
-      "y": 0,
+      "x": 11,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_NAVEL_ROCK_FRLG",
       "name": "NAVEL ROCK",
-      "x": 19,
-      "y": 13,
+      "x": 17,
+      "y": 4,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_MT_EMBER",
       "name": "MT. EMBER",
-      "x": 17,
-      "y": 0,
+      "x": 3,
+      "y": 5,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_BERRY_FOREST",
       "name": "BERRY FOREST",
-      "x": 20,
-      "y": 0,
+      "x": 23,
+      "y": 2,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_ICEFALL_CAVE",
       "name": "ICEFALL CAVE",
-      "x": 22,
-      "y": 0,
+      "x": 15,
+      "y": 2,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_ROCKET_WAREHOUSE",
       "name": "ROCKET WAREHOUSE",
-      "x": 0,
-      "y": 0,
+      "x": 22,
+      "y": 8,
       "width": 1,
       "height": 1
     },
@@ -1441,136 +1441,136 @@
       "id": "MAPSEC_TRAINER_TOWER_2",
       "name": "TRAINER TOWER",
       "name_clone": true,
-      "x": 0,
-      "y": 0,
+      "x": 7,
+      "y": 7,
       "width": 1,
-      "height": 1
+      "height": 2
     },
     {
       "id": "MAPSEC_DOTTED_HOLE",
       "name": "DOTTED HOLE",
-      "x": 0,
-      "y": 0,
-      "width": 1,
-      "height": 1
+      "x": 15,
+      "y": 12,
+      "width": 2,
+      "height": 2
     },
     {
       "id": "MAPSEC_LOST_CAVE",
       "name": "LOST CAVE",
-      "x": 26,
-      "y": 0,
+      "x": 23,
+      "y": 8,
       "width": 1,
-      "height": 1
+      "height": 2
     },
     {
       "id": "MAPSEC_PATTERN_BUSH",
       "name": "PATTERN BUSH",
-      "x": 0,
-      "y": 0,
+      "x": 16,
+      "y": 10,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_ALTERING_CAVE_FRLG",
       "name": "ALTERING CAVE",
-      "x": 0,
-      "y": 0,
+      "x": 14,
+      "y": 5,
       "width": 1,
-      "height": 1
+      "height": 3
     },
     {
       "id": "MAPSEC_TANOBY_CHAMBERS",
       "name": "TANOBY CHAMBERS",
-      "x": 0,
-      "y": 0,
+      "x": 8,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_THREE_ISLE_PATH",
-      "name": "Scorched Slab",
-      "x": 13,
-      "y": 0,
+      "name": "THREE ISLE PATH",
+      "x": 23,
+      "y": 2,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_TANOBY_KEY",
       "name": "TANOBY KEY",
-      "x": 0,
-      "y": 0,
+      "x": 8,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_BIRTH_ISLAND_FRLG",
       "name": "BIRTH ISLAND",
-      "x": 0,
-      "y": 0,
+      "x": 21,
+      "y": 12,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_MONEAN_CHAMBER",
       "name": "MONEAN CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 5,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_LIPTOO_CHAMBER",
       "name": "LIPTOO CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 6,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_WEEPTH_CHAMBER",
       "name": "WEEPTH CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 7,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_DILFORD_CHAMBER",
       "name": "DILFORD CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 8,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_SCUFIB_CHAMBER",
       "name": "SCUFIB CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 9,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_RIXY_CHAMBER",
       "name": "RIXY CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 10,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_VIAPOIS_CHAMBER",
       "name": "VIAPOIS CHAMBER",
-      "x": 0,
-      "y": 0,
+      "x": 11,
+      "y": 13,
       "width": 1,
       "height": 1
     },
     {
       "id": "MAPSEC_EMBER_SPA",
       "name": "EMBER SPA",
-      "x": 17,
-      "y": 0,
+      "x": 3,
+      "y": 5,
       "width": 1,
       "height": 1
     },

@@ -47,8 +47,6 @@
 #define MAPCURSOR_Y_MAX (MAPCURSOR_Y_MIN + MAP_HEIGHT - 1)
 #define SWITCH_BUTTON_X (MAPCURSOR_X_MAX - 1)
 #define SWITCH_BUTTON_Y (MAPCURSOR_Y_MAX - 1)
-#define FRLG_SWITCH_BUTTON_X 22
-#define FRLG_SWITCH_BUTTON_Y 15
 
 #define FLYDESTICON_RED_OUTLINE 6
 
@@ -1185,11 +1183,9 @@ enum RegionMapType GetRegionMapType(u32 mapSecId)
         switch (GetKantoSubregion(mapSecId))
         {
         case KANTO_SUBREGION_SEVII123:
-            return REGION_MAP_SEVII123;
         case KANTO_SUBREGION_SEVII45:
-            return REGION_MAP_SEVII45;
         case KANTO_SUBREGION_SEVII67:
-            return REGION_MAP_SEVII67;
+            return REGION_MAP_SEVII123;
         case KANTO_SUBREGION_KANTO:
         default:
             return REGION_MAP_KANTO;
@@ -1243,21 +1239,14 @@ static bool8 IsPlayerOnViewedRegionMap(void)
 static void UpdateRegionMapSwitchButtonVisibility(void)
 {
     if (sRegionMap->switchButtonSprite != NULL)
-        sRegionMap->switchButtonSprite->invisible = sRegionMap->zoomed || sRegionMap->viewedMapType != REGION_MAP_HOENN;
+        sRegionMap->switchButtonSprite->invisible = sRegionMap->zoomed
+            || (sRegionMap->viewedMapType != REGION_MAP_HOENN && sRegionMap->viewedMapType != REGION_MAP_SEVII123);
 }
 
 static void GetRegionMapSwitchButtonCoords(u16 *x, u16 *y)
 {
-    if (sRegionMap->viewedMapType == REGION_MAP_HOENN)
-    {
-        *x = SWITCH_BUTTON_X;
-        *y = SWITCH_BUTTON_Y;
-    }
-    else
-    {
-        *x = FRLG_SWITCH_BUTTON_X;
-        *y = FRLG_SWITCH_BUTTON_Y;
-    }
+    *x = SWITCH_BUTTON_X;
+    *y = SWITCH_BUTTON_Y;
 }
 
 bool8 IsRegionMapSwitchButtonUnderCursor(void)
@@ -2466,22 +2455,22 @@ static const struct FlyLocation sFlyLocations[] =
         .flag = FLAG_WORLD_MAP_THREE_ISLAND,
     },
     {
-        .regionMapType = REGION_MAP_SEVII45,
+        .regionMapType = REGION_MAP_SEVII123,
         .mapsec = MAPSEC_FOUR_ISLAND,
         .flag = FLAG_WORLD_MAP_FOUR_ISLAND,
     },
     {
-        .regionMapType = REGION_MAP_SEVII45,
+        .regionMapType = REGION_MAP_SEVII123,
         .mapsec = MAPSEC_FIVE_ISLAND,
         .flag = FLAG_WORLD_MAP_FIVE_ISLAND,
     },
     {
-        .regionMapType = REGION_MAP_SEVII67,
+        .regionMapType = REGION_MAP_SEVII123,
         .mapsec = MAPSEC_SEVEN_ISLAND,
         .flag = FLAG_WORLD_MAP_SEVEN_ISLAND,
     },
     {
-        .regionMapType = REGION_MAP_SEVII67,
+        .regionMapType = REGION_MAP_SEVII123,
         .mapsec = MAPSEC_SIX_ISLAND,
         .flag = FLAG_WORLD_MAP_SIX_ISLAND,
     },
