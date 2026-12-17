@@ -284,6 +284,8 @@ const u32 gItemIcon_Lure[] = INCGFX_U32("graphics/items/icons/lure.png", ".4bpp.
 const u16 gItemIconPalette_Lure[] = INCGFX_U16("graphics/items/icon_palettes/lure.pal", ".gbapal");
 const u16 gItemIconPalette_SuperLure[] = INCGFX_U16("graphics/items/icon_palettes/super_lure.pal", ".gbapal");
 const u16 gItemIconPalette_MaxLure[] = INCGFX_U16("graphics/items/icon_palettes/max_lure.pal", ".gbapal");
+const u16 gItemIconPalette_WaterLure[] = INCGFX_U16("graphics/items/icon_palettes/water_lure.pal", ".gbapal");
+const u16 gItemIconPalette_RockLure[] = INCGFX_U16("graphics/items/icon_palettes/rock_lure.pal", ".gbapal");
 
 const u32 gItemIcon_EscapeRope[] = INCGFX_U32("graphics/items/icons/escape_rope.png", ".4bpp.smol");
 const u16 gItemIconPalette_EscapeRope[] = INCGFX_U16("graphics/items/icon_palettes/escape_rope.pal", ".gbapal");

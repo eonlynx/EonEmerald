@@ -2313,8 +2313,8 @@ const struct ItemInfo gItemsInfo[] =
         .fieldUseFunc = ItemUseOutOfBattle_AlteringCaveLure,
         .secondaryId = 2,
         .flingPower = 30,
-        .iconPic = gItemIcon_Repel,
-        .iconPalette = gItemIconPalette_Repel,
+        .iconPic = gItemIcon_Lure,
+        .iconPalette = gItemIconPalette_WaterLure,
     },
 
     [ITEM_BUG_LURE] =
@@ -2332,8 +2332,8 @@ const struct ItemInfo gItemsInfo[] =
         .fieldUseFunc = ItemUseOutOfBattle_AlteringCaveLure,
         .secondaryId = 3,
         .flingPower = 30,
-        .iconPic = gItemIcon_Repel,
-        .iconPalette = gItemIconPalette_Repel,
+        .iconPic = gItemIcon_Lure,
+        .iconPalette = gItemIconPalette_Lure,
     },
 
     [ITEM_ROCK_LURE] =
@@ -2351,8 +2351,8 @@ const struct ItemInfo gItemsInfo[] =
         .fieldUseFunc = ItemUseOutOfBattle_AlteringCaveLure,
         .secondaryId = 4,
         .flingPower = 30,
-        .iconPic = gItemIcon_Repel,
-        .iconPalette = gItemIconPalette_Repel,
+        .iconPic = gItemIcon_Lure,
+        .iconPalette = gItemIconPalette_RockLure,
     },
 
     [ITEM_SPECIAL_LURE] =
@@ -2370,8 +2370,8 @@ const struct ItemInfo gItemsInfo[] =
         .fieldUseFunc = ItemUseOutOfBattle_AlteringCaveLure,
         .secondaryId = 5,
         .flingPower = 30,
-        .iconPic = gItemIcon_Repel,
-        .iconPalette = gItemIconPalette_SuperRepel,
+        .iconPic = gItemIcon_Lure,
+        .iconPalette = gItemIconPalette_SuperLure,
     },
 
     [ITEM_RARE_LURE] =
@@ -2389,8 +2389,8 @@ const struct ItemInfo gItemsInfo[] =
         .fieldUseFunc = ItemUseOutOfBattle_AlteringCaveLure,
         .secondaryId = 6,
         .flingPower = 30,
-        .iconPic = gItemIcon_Repel,
-        .iconPalette = gItemIconPalette_MaxRepel,
+        .iconPic = gItemIcon_Lure,
+        .iconPalette = gItemIconPalette_MaxLure,
     },
 
     [ITEM_ESCAPE_ROPE] =
