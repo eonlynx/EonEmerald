@@ -38,12 +38,13 @@ static void SetMenuInputHandler(struct Pokenav_Menu *);
 
 extern const u8 EventScript_PCMainMenu[];
 
-// Number of entries - 1 for that menu type
+// For the main menus, this is the last right-side option (Switch Off has its own fixed slot).
+// For the other menus, this is the index of their last option.
 static const u8 sLastCursorPositions[] =
 {
-    [POKENAV_MENU_TYPE_DEFAULT]           = 2,
-    [POKENAV_MENU_TYPE_UNLOCK_MC]         = 3,
-    [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 4,
+    [POKENAV_MENU_TYPE_DEFAULT]           = 1,
+    [POKENAV_MENU_TYPE_UNLOCK_MC]         = 2,
+    [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 3,
     [POKENAV_MENU_TYPE_CONDITION]         = 3,
     [POKENAV_MENU_TYPE_CONDITION_SEARCH]  = 5
 };
@@ -52,24 +53,24 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
 {
     [POKENAV_MENU_TYPE_DEFAULT] =
     {
-        POKENAV_MENUITEM_MAP,
-        POKENAV_MENUITEM_CONDITION,
-        [2 ... MAX_POKENAV_MENUITEMS - 1] = POKENAV_MENUITEM_SWITCH_OFF
+        [POKENAV_MENUITEM_MAP] = POKENAV_MENUITEM_MAP,
+        [POKENAV_MENUITEM_CONDITION] = POKENAV_MENUITEM_CONDITION,
+        [POKENAV_MENUITEM_SWITCH_OFF] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_UNLOCK_MC] =
     {
-        POKENAV_MENUITEM_MAP,
-        POKENAV_MENUITEM_CONDITION,
-        POKENAV_MENUITEM_MATCH_CALL,
-        [3 ... MAX_POKENAV_MENUITEMS - 1] = POKENAV_MENUITEM_SWITCH_OFF
+        [POKENAV_MENUITEM_MAP] = POKENAV_MENUITEM_MAP,
+        [POKENAV_MENUITEM_CONDITION] = POKENAV_MENUITEM_CONDITION,
+        [POKENAV_MENUITEM_MATCH_CALL] = POKENAV_MENUITEM_MATCH_CALL,
+        [POKENAV_MENUITEM_SWITCH_OFF] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] =
     {
-        POKENAV_MENUITEM_MAP,
-        POKENAV_MENUITEM_CONDITION,
-        POKENAV_MENUITEM_MATCH_CALL,
-        POKENAV_MENUITEM_RIBBONS,
-        [4 ... MAX_POKENAV_MENUITEMS - 1] = POKENAV_MENUITEM_SWITCH_OFF
+        [POKENAV_MENUITEM_MAP] = POKENAV_MENUITEM_MAP,
+        [POKENAV_MENUITEM_CONDITION] = POKENAV_MENUITEM_CONDITION,
+        [POKENAV_MENUITEM_MATCH_CALL] = POKENAV_MENUITEM_MATCH_CALL,
+        [POKENAV_MENUITEM_RIBBONS] = POKENAV_MENUITEM_RIBBONS,
+        [POKENAV_MENUITEM_SWITCH_OFF] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_CONDITION] =
     {
@@ -507,8 +508,64 @@ static void ReturnToConditionMenu(struct Pokenav_Menu *menu)
     menu->callback = HandleConditionMenuInput;
 }
 
+static bool32 IsMainMenuType(u32 menuType)
+{
+    return menuType == POKENAV_MENU_TYPE_DEFAULT
+        || menuType == POKENAV_MENU_TYPE_UNLOCK_MC
+        || menuType == POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS;
+}
+
+static bool32 UpdateMainMenuCursorPos(struct Pokenav_Menu *menu)
+{
+    s32 newPos = menu->cursorPos;
+    s32 lastRightPos = sLastCursorPositions[menu->menuType];
+
+    if (JOY_NEW(DPAD_LEFT))
+    {
+        if (menu->cursorPos != POKENAV_MENUITEM_SWITCH_OFF)
+            newPos = POKENAV_MENUITEM_SWITCH_OFF;
+    }
+    else if (JOY_NEW(DPAD_RIGHT))
+    {
+        if (menu->cursorPos == POKENAV_MENUITEM_SWITCH_OFF)
+            newPos = POKENAV_MENUITEM_MAP;
+    }
+    else if (JOY_NEW(DPAD_UP))
+    {
+        if (menu->cursorPos == POKENAV_MENUITEM_MAP)
+            newPos = POKENAV_MENUITEM_SWITCH_OFF;
+        else if (menu->cursorPos == POKENAV_MENUITEM_SWITCH_OFF)
+            newPos = lastRightPos;
+        else
+            newPos--;
+    }
+    else if (JOY_NEW(DPAD_DOWN))
+    {
+        if (menu->cursorPos == lastRightPos)
+            newPos = POKENAV_MENUITEM_SWITCH_OFF;
+        else if (menu->cursorPos == POKENAV_MENUITEM_SWITCH_OFF)
+            newPos = POKENAV_MENUITEM_MAP;
+        else
+            newPos++;
+    }
+    else
+    {
+        return FALSE;
+    }
+
+    if (newPos == menu->cursorPos)
+        return FALSE;
+
+    menu->cursorPos = newPos;
+    menu->currMenuItem = sMenuItems[menu->menuType][menu->cursorPos];
+    return TRUE;
+}
+
 static bool32 UpdateMenuCursorPos(struct Pokenav_Menu *menu)
 {
+    if (IsMainMenuType(menu->menuType))
+        return UpdateMainMenuCursorPos(menu);
+
     if (JOY_NEW(DPAD_UP))
     {
         if (--menu->cursorPos < 0)

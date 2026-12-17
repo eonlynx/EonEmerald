@@ -35,6 +35,12 @@
 #define OPTION_SELECTED_X  130
 #define OPTION_EXIT_X      (DISPLAY_WIDTH + 16)
 
+// Switch Off is anchored to the left edge and grows to the right when selected,
+// mirroring the right-side options.
+#define OPTION_LEFT_DEFAULT_X  4
+#define OPTION_LEFT_SELECTED_X 14
+#define OPTION_LEFT_EXIT_X     -112
+
 struct Pokenav_MenuGfx
 {
     bool32 (*isTaskActiveCB)(void);
@@ -73,6 +79,10 @@ static void StartOptionAnimations_Exit(void);
 static void StartOptionSlide(struct Sprite **, s32, s32, s32);
 static void StartOptionZoom(struct Sprite **);
 static bool32 AreMenuOptionSpritesMoving(void);
+static bool32 IsLeftSideOption(s32);
+static s32 GetOptionDefaultX(s32);
+static s32 GetOptionSelectedX(s32);
+static s32 GetOptionExitX(s32);
 static void SetOptionInvisibility(struct Sprite **, bool32);
 static void SpriteCB_OptionSlide(struct Sprite *);
 static void SpriteCB_OptionZoom(struct Sprite *);
@@ -203,9 +213,9 @@ struct
         .yStart = 42,
         .deltaY = 20,
         .gfx = {
-            sOptionsLabelGfx_RegionMap,
-            sOptionsLabelGfx_Condition,
-            sOptionsLabelGfx_SwitchOff
+            [POKENAV_MENUITEM_MAP] = sOptionsLabelGfx_RegionMap,
+            [POKENAV_MENUITEM_CONDITION] = sOptionsLabelGfx_Condition,
+            [POKENAV_MENUITEM_SWITCH_OFF] = sOptionsLabelGfx_SwitchOff
         }
     },
     [POKENAV_MENU_TYPE_UNLOCK_MC] =
@@ -213,10 +223,10 @@ struct
         .yStart = 42,
         .deltaY = 20,
         .gfx = {
-            sOptionsLabelGfx_RegionMap,
-            sOptionsLabelGfx_Condition,
-            sOptionsLabelGfx_MatchCall,
-            sOptionsLabelGfx_SwitchOff
+            [POKENAV_MENUITEM_MAP] = sOptionsLabelGfx_RegionMap,
+            [POKENAV_MENUITEM_CONDITION] = sOptionsLabelGfx_Condition,
+            [POKENAV_MENUITEM_MATCH_CALL] = sOptionsLabelGfx_MatchCall,
+            [POKENAV_MENUITEM_SWITCH_OFF] = sOptionsLabelGfx_SwitchOff
         }
     },
     [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] =
@@ -224,11 +234,11 @@ struct
         .yStart = 42,
         .deltaY = 20,
         .gfx = {
-            sOptionsLabelGfx_RegionMap,
-            sOptionsLabelGfx_Condition,
-            sOptionsLabelGfx_MatchCall,
-            sOptionsLabelGfx_Ribbons,
-            sOptionsLabelGfx_SwitchOff
+            [POKENAV_MENUITEM_MAP] = sOptionsLabelGfx_RegionMap,
+            [POKENAV_MENUITEM_CONDITION] = sOptionsLabelGfx_Condition,
+            [POKENAV_MENUITEM_MATCH_CALL] = sOptionsLabelGfx_MatchCall,
+            [POKENAV_MENUITEM_RIBBONS] = sOptionsLabelGfx_Ribbons,
+            [POKENAV_MENUITEM_SWITCH_OFF] = sOptionsLabelGfx_SwitchOff
         }
     },
     [POKENAV_MENU_TYPE_CONDITION] =
@@ -864,7 +874,7 @@ static void DrawOptionLabelGfx(const u16 *const *optionGfx, s32 yPos, s32 deltaY
                 gfx->iconSprites[i][j]->oam.paletteNum = IndexOfSpritePaletteTag((*optionGfx)[1] + PALTAG_OPTIONS_START);
                 gfx->iconSprites[i][j]->invisible = TRUE;
                 gfx->iconSprites[i][j]->y = yPos;
-                gfx->iconSprites[i][j]->x = OPTION_DEFAULT_X;
+                gfx->iconSprites[i][j]->x = GetOptionDefaultX(i);
                 gfx->iconSprites[i][j]->x2 = 32 * j;
             }
             gfx->iconVisible[i] = TRUE;
@@ -881,31 +891,55 @@ static void DrawOptionLabelGfx(const u16 *const *optionGfx, s32 yPos, s32 deltaY
     }
 }
 
+static bool32 IsLeftSideOption(s32 index)
+{
+    s32 menuType = GetPokenavMenuType();
+
+    return (menuType == POKENAV_MENU_TYPE_DEFAULT
+         || menuType == POKENAV_MENU_TYPE_UNLOCK_MC
+         || menuType == POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS)
+        && index == POKENAV_MENUITEM_SWITCH_OFF;
+}
+
+static s32 GetOptionDefaultX(s32 index)
+{
+    return IsLeftSideOption(index) ? OPTION_LEFT_DEFAULT_X : OPTION_DEFAULT_X;
+}
+
+static s32 GetOptionSelectedX(s32 index)
+{
+    return IsLeftSideOption(index) ? OPTION_LEFT_SELECTED_X : OPTION_SELECTED_X;
+}
+
+static s32 GetOptionExitX(s32 index)
+{
+    return IsLeftSideOption(index) ? OPTION_LEFT_EXIT_X : OPTION_EXIT_X;
+}
+
 static void StartOptionAnimations_Enter(void)
 {
     s32 i;
     struct Pokenav_MenuGfx *gfx = GetSubstructPtr(POKENAV_SUBSTRUCT_MENU_GFX);
     s32 cursorPos = GetPokenavCursorPos();
-    s32 iconCount = 0;
     s32 x;
 
     for (i = 0; i < MAX_POKENAV_MENUITEMS; i++)
     {
         if (gfx->iconVisible[i])
         {
-            if (iconCount++ == cursorPos)
+            if (i == cursorPos)
             {
-                x = OPTION_SELECTED_X;
+                x = GetOptionSelectedX(i);
                 gfx->cursorPos = i;
             }
             else
             {
                 // Not selected, set default position
-                x = OPTION_DEFAULT_X;
+                x = GetOptionDefaultX(i);
             }
 
             // Slide new options in
-            StartOptionSlide(gfx->iconSprites[i], OPTION_EXIT_X, x, 12);
+            StartOptionSlide(gfx->iconSprites[i], GetOptionExitX(i), x, 12);
             SetOptionInvisibility(gfx->iconSprites[i], FALSE);
         }
         else
@@ -917,29 +951,14 @@ static void StartOptionAnimations_Enter(void)
 
 static void StartOptionAnimations_CursorMoved(void)
 {
-    s32 i;
     struct Pokenav_MenuGfx *gfx = GetSubstructPtr(POKENAV_SUBSTRUCT_MENU_GFX);
-    s32 prevPos = GetPokenavCursorPos();
-    s32 newPos;
-
-    // Get the index of the next visible option
-    for (i = 0, newPos = 0; i < MAX_POKENAV_MENUITEMS; i++)
-    {
-        if (gfx->iconVisible[i])
-        {
-            if (newPos == prevPos)
-            {
-                newPos = i;
-                break;
-            }
-            newPos++;
-        }
-    }
+    s32 oldPos = gfx->cursorPos;
+    s32 newPos = GetPokenavCursorPos();
 
     // The selected option slides out a bit and the previously
     // selected option slides back to its original position.
-    StartOptionSlide(gfx->iconSprites[gfx->cursorPos], OPTION_SELECTED_X, OPTION_DEFAULT_X, 4);
-    StartOptionSlide(gfx->iconSprites[newPos], OPTION_DEFAULT_X, OPTION_SELECTED_X, 4);
+    StartOptionSlide(gfx->iconSprites[oldPos], GetOptionSelectedX(oldPos), GetOptionDefaultX(oldPos), 4);
+    StartOptionSlide(gfx->iconSprites[newPos], GetOptionDefaultX(newPos), GetOptionSelectedX(newPos), 4);
     gfx->cursorPos = newPos;
 }
 
@@ -955,7 +974,7 @@ static void StartOptionAnimations_Exit(void)
             // Unselected options slide out,
             // selected option zooms in
             if (gfx->cursorPos != i)
-                StartOptionSlide(gfx->iconSprites[i], OPTION_DEFAULT_X, OPTION_EXIT_X, 8);
+                StartOptionSlide(gfx->iconSprites[i], GetOptionDefaultX(i), GetOptionExitX(i), 8);
             else
                 StartOptionZoom(gfx->iconSprites[i]);
         }
