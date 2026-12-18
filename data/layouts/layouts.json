@@ -4426,7 +4426,7 @@
     {
       "id": "LAYOUT_ARTISAN_CAVE_1F",
       "name": "ArtisanCave_1F_Layout",
-      "width": 21,
+      "width": 29,
       "height": 22,
       "primary_tileset": "gTileset_General",
       "secondary_tileset": "gTileset_Cave",
