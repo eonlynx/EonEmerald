@@ -495,6 +495,14 @@ static const struct MenuAction MultichoiceList_YesNoInfo[] =
     {gText_Info2},
 };
 
+static const struct MenuAction MultichoiceList_CableClubRooms[] =
+{
+    {COMPOUND_STRING("UNION ROOM")},
+    {COMPOUND_STRING("DIRECT CORNER")},
+    {COMPOUND_STRING("TIME CAPSULE")},
+    {gText_Exit},
+};
+
 static const struct MenuAction MultichoiceList_BattleMode[] =
 {
     {COMPOUND_STRING("SINGLE BATTLE")},
@@ -1329,6 +1337,7 @@ static const struct MultichoiceListStruct sMultichoiceLists[] =
     [MULTI_MINIGAME_MODE]                              = MULTICHOICE(sMultichoiceList_MinigameMode),
     [MULTI_MINIGAME_DIFFICULTY]                        = MULTICHOICE(sMultichoiceList_MinigameDifficulty),
     [MULTI_MOSSDEEP_MINIGAME]                          = MULTICHOICE(sMultichoiceList_MossdeepMinigame),
+    [MULTI_CABLE_CLUB_ROOMS]                           = MULTICHOICE(MultichoiceList_CableClubRooms),
 };
 
 const u8 *const gStdStrings[] =

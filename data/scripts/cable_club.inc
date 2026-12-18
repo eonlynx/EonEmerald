@@ -916,16 +916,41 @@ CableClub_EventScript_WirelessClubAttendant::
 	lock
 	faceplayer
 	goto_if_unset FLAG_SYS_POKEDEX_GET, CableClub_EventScript_WirelessClubAdjustements
-	msgbox CableClub_Text_AskAboutLinking, MSGBOX_YESNO
-	goto_if_eq VAR_RESULT, NO, CableClub_EventScript_DontAskAboutLinking
-	msgbox CableClub_Text_ExplainWirelessClub, MSGBOX_DEFAULT
-	release
-	return
+	msgbox CableClub_Text_AskAboutLinking, MSGBOX_DEFAULT
+	goto CableClub_EventScript_TealaChooseRoomInfo
+	end
 
-CableClub_EventScript_DontAskAboutLinking::
+CableClub_EventScript_TealaChooseRoomInfo::
+	message CableClub_Text_LearnAboutWhat
+	waitmessage
+	multichoice 15, 0, MULTI_CABLE_CLUB_ROOMS, FALSE
+	switch VAR_RESULT
+	case 0, CableClub_EventScript_TealaUnionRoomInfo
+	case 1, CableClub_EventScript_TealaDirectCornerInfo
+	case 2, CableClub_EventScript_TealaTimeCapsuleInfo
+	case 3, CableClub_EventScript_TealaExitRoomInfo
+	case MULTI_B_PRESSED, CableClub_EventScript_TealaExitRoomInfo
+	end
+
+CableClub_EventScript_TealaUnionRoomInfo::
+	msgbox CableClub_Text_ExplainUnionRoom, MSGBOX_DEFAULT
+	goto CableClub_EventScript_TealaChooseRoomInfo
+	end
+
+CableClub_EventScript_TealaDirectCornerInfo::
+	msgbox CableClub_Text_ExplainDirectCorner, MSGBOX_DEFAULT
+	goto CableClub_EventScript_TealaChooseRoomInfo
+	end
+
+CableClub_EventScript_TealaTimeCapsuleInfo::
+	msgbox CableClub_Text_ExplainTimeCapsule, MSGBOX_DEFAULT
+	goto CableClub_EventScript_TealaChooseRoomInfo
+	end
+
+CableClub_EventScript_TealaExitRoomInfo::
 	msgbox CableClub_Text_HopeYouEnjoyWirelessSystem, MSGBOX_DEFAULT
 	release
-	return
+	end
 
 CableClub_EventScript_DirectCornerAttendant::
 	lock

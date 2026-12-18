@@ -450,7 +450,7 @@ CableClub_Text_FirstTimeRightThisWay:
 	.string "Right this way, please.$"
 
 CableClub_Text_ExplainWirelessClubFirstTime:
-	.string "On the top floor, there are two\n"
+	.string "On the top floor, there are three\n"
 	.string "rooms.\p"
 	.string "First, the room on the left.\n"
 	.string "It's the UNION ROOM.\p"
@@ -459,7 +459,7 @@ CableClub_Text_ExplainWirelessClubFirstTime:
 	.string "the UNION ROOM.\p"
 	.string "With them, you may do things like\n"
 	.string "chat, battle, and trade.\p"
-	.string "Second, the room on the right is\n"
+	.string "Second, the room next to it is\n"
 	.string "the DIRECT CORNER.\p"
 	.string "You may trade or battle POKéMON\n"
 	.string "with your friends in this room.\p"
@@ -468,30 +468,33 @@ CableClub_Text_ExplainWirelessClubFirstTime:
 	.string "using a GBA Game Link cable.\p"
 	.string "If that is the case, you must go\n"
 	.string "to the DIRECT CORNER.\p"
+	.string "Finally, the room on the far right\n"
+	.string "is the TIME CAPSULE.\p"
+	.string "You can travel to the past there\n"
+	.string "and trade POKéMON.\p"
 	.string "I hope you enjoy the Wireless \n"
 	.string "Communication System.$"
 
 CableClub_Text_AskAboutLinking:
 	.string "Hello, {PLAYER}!\p"
 	.string "It's me, TEALA, the POKéMON\n"
-	.string "CENTER 2F attendant.\p"
-	.string "Is there something you needed to\n"
-	.string "ask me about linking?$"
+	.string "CENTER 2F attendant.$"
 
-CableClub_Text_ExplainWirelessClub:
-	.string "Let me explain how the POKéMON\n"
-	.string "WIRELESS CLUB works.\p"
-	.string "On this, the top floor, there are\n"
-	.string "two rooms.\p"
-	.string "First, the room on the left.\n"
-	.string "It's the UNION ROOM.\p"
+CableClub_Text_LearnAboutWhat:
+	.string "What would you like to learn about?$"
+
+CableClub_Text_ExplainUnionRoom:
+	.string "The UNION ROOM is the room on the\n"
+	.string "left side of this floor.\p"
 	.string "You may link up with TRAINERS\n"
 	.string "around you who have also entered\l"
 	.string "the UNION ROOM.\p"
 	.string "With them, you may do things like\n"
-	.string "chat, battle, and trade.\p"
-	.string "Second, the room on the right is\n"
-	.string "the DIRECT CORNER.\p"
+	.string "chat, battle, and trade.$"
+
+CableClub_Text_ExplainDirectCorner:
+	.string "The DIRECT CORNER is the room next to\n"
+	.string "the UNION ROOM.\p"
 	.string "You may trade or battle POKéMON\n"
 	.string "with your friends in this room.\p"
 	.string "Sometimes, you may not be able to\n"
@@ -503,9 +506,17 @@ CableClub_Text_ExplainWirelessClub:
 	.string "connected, you may still link up\l"
 	.string "using a GBA Game Link cable.\p"
 	.string "If that is the case, you must go\n"
-	.string "to the DIRECT CORNER.\p"
-	.string "I hope you enjoy the Wireless \n"
-	.string "Communication System.$"
+	.string "to the DIRECT CORNER.$"
+
+CableClub_Text_ExplainTimeCapsule:
+	.string "The TIME CAPSULE is the room on the\n"
+	.string "right side of this floor.\p"
+	.string "You can travel to the past and\n"
+	.string "trade POKéMON with TRAINERS\l"
+	.string "from a different generation.\p"
+	.string "POKéMON that didn't exist back then\n"
+	.string "can't be taken through the\l"
+	.string "TIME CAPSULE.$"
 
 CableClub_Text_HopeYouEnjoyWirelessSystem:
 	.string "I hope you enjoy the Wireless\n"
