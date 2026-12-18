@@ -576,6 +576,7 @@ static u32 LoopedTask_OpenRibbonsSummaryMenu(s32 state)
         SetBgTilemapBuffer(2, menu->tilemapBuffers[0]);
         CopyToBgTilemapBuffer(2, gPokenavRibbonsSummaryBg_Tilemap, 0, 0);
         CopyPaletteIntoBufferUnfaded(gPokenavRibbonsSummaryBg_Pal, BG_PLTT_ID(1), PLTT_SIZE_4BPP);
+        CopyPaletteIntoBufferUnfaded(gPokenavRibbonsIndexWindow_Pal, BG_PLTT_ID(7), PLTT_SIZE_4BPP);
         CopyBgTilemapBufferToVram(2);
         return LT_INC_AND_PAUSE;
     case 1:
@@ -911,11 +912,11 @@ static const struct WindowTemplate sRibbonMonListIndexWindowTemplate[] =
 {
     {
         .bg = 2,
-        .tilemapLeft = 1,
+        .tilemapLeft = 0,
         .tilemapTop = 5,
-        .width = 7,
-        .height = 2,
-        .paletteNum = 1,
+        .width = 9,
+        .height = 4,
+        .paletteNum = 7,
         .baseBlock = 0x6E,
     },
     {},
@@ -924,7 +925,7 @@ static const struct WindowTemplate sRibbonMonListIndexWindowTemplate[] =
 static void AddRibbonListIndexWindow(struct Pokenav_RibbonsSummaryMenu *menu)
 {
     menu->listIdxWindowId = AddWindow(sRibbonMonListIndexWindowTemplate);
-    FillWindowPixelBuffer(menu->listIdxWindowId, PIXEL_FILL(1));
+    CopyToWindowPixelBuffer(menu->listIdxWindowId, gPokenavRibbonsIndexWindow_Gfx, 0, 0);
     PutWindowTilemap(menu->listIdxWindowId);
     PrintRibbonsMonListIndex(menu);
 }
@@ -940,7 +941,7 @@ static void PrintRibbonsMonListIndex(struct Pokenav_RibbonsSummaryMenu *menu)
     *(txtPtr++) = CHAR_SLASH;
     ConvertIntToDecimalStringN(txtPtr, count, STR_CONV_MODE_RIGHT_ALIGN, 3);
     x = GetStringCenterAlignXOffset(FONT_NORMAL, gStringVar1, 56);
-    AddTextPrinterParameterized(menu->listIdxWindowId, FONT_NORMAL, gStringVar1, x, 1, TEXT_SKIP_DRAW, NULL);
+    AddTextPrinterParameterized(menu->listIdxWindowId, FONT_NORMAL, gStringVar1, x + 8, 9, TEXT_SKIP_DRAW, NULL);
     CopyWindowToVram(menu->listIdxWindowId, COPYWIN_GFX);
 }
 

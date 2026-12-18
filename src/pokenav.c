@@ -102,9 +102,9 @@ const struct PokenavCallbacks PokenavMenuCallbacks[15] =
         .free1 = FreeMenuHandlerSubstruct1,
         .free2 = FreeMenuHandlerSubstruct2,
     },
-    [POKENAV_MAIN_MENU_CURSOR_ON_RIBBONS - POKENAV_MENU_IDS_START] =
+    [POKENAV_CONDITION_MENU_CURSOR_ON_RIBBONS - POKENAV_MENU_IDS_START] =
     {
-        .init = PokenavCallback_Init_MainMenuCursorOnRibbons,
+        .init = PokenavCallback_Init_ConditionMenuCursorOnRibbons,
         .callback = GetMenuHandlerCallback,
         .open = OpenPokenavMenuNotInitial,
         .createLoopTask = CreateMenuHandlerLoopedTask,

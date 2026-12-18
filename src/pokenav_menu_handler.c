@@ -29,6 +29,8 @@ static u32 CB2_ReturnToMainMenu(struct Pokenav_Menu *);
 static u32 HandleConditionSearchMenuInput(struct Pokenav_Menu *);
 static u32 HandleConditionMenuInput(struct Pokenav_Menu *);
 static u32 HandleCantOpenRibbonsInput(struct Pokenav_Menu *);
+static u32 HandleCantAccessPCInput(struct Pokenav_Menu *);
+static void Task_WaitFadeAccessPC(u8);
 static u32 HandleMainMenuInputEndTutorial(struct Pokenav_Menu *);
 static u32 HandleMainMenuInputTutorial(struct Pokenav_Menu *);
 static u32 HandleMainMenuInput(struct Pokenav_Menu *);
@@ -68,14 +70,14 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
         [POKENAV_MENUITEM_MAP] = POKENAV_MENUITEM_MAP,
         [POKENAV_MENUITEM_CONDITION] = POKENAV_MENUITEM_CONDITION,
         [POKENAV_MENUITEM_MATCH_CALL] = POKENAV_MENUITEM_MATCH_CALL,
-        [POKENAV_MENUITEM_RIBBONS] = POKENAV_MENUITEM_RIBBONS,
+        [POKENAV_MENUITEM_ACCESS_PC] = POKENAV_MENUITEM_ACCESS_PC,
         [POKENAV_MENUITEM_SWITCH_OFF] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_CONDITION] =
     {
-        [0] = POKENAV_MENUITEM_CONDITION_ACCESS_PC,
-        [1] = POKENAV_MENUITEM_CONDITION_PARTY,
-        [2] = POKENAV_MENUITEM_CONDITION_SEARCH,
+        [0] = POKENAV_MENUITEM_CONDITION_PARTY,
+        [1] = POKENAV_MENUITEM_CONDITION_SEARCH,
+        [2] = POKENAV_MENUITEM_CONDITION_RIBBONS,
         [POKENAV_CONDITION_CANCEL_POS] = POKENAV_MENUITEM_CONDITION_CANCEL
     },
     [POKENAV_MENU_TYPE_CONDITION_SEARCH] =
@@ -132,15 +134,16 @@ bool32 PokenavCallback_Init_MainMenuCursorOnMatchCall(void)
     return TRUE;
 }
 
-bool32 PokenavCallback_Init_MainMenuCursorOnRibbons(void)
+bool32 PokenavCallback_Init_ConditionMenuCursorOnRibbons(void)
 {
     struct Pokenav_Menu *menu = AllocSubstruct(POKENAV_SUBSTRUCT_MAIN_MENU_HANDLER, sizeof(struct Pokenav_Menu));
     if (!menu)
         return FALSE;
 
-    menu->menuType = GetPokenavMainMenuType();
-    menu->cursorPos = POKENAV_MENUITEM_RIBBONS;
-    menu->currMenuItem = POKENAV_MENUITEM_RIBBONS;
+    menu->menuType = POKENAV_MENU_TYPE_CONDITION;
+    menu->cursorPos = 2;   // RIBBONS
+    menu->currMenuItem = POKENAV_MENUITEM_CONDITION_RIBBONS;
+    menu->helpBarIndex = HELPBAR_NONE;
     SetMenuInputHandler(menu);
     return TRUE;
 }
@@ -152,7 +155,7 @@ bool32 PokenavCallback_Init_ConditionMenu(void)
         return FALSE;
 
     menu->menuType = POKENAV_MENU_TYPE_CONDITION;
-    menu->cursorPos = 1;   // Party PKMN
+    menu->cursorPos = 0;   // Party PKMN
     menu->currMenuItem = POKENAV_MENUITEM_CONDITION_PARTY;
     menu->helpBarIndex = HELPBAR_NONE;
     SetMenuInputHandler(menu);
@@ -241,17 +244,18 @@ static u32 HandleMainMenuInput(struct Pokenav_Menu *menu)
             menu->helpBarIndex = HELPBAR_MC_TRAINER_LIST;
             SetMenuIdAndCB(menu, POKENAV_MATCH_CALL);
             return POKENAV_MENU_FUNC_OPEN_FEATURE;
-        case POKENAV_MENUITEM_RIBBONS:
-            if (CanViewRibbonsMenu())
+        case POKENAV_MENUITEM_ACCESS_PC:
+            if (Overworld_MapTypeAllowsTeleportAndFly(gMapHeader.mapType))
             {
-                menu->helpBarIndex = HELPBAR_RIBBONS_MON_LIST;
-                SetMenuIdAndCB(menu, POKENAV_RIBBONS_MON_LIST);
-                return POKENAV_MENU_FUNC_OPEN_FEATURE;
+                gSysPcFromPokenav = TRUE;
+                // Reusing from debug menu to gracefully close PC when done.
+                CreateTask(Task_WaitFadeAccessPC, 0);
+                return POKENAV_MENU_FUNC_EXIT;
             }
             else
             {
-                menu->callback = HandleCantOpenRibbonsInput;
-                return POKENAV_MENU_FUNC_NO_RIBBON_WINNERS;
+                menu->callback = HandleCantAccessPCInput;
+                return POKENAV_MENU_FUNC_CANNOT_ACCESS_PC;
             }
         case POKENAV_MENUITEM_SWITCH_OFF:
             return POKENAV_MENU_FUNC_EXIT;
@@ -332,13 +336,13 @@ static u32 HandleCantOpenRibbonsInput(struct Pokenav_Menu *menu)
 {
     if (UpdateMenuCursorPos(menu))
     {
-        menu->callback = GetMainMenuInputHandler();
+        menu->callback = HandleConditionMenuInput;
         return POKENAV_MENU_FUNC_MOVE_CURSOR;
     }
 
     if (JOY_NEW(A_BUTTON | B_BUTTON))
     {
-        menu->callback = GetMainMenuInputHandler();
+        menu->callback = HandleConditionMenuInput;
         return POKENAV_MENU_FUNC_RESHOW_DESCRIPTION;
     }
 
@@ -349,13 +353,13 @@ static u32 HandleCantAccessPCInput(struct Pokenav_Menu *menu)
 {
     if (UpdateMenuCursorPos(menu))
     {
-        menu->callback = HandleConditionMenuInput;
+        menu->callback = GetMainMenuInputHandler();
         return POKENAV_MENU_FUNC_MOVE_CURSOR;
     }
 
     if (JOY_NEW(A_BUTTON | B_BUTTON))
     {
-        menu->callback = HandleConditionMenuInput;
+        menu->callback = GetMainMenuInputHandler();
         return POKENAV_MENU_FUNC_RESHOW_DESCRIPTION;
     }
 
@@ -387,21 +391,22 @@ static u32 HandleConditionMenuInput(struct Pokenav_Menu *menu)
             menu->currMenuItem = sMenuItems[POKENAV_MENU_TYPE_CONDITION_SEARCH][0];
             menu->callback = HandleConditionSearchMenuInput;
             return POKENAV_MENU_FUNC_OPEN_CONDITION_SEARCH;
-        case POKENAV_MENUITEM_CONDITION_ACCESS_PC:
-            if(Overworld_MapTypeAllowsTeleportAndFly(gMapHeader.mapType)){
-                gSysPcFromPokenav = TRUE;
-                // Reusing from debug menu to gracefully close PC when done.
-                CreateTask(Task_WaitFadeAccessPC, 0);
-                return POKENAV_MENU_FUNC_EXIT; 
-            }
-            else{
-                menu->callback = HandleCantAccessPCInput;
-                return POKENAV_MENU_FUNC_CANNOT_ACCESS_PC;
-            }
         case POKENAV_MENUITEM_CONDITION_PARTY:
             menu->helpBarIndex = 0;
             SetMenuIdAndCB(menu, POKENAV_CONDITION_GRAPH_PARTY);
             return POKENAV_MENU_FUNC_OPEN_FEATURE;
+        case POKENAV_MENUITEM_CONDITION_RIBBONS:
+            if (CanViewRibbonsMenu())
+            {
+                menu->helpBarIndex = HELPBAR_RIBBONS_MON_LIST;
+                SetMenuIdAndCB(menu, POKENAV_RIBBONS_MON_LIST);
+                return POKENAV_MENU_FUNC_OPEN_FEATURE;
+            }
+            else
+            {
+                menu->callback = HandleCantOpenRibbonsInput;
+                return POKENAV_MENU_FUNC_NO_RIBBON_WINNERS;
+            }
         case POKENAV_MENUITEM_CONDITION_CANCEL:
             PlaySE(SE_SELECT);
             ReturnToMainMenu(menu);
@@ -486,7 +491,7 @@ static void ReturnToMainMenu(struct Pokenav_Menu *menu)
 static void ReturnToConditionMenu(struct Pokenav_Menu *menu)
 {
     menu->menuType = POKENAV_MENU_TYPE_CONDITION;
-    menu->cursorPos = 2;   // Search
+    menu->cursorPos = 1;   // Search
     menu->currMenuItem = POKENAV_MENUITEM_CONDITION_SEARCH;
     menu->callback = HandleConditionMenuInput;
 }

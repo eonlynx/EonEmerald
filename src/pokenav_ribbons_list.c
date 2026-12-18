@@ -1,6 +1,7 @@
 #include "global.h"
 #include "pokenav.h"
 #include "bg.h"
+#include "graphics.h"
 #include "menu.h"
 #include "palette.h"
 #include "window.h"
@@ -116,7 +117,7 @@ static const struct WindowTemplate sRibbonsMonListWindowTemplate =
     .tilemapTop = 6,
     .width = 7,
     .height = 2,
-    .paletteNum = 1,
+    .paletteNum = 7,
     .baseBlock = 20
 };
 
@@ -201,7 +202,7 @@ static u32 HandleRibbonsMonListInput(struct Pokenav_RibbonsMonList *list)
 
 static u32 RibbonsMonMenu_ReturnToMainMenu(struct Pokenav_RibbonsMonList *list)
 {
-    return POKENAV_MAIN_MENU_CURSOR_ON_RIBBONS;
+    return POKENAV_CONDITION_MENU_CURSOR_ON_RIBBONS;
 }
 
 static u32 RibbonsMonMenu_ToSummaryScreen(struct Pokenav_RibbonsMonList *list)
@@ -431,6 +432,7 @@ static u32 LoopedTask_OpenRibbonsMonList(s32 state)
         SetBgTilemapBuffer(1, menu->buff);
         CopyToBgTilemapBuffer(1, sMonRibbonListFrameTilemap, 0, 0);
         CopyPaletteIntoBufferUnfaded(sMonRibbonListFramePal, BG_PLTT_ID(1), sizeof(sMonRibbonListFramePal));
+        CopyPaletteIntoBufferUnfaded(gPokenavRibbonsIndexWindow_Pal, BG_PLTT_ID(7), PLTT_SIZE_4BPP);
         CopyBgTilemapBufferToVram(1);
         return LT_INC_AND_PAUSE;
     case 1:
@@ -462,8 +464,9 @@ static u32 LoopedTask_OpenRibbonsMonList(s32 state)
         PokenavFadeScreen(POKENAV_FADE_FROM_BLACK);
         if (!menu->fromSummary)
         {
-            LoadLeftHeaderGfxForIndex(POKENAV_GFX_RIBBONS_MENU);
-            ShowLeftHeaderGfx(POKENAV_GFX_RIBBONS_MENU, TRUE, FALSE);
+            LoadLeftHeaderGfxForIndex(POKENAV_GFX_RIBBONS_SUBMENU);
+            ShowLeftHeaderGfx(POKENAV_GFX_CONDITION_MENU, TRUE, FALSE);
+            ShowLeftHeaderGfx(POKENAV_GFX_RIBBONS_SUBMENU, TRUE, FALSE);
         }
         return LT_INC_AND_PAUSE;
     case 5:

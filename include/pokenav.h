@@ -109,6 +109,7 @@ enum
     POKENAV_GFX_CUTE_MENU,
     POKENAV_GFX_SMART_MENU,
     POKENAV_GFX_TOUGH_MENU,
+    POKENAV_GFX_RIBBONS_SUBMENU,
     POKENAV_GFX_MENUS_END,
 };
 
@@ -122,7 +123,7 @@ enum
     POKENAV_CONDITION_MENU,                     // The first Condition screen where the player selects Party or Search
     POKENAV_CONDITION_SEARCH_MENU,              // The Condition search menu where the player selects a search parameter
     POKENAV_MAIN_MENU_CURSOR_ON_MATCH_CALL,
-    POKENAV_MAIN_MENU_CURSOR_ON_RIBBONS,
+    POKENAV_CONDITION_MENU_CURSOR_ON_RIBBONS,
     POKENAV_REGION_MAP,
     POKENAV_CONDITION_GRAPH_PARTY,              // The Condition graph screen when Party has been selected
     POKENAV_CONDITION_SEARCH_RESULTS,           // The list of results from a Condition search
@@ -151,11 +152,11 @@ enum
     POKENAV_MENUITEM_MAP,
     POKENAV_MENUITEM_CONDITION,
     POKENAV_MENUITEM_MATCH_CALL,
-    POKENAV_MENUITEM_RIBBONS,
+    POKENAV_MENUITEM_ACCESS_PC,
     POKENAV_MENUITEM_SWITCH_OFF,
-	POKENAV_MENUITEM_CONDITION_ACCESS_PC,
     POKENAV_MENUITEM_CONDITION_PARTY,
     POKENAV_MENUITEM_CONDITION_SEARCH,
+    POKENAV_MENUITEM_CONDITION_RIBBONS,
     POKENAV_MENUITEM_CONDITION_CANCEL,
     POKENAV_MENUITEM_CONDITION_SEARCH_COOL,
     POKENAV_MENUITEM_CONDITION_SEARCH_BEAUTY,
@@ -397,8 +398,8 @@ void ShutdownPokenav(void);
 // pokenav_menu_handler.c
 bool32 PokenavCallback_Init_MainMenuCursorOnMap(void);
 bool32 PokenavCallback_Init_MainMenuCursorOnMatchCall(void);
-bool32 PokenavCallback_Init_MainMenuCursorOnRibbons(void);
 bool32 PokenavCallback_Init_ConditionMenu(void);
+bool32 PokenavCallback_Init_ConditionMenuCursorOnRibbons(void);
 bool32 PokenavCallback_Init_ConditionSearchMenu(void);
 u32 GetMenuHandlerCallback(void);
 void FreeMenuHandlerSubstruct1(void);

@@ -1904,6 +1904,7 @@ const u32 gPokenavLeftHeaderMainMenu_Gfx[] = INCGFX_U32("graphics/pokenav/left_h
 const u32 gPokenavLeftHeaderHoennMap_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/hoenn_map.png", ".4bpp.smol");
 const u32 gPokenavLeftHeaderSeviiMap_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/sevii_map.png", ".4bpp.smol");
 const u32 gPokenavLeftHeaderRibbons_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/ribbons.png", ".4bpp.smol");
+const u32 gPokenavLeftHeaderRibbonsSubmenu_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/ribbons_submenu.png", ".4bpp.smol");
 const u32 gPokenavLeftHeaderSearch_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/search.png", ".4bpp.smol");
 const u32 gPokenavLeftHeaderTough_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/tough.png", ".4bpp.smol");
 const u32 gPokenavLeftHeaderCool_Gfx[] = INCGFX_U32("graphics/pokenav/left_headers/cool.png", ".4bpp.smol");
@@ -2097,6 +2098,8 @@ const u32 gWallpaperTilemap_Ribbon[] = INCGFX_U32("graphics/pokemon_storage/wall
 const u16 gPokenavRibbonsSummaryBg_Pal[] = INCGFX_U16("graphics/pokenav/ribbons/summary_bg.png", ".gbapal");
 const u32 gPokenavRibbonsSummaryBg_Gfx[] = INCGFX_U32("graphics/pokenav/ribbons/summary_bg.png", ".4bpp.smol");
 const u32 gPokenavRibbonsSummaryBg_Tilemap[] = INCGFX_U32("graphics/pokenav/ribbons/summary_bg.bin", ".smolTM");
+const u16 gPokenavRibbonsIndexWindow_Pal[] = INCGFX_U16("graphics/pokenav/ribbons/index_window.pal", ".gbapal");
+const u32 gPokenavRibbonsIndexWindow_Gfx[] = INCGFX_U32("graphics/pokenav/ribbons/index_window.png", ".4bpp.smol");
 
 const u16 gMonIconPalettes[][16] =
 {

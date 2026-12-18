@@ -202,6 +202,10 @@ static const struct CompressedSpriteSheetNoSize sPokenavSubMenuLeftHeaderSpriteS
     [POKENAV_GFX_TOUGH_MENU - POKENAV_GFX_SUBMENUS_START] = {
         .data = gPokenavLeftHeaderTough_Gfx,
         .tag = 0
+    },
+    [POKENAV_GFX_RIBBONS_SUBMENU - POKENAV_GFX_SUBMENUS_START] = {
+        .data = gPokenavLeftHeaderRibbonsSubmenu_Gfx,
+        .tag = 2
     }
 };
 

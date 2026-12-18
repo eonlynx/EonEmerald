@@ -198,9 +198,9 @@ static const struct SpritePalette sPokenavOptionsSpritePalettes[] =
 static const u16 sOptionsLabelGfx_RegionMap[] = {0x000, PALTAG_OPTIONS_DEFAULT - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Condition[] = {0x020, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_MatchCall[] = {0x040, PALTAG_OPTIONS_RED - PALTAG_OPTIONS_START};
-static const u16 sOptionsLabelGfx_Ribbons[]   = {0x060, PALTAG_OPTIONS_PINK - PALTAG_OPTIONS_START};
+static const u16 sOptionsLabelGfx_Ribbons[]   = {0x060, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_SwitchOff[] = {0x080, PALTAG_OPTIONS_BEIGE - PALTAG_OPTIONS_START};
-static const u16 sOptionsLabelGfx_AccessPC[]  = {0x0A0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
+static const u16 sOptionsLabelGfx_AccessPC[]  = {0x0A0, PALTAG_OPTIONS_PINK - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Party[]     = {0x0C0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Search[]    = {0x0E0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Cool[]      = {0x100, PALTAG_OPTIONS_RED - PALTAG_OPTIONS_START};
@@ -246,7 +246,7 @@ struct
             [POKENAV_MENUITEM_MAP] = sOptionsLabelGfx_RegionMap,
             [POKENAV_MENUITEM_CONDITION] = sOptionsLabelGfx_Condition,
             [POKENAV_MENUITEM_MATCH_CALL] = sOptionsLabelGfx_MatchCall,
-            [POKENAV_MENUITEM_RIBBONS] = sOptionsLabelGfx_Ribbons,
+            [POKENAV_MENUITEM_ACCESS_PC] = sOptionsLabelGfx_AccessPC,
             [POKENAV_MENUITEM_SWITCH_OFF] = sOptionsLabelGfx_SwitchOff
         }
     },
@@ -255,9 +255,9 @@ struct
         .yStart = 49,
         .deltaY = 20,
         .gfx = {
-            [0] = sOptionsLabelGfx_AccessPC,
-            [1] = sOptionsLabelGfx_Party,
-            [2] = sOptionsLabelGfx_Search,
+            [0] = sOptionsLabelGfx_Party,
+            [1] = sOptionsLabelGfx_Search,
+            [2] = sOptionsLabelGfx_Ribbons,
             [POKENAV_CONDITION_CANCEL_POS] = sOptionsLabelGfx_CancelLeft
         }
     },
@@ -289,14 +289,14 @@ static const struct WindowTemplate sOptionDescWindowTemplate =
 
 static const u8 *const sPageDescriptions[] =
 {
-    [POKENAV_MENUITEM_MAP]                     = COMPOUND_STRING("Check the map of the region"),
+    [POKENAV_MENUITEM_MAP]                     = COMPOUND_STRING("Check the map of the region."),
     [POKENAV_MENUITEM_CONDITION]               = COMPOUND_STRING("Check POKéMON in detail."),
     [POKENAV_MENUITEM_MATCH_CALL]              = COMPOUND_STRING("Call a registered TRAINER."),
-    [POKENAV_MENUITEM_RIBBONS]                 = COMPOUND_STRING("Check obtained RIBBONS."),
+    [POKENAV_MENUITEM_ACCESS_PC]               = COMPOUND_STRING("Access your PC."),
     [POKENAV_MENUITEM_SWITCH_OFF]              = COMPOUND_STRING("Put away the POKéNAV."),
-    [POKENAV_MENUITEM_CONDITION_ACCESS_PC]     = COMPOUND_STRING("Access your PC."),
     [POKENAV_MENUITEM_CONDITION_PARTY]         = COMPOUND_STRING("Check party POKéMON in detail."),
     [POKENAV_MENUITEM_CONDITION_SEARCH]        = COMPOUND_STRING("Check all POKéMON in detail."),
+    [POKENAV_MENUITEM_CONDITION_RIBBONS]       = COMPOUND_STRING("Check obtained RIBBONS."),
     [POKENAV_MENUITEM_CONDITION_CANCEL]        = COMPOUND_STRING("Return to the POKéNAV menu."),
     [POKENAV_MENUITEM_CONDITION_SEARCH_COOL]   = COMPOUND_STRING("Find cool POKéMON."),
     [POKENAV_MENUITEM_CONDITION_SEARCH_BEAUTY] = COMPOUND_STRING("Find beautiful POKéMON."),
