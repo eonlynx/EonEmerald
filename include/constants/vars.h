@@ -150,7 +150,7 @@
 #define VAR_ROUTE133_STATE                               0x4080 // Unused Var
 #define VAR_ROUTE134_STATE                               0x4081 // Unused Var
 #define VAR_LITTLEROOT_HOUSES_STATE_MAY                  0x4082
-#define VAR_UNUSED_0x4083                                0x4083 // Unused Var
+#define VAR_ACH_HILL_LAYOUTS_4                           0x4083 // Battle Hill layout-visit bits 64-67
 #define VAR_BIRCH_LAB_STATE                              0x4084
 #define VAR_PETALBURG_GYM_STATE                          0x4085 // 0-1: Wally tutorial, 2-6: 0-4 badges, 7: Defeated Norman, 8: Rematch Norman
 #define VAR_CONTEST_HALL_STATE                           0x4086
@@ -271,10 +271,10 @@
 #define VAR_DEXNAV_SPECIES                               0x40F9 // Registered DexNav species/environment
 #define VAR_DEXNAV_STEP_COUNTER                          0x40FA // Steps for finding hidden Pokemon
 #define VAR_DEXNAV_SEARCH_LEVEL                          0x40FB // Search level for the registered species
-#define VAR_UNUSED_0x40FC                                0x40FC // Unused Var
-#define VAR_UNUSED_0x40FD                                0x40FD // Unused Var
-#define VAR_UNUSED_0x40FE                                0x40FE // Unused Var
-#define VAR_UNUSED_0x40FF                                0x40FF // Unused Var
+#define VAR_ACH_HILL_LAYOUTS_0                           0x40FC // Battle Hill layout-visit bits 0-15
+#define VAR_ACH_HILL_LAYOUTS_1                           0x40FD // Battle Hill layout-visit bits 16-31
+#define VAR_ACH_HILL_LAYOUTS_2                           0x40FE // Battle Hill layout-visit bits 32-47
+#define VAR_ACH_HILL_LAYOUTS_3                           0x40FF // Battle Hill layout-visit bits 48-63
 
 #define VARS_END                                         0x40FF
 #define VARS_COUNT                                       (VARS_END - VARS_START + 1)

@@ -2060,6 +2060,7 @@ Postgame_FrancisPostBattle:
 Postgame_Secret_Chef::
 	lock
 	faceplayer
+	setflag FLAG_ACH_SECRET_CHEF_MET
 	message gText_Postgame_Secret_Chef
 	waitmessage
 	pokemart Secret_Chef_Stock

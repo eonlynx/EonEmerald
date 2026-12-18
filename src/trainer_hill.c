@@ -36,6 +36,7 @@
 #include "constants/trainers.h"
 #include "constants/trainer_hill.h"
 #include "constants/trainer_types.h"
+#include "constants/vars.h"
 
 struct FloorTrainers
 {
@@ -286,9 +287,55 @@ void ResetTrainerHillResults(void)
 #endif //FREE_TRAINER_HILL
 }
 
+static const u16 sHillLayoutVars[] =
+{
+    VAR_ACH_HILL_LAYOUTS_0,
+    VAR_ACH_HILL_LAYOUTS_1,
+    VAR_ACH_HILL_LAYOUTS_2,
+    VAR_ACH_HILL_LAYOUTS_3,
+    VAR_ACH_HILL_LAYOUTS_4,
+};
+
 static u8 GetFloorId(void)
 {
     return gMapHeader.mapLayoutId - LAYOUT_TRAINER_HILL_1F;
+}
+
+static void MarkCurrentTrainerHillLayoutVisited(void)
+{
+    u8 mode = gSaveBlock1Ptr->trainerHill.mode;
+    u8 floorId = GetFloorId();
+    u8 cand;
+    u16 index;
+
+    if (mode >= NUM_TRAINER_HILL_MODES || floorId >= NUM_TRAINER_HILL_FLOORS)
+        return;
+
+    cand = gSaveBlock1Ptr->trainerHill.currentFloorTrainers[floorId][0] & 0x7F;
+    if (cand >= NUM_TRAINER_HILL_CANDIDATES)
+        return;
+
+    index = mode * NUM_TRAINER_HILL_CANDIDATES + cand;
+    VarSet(sHillLayoutVars[index / 16], VarGet(sHillLayoutVars[index / 16]) | (1u << (index % 16)));
+}
+
+u16 TrainerHill_CountVisitedLayouts(void)
+{
+    u16 count = 0;
+    u16 i, bits;
+
+    for (i = 0; i < ARRAY_COUNT(sHillLayoutVars); i++)
+    {
+        bits = VarGet(sHillLayoutVars[i]);
+        if (i == ARRAY_COUNT(sHillLayoutVars) - 1)
+            bits &= 0xF;
+        while (bits != 0)
+        {
+            count += bits & 1;
+            bits >>= 1;
+        }
+    }
+    return count;
 }
 
 enum TrainerClassID GetTrainerHillOpponentClass(u16 trainerId)
@@ -1068,6 +1115,7 @@ void GenerateTrainerHillFloorLayout(u16 *mapArg)
     }
 
     mapId = GetFloorId();
+    MarkCurrentTrainerHillLayoutVisited();
     src = gMapHeader.mapLayout->map;
     gBackupMapLayout.map = mapArg;
     // Dimensions include border area loaded beyond map

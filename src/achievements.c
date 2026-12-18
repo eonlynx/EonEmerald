@@ -15,6 +15,8 @@
 #include "constants/items.h"
 #include "constants/opponents.h"
 #include "constants/species.h"
+#include "constants/trainer_hill.h"
+#include "trainer_hill.h"
 
 #define ACHIEVEMENT_PREDICATE(sym) static bool32 sym(void)
 
@@ -153,6 +155,36 @@ static bool32 Pred_ACH_SKY_HIGH_PEACEMAKER(void);
 static bool32 Pred_ACH_OBTAIN_JIRACHI(void);
 static bool32 Pred_ACH_CATCH_DEOXYS(void);
 static bool32 Pred_ACH_MASTER_OF_HOENN(void);
+static bool32 Pred_ACH_TEST_OF_AGILITY(void);
+static bool32 Pred_ACH_ULTIMATE_AGILITY(void);
+static bool32 Pred_ACH_HILL_CHALLENGER(void);
+static bool32 Pred_ACH_HILL_EXPERT(void);
+static bool32 Pred_ACH_HILL_MASTER(void);
+static bool32 Pred_ACH_EIGHT_SHINING_SYMBOLS(void);
+static bool32 Pred_ACH_SEVII_EXPLORER(void);
+static bool32 Pred_ACH_INDIGO_PLATEAU(void);
+static bool32 Pred_ACH_THE_REAL_CHAMP_II(void);
+static bool32 Pred_ACH_MAGMA_LAST_STAND(void);
+static bool32 Pred_ACH_AQUA_LAST_STAND(void);
+static bool32 Pred_ACH_GREATEST_TRAINER(void);
+static bool32 Pred_ACH_LEAF_FINAL_TEST(void);
+static bool32 Pred_ACH_JOHTO_HEROINE(void);
+static bool32 Pred_ACH_JOHTO_CHAMPION(void);
+static bool32 Pred_ACH_RIVAL_RETURN(void);
+static bool32 Pred_ACH_MEET_MAKER(void);
+static bool32 Pred_ACH_EON_PROTOTYPES(void);
+static bool32 Pred_ACH_TIDAL_REMATCH(void);
+static bool32 Pred_ACH_TIME_TRAVELER(void);
+static bool32 Pred_ACH_SECRET_CHEF(void);
+static bool32 Pred_ACH_MIRAGE_ISLAND(void);
+static bool32 Pred_ACH_LURE_MASTER(void);
+static bool32 Pred_ACH_LORD_OR_RETAINER(void);
+static bool32 Pred_ACH_EXTINCT_FLYING_TYPE(void);
+static bool32 Pred_ACH_DEXNAV_DEVOTEE(void);
+static bool32 Pred_ACH_CHAIN_REACTION(void);
+static bool32 Pred_ACH_JUMP_FOR_JOY(void);
+static bool32 Pred_ACH_BERRY_PICKER(void);
+static bool32 Pred_ACH_CRUSHING_IT(void);
 
 static const struct Achievement sAchievements[] =
 {
@@ -229,9 +261,30 @@ static const struct Achievement sAchievements[] =
     {ACH_PSYCHIC_MISTRESS, COMPOUND_STRING("The Psychic Mistress!"), COMPOUND_STRING("Defeat Sabrina in Ruin Valley."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_PSYCHIC_MISTRESS},
     {ACH_HOTHEADED_QUIZ_MASTER, COMPOUND_STRING("Hotheaded Quiz Master!"), COMPOUND_STRING("Defeat Blaine in Tanoby Chambers."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_HOTHEADED_QUIZ_MASTER},
     {ACH_SELF_PROCLAIMED_STRONGEST, COMPOUND_STRING("The Strongest Trainer!"), COMPOUND_STRING("Defeat Giovanni in Cerulean Cave."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_SELF_PROCLAIMED_STRONGEST},
+    {ACH_SEVII_EXPLORER, COMPOUND_STRING("Sevii Explorer"), COMPOUND_STRING("Visit all seven Sevii Islands."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_SEVII_EXPLORER},
+    {ACH_INDIGO_PLATEAU, COMPOUND_STRING("Indigo Plateau"), COMPOUND_STRING("Visit the Indigo Plateau north of\nSeven Island."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_INDIGO_PLATEAU},
+    {ACH_THE_REAL_CHAMP_II, COMPOUND_STRING("The Real Champ II"), COMPOUND_STRING("Defeat the Kanto Elite Four and\nChampion Blue."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_THE_REAL_CHAMP_II},
+    {ACH_MAGMA_LAST_STAND, COMPOUND_STRING("Magma's Last Stand"), COMPOUND_STRING("Defeat Maxie, Tabitha and Courtney\nin the Magma Hideout."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_MAGMA_LAST_STAND},
+    {ACH_AQUA_LAST_STAND, COMPOUND_STRING("Aqua's Last Stand"), COMPOUND_STRING("Defeat Archie, Matt and Shelly in\nthe Aqua Hideout."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_AQUA_LAST_STAND},
+    {ACH_GREATEST_TRAINER, COMPOUND_STRING("The Greatest Trainer"), COMPOUND_STRING("Defeat Red in the Cave of Origin."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_GREATEST_TRAINER},
+    {ACH_LEAF_FINAL_TEST, COMPOUND_STRING("Leaf's Final Test"), COMPOUND_STRING("Defeat Leaf at Faraway Island."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_LEAF_FINAL_TEST},
+    {ACH_JOHTO_HEROINE, COMPOUND_STRING("The Johto Heroine"), COMPOUND_STRING("Defeat Kris in Icefall Cave."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_JOHTO_HEROINE},
+    {ACH_JOHTO_CHAMPION, COMPOUND_STRING("The Johto Champion"), COMPOUND_STRING("Defeat Gold at Navel Rock."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_JOHTO_CHAMPION},
+    {ACH_RIVAL_RETURN, COMPOUND_STRING("Rival's Return"), COMPOUND_STRING("Defeat your rival on Route 125."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_RIVAL_RETURN},
+    {ACH_MEET_MAKER, COMPOUND_STRING("Meet the Maker"), COMPOUND_STRING("Defeat Michael on the Route 104\nPrototype."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_MEET_MAKER},
+    {ACH_EON_PROTOTYPES, COMPOUND_STRING("Eon's Prototypes"), COMPOUND_STRING("Defeat all eight Eon trainers on\nthe Route 104 Prototype."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_EON_PROTOTYPES},
+    {ACH_TIDAL_REMATCH, COMPOUND_STRING("Tidal Rematch"), COMPOUND_STRING("Defeat every Hoenn Gym Leader in\nthe S.S. Tidal rematches."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_TIDAL_REMATCH},
+    {ACH_TIME_TRAVELER, COMPOUND_STRING("Time Traveler"), COMPOUND_STRING("Complete a Time Capsule trade with\na Gen 1 or Gen 2 game."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_TIME_TRAVELER},
+    {ACH_SECRET_CHEF, COMPOUND_STRING("Secret Chef"), COMPOUND_STRING("Find the Secret Chef on the\nRoute 104 Prototype."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_SECRET_CHEF},
+    {ACH_MIRAGE_ISLAND, COMPOUND_STRING("Mirage Island"), COMPOUND_STRING("Visit Mirage Island with the\nWish Charm."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_MIRAGE_ISLAND},
+    {ACH_LURE_MASTER, COMPOUND_STRING("Lure Master"), COMPOUND_STRING("Use all six Altering Cave Lures."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_LURE_MASTER},
+    {ACH_LORD_OR_RETAINER, COMPOUND_STRING("Lord or Retainer"), COMPOUND_STRING("Revive a Helix or Dome Fossil at\nDevon Corporation."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_LORD_OR_RETAINER},
+    {ACH_EXTINCT_FLYING_TYPE, COMPOUND_STRING("An Extinct Flying Type"), COMPOUND_STRING("Revive the Old Amber at Devon\nCorporation."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_EXTINCT_FLYING_TYPE},
     {ACH_CRITICAL_100, COMPOUND_STRING("Critical Thinker"), COMPOUND_STRING("Land 100 critical hits."), ACH_TIER_SILVER, ACH_COUNTER_CRITICAL_HITS, 100u, NULL},
     {ACH_CAPTURE_100, COMPOUND_STRING("Collector"), COMPOUND_STRING("Catch 100 Pokémon."), ACH_TIER_SILVER, ACH_COUNTER_CAPTURED_MONS, 100u, NULL},
     {ACH_CAPTURE_SHINY, COMPOUND_STRING("Rare Spark"), COMPOUND_STRING("Catch a shiny Pokémon."), ACH_TIER_GOLD, ACH_COUNTER_SHINY_CAPTURES, 1u, NULL},
+    {ACH_DEXNAV_DEVOTEE, COMPOUND_STRING("DexNav Devotee"), COMPOUND_STRING("Scan 100 Pokémon with DexNav."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_DEXNAV_DEVOTEE},
+    {ACH_CHAIN_REACTION, COMPOUND_STRING("Chain Reaction"), COMPOUND_STRING("Reach a DexNav chain of 50."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_CHAIN_REACTION},
     {ACH_LUCKY_EGG, COMPOUND_STRING("Lucky Egg"), COMPOUND_STRING("Catch a Chansey."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_LUCKY_EGG},
     {ACH_DAYCARE_EGG_1, COMPOUND_STRING("New Life"), COMPOUND_STRING("Receive an Egg from the Day Care."), ACH_TIER_BRONZE, ACH_COUNTER_DAYCARE_EGGS, 1u, NULL},
     {ACH_DAYCARE_EGGS_30, COMPOUND_STRING("Day Care Regular"), COMPOUND_STRING("Receive 30 Day Care Eggs."), ACH_TIER_GOLD, ACH_COUNTER_DAYCARE_EGGS, 30u, NULL},
@@ -251,6 +304,9 @@ static const struct Achievement sAchievements[] =
     {ACH_MILLIONAIRE, COMPOUND_STRING("Millionaire"), COMPOUND_STRING("Earn 1,000,000 in total."), ACH_TIER_GOLD, ACH_COUNTER_MONEY_EARNED, 1000000u, NULL},
     {ACH_SPENDTHRIFT, COMPOUND_STRING("Spendthrift"), COMPOUND_STRING("Spend 1,000,000 in total."), ACH_TIER_GOLD, ACH_COUNTER_MONEY_SPENT, 1000000u, NULL},
     {ACH_CONTEST_STAR, COMPOUND_STRING("Contest Star"), COMPOUND_STRING("Win 10 Pokémon Contests."), ACH_TIER_GOLD, ACH_COUNTER_CONTEST_WINS, 10u, NULL},
+    {ACH_JUMP_FOR_JOY, COMPOUND_STRING("Jump for Joy"), COMPOUND_STRING("Play Pokémon Jump at the Mossdeep\nGame Corner."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_JUMP_FOR_JOY},
+    {ACH_BERRY_PICKER, COMPOUND_STRING("Berry Picker"), COMPOUND_STRING("Play Dodrio Berry Picking at the\nMossdeep Game Corner."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_BERRY_PICKER},
+    {ACH_CRUSHING_IT, COMPOUND_STRING("Crushing It"), COMPOUND_STRING("Play Berry Crush at the Mossdeep\nGame Corner."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_CRUSHING_IT},
     {ACH_MASTER_ANGLER, COMPOUND_STRING("Master Angler"), COMPOUND_STRING("Encounter 50 Pokémon while fishing."), ACH_TIER_SILVER, ACH_COUNTER_FISHING_ENCOUNTERS, 50u, NULL},
     {ACH_GOTTA_CATCH_EM_ALL, COMPOUND_STRING("Gotta Catch 'Em All"), COMPOUND_STRING("Catch all 386 Pokémon."), ACH_TIER_PLATINUM, ACH_COUNTER_POKEDEX_CAUGHT, 386u, NULL},
     {ACH_OEUVRE_D_ART, COMPOUND_STRING("Oeuvre D'Art"), COMPOUND_STRING("Fill the Lilycove Museum's new\nexposition with paintings."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_OEUVRE_D_ART},
@@ -282,6 +338,12 @@ static const struct Achievement sAchievements[] =
     {ACH_TEST_OF_BRAVERY, COMPOUND_STRING("Test of Bravery"), COMPOUND_STRING("Defeat Pyramid King Brandon to earn\nthe Silver Brave Symbol"), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_TEST_OF_BRAVERY},
     {ACH_ULTIMATE_TEST_OF_BRAVERY, COMPOUND_STRING("Ultimate Bravery"), COMPOUND_STRING("Rematch and defeat Pyramid King\nBrandon to earn the Gold Brave Symbol"), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_ULTIMATE_TEST_OF_BRAVERY},
     {ACH_ULTIMATE_TRAINER, COMPOUND_STRING("Ultimate Trainer"), COMPOUND_STRING("Defeat Steven Stone at the Meteor\nFalls"), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_ULTIMATE_TRAINER},
+    {ACH_TEST_OF_AGILITY, COMPOUND_STRING("Test of Agility"), COMPOUND_STRING("Defeat Wally at Battle Hill to earn\nthe Silver Agility Symbol."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_TEST_OF_AGILITY},
+    {ACH_ULTIMATE_AGILITY, COMPOUND_STRING("Ultimate Agility"), COMPOUND_STRING("Rematch and defeat Wally at Battle\nHill for the Gold Agility Symbol."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_ULTIMATE_AGILITY},
+    {ACH_HILL_CHALLENGER, COMPOUND_STRING("Hill Challenger"), COMPOUND_STRING("Explore 25 different Battle Hill\nlayouts."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_HILL_CHALLENGER},
+    {ACH_HILL_EXPERT, COMPOUND_STRING("Hill Expert"), COMPOUND_STRING("Explore 50 different Battle Hill\nlayouts."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_HILL_EXPERT},
+    {ACH_HILL_MASTER, COMPOUND_STRING("Hill Master"), COMPOUND_STRING("Visit all 68 Battle Hill layouts."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_HILL_MASTER},
+    {ACH_EIGHT_SHINING_SYMBOLS, COMPOUND_STRING("Eight Shining Symbols"), COMPOUND_STRING("Solve the Artisan Cave braille wall\npuzzle."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_EIGHT_SHINING_SYMBOLS},
     {ACH_CATCH_ARTICUNO, COMPOUND_STRING("Frozen Legend"), COMPOUND_STRING("Catch Articuno."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_CATCH_ARTICUNO},
     {ACH_CATCH_ZAPDOS, COMPOUND_STRING("Storm Legend"), COMPOUND_STRING("Catch Zapdos."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_CATCH_ZAPDOS},
     {ACH_CATCH_MOLTRES, COMPOUND_STRING("Flame Legend"), COMPOUND_STRING("Catch Moltres."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_CATCH_MOLTRES},
@@ -937,6 +999,189 @@ static bool32 Pred_ACH_MASTER_OF_HOENN(void)
             return FALSE;
     }
     return TRUE;
+}
+
+static bool32 Pred_ACH_TEST_OF_AGILITY(void)
+{
+    return FlagGet(FLAG_SYS_HILL_SILVER);
+}
+
+static bool32 Pred_ACH_ULTIMATE_AGILITY(void)
+{
+    return FlagGet(FLAG_SYS_HILL_GOLD);
+}
+
+static bool32 Pred_ACH_HILL_CHALLENGER(void)
+{
+    return TrainerHill_CountVisitedLayouts() >= 25;
+}
+
+static bool32 Pred_ACH_HILL_EXPERT(void)
+{
+    return TrainerHill_CountVisitedLayouts() >= 50;
+}
+
+static bool32 Pred_ACH_HILL_MASTER(void)
+{
+    return TrainerHill_CountVisitedLayouts() >= NUM_TRAINER_HILL_LAYOUTS;
+}
+
+static bool32 Pred_ACH_EIGHT_SHINING_SYMBOLS(void)
+{
+    return FlagGet(FLAG_SYS_ARTISAN_CAVE_PUZZLE_COMPLETED);
+}
+
+static bool32 Pred_ACH_SEVII_EXPLORER(void)
+{
+    return FlagGet(FLAG_VISITED_ONE_ISLAND)
+        && FlagGet(FLAG_VISITED_TWO_ISLAND)
+        && FlagGet(FLAG_VISITED_THREE_ISLAND)
+        && FlagGet(FLAG_VISITED_FOUR_ISLAND)
+        && FlagGet(FLAG_VISITED_FIVE_ISLAND)
+        && FlagGet(FLAG_VISITED_SIX_ISLAND)
+        && FlagGet(FLAG_VISITED_SEVEN_ISLAND);
+}
+
+static bool32 Pred_ACH_INDIGO_PLATEAU(void)
+{
+    return FlagGet(FLAG_VISITED_INDIGO_PLATEAU);
+}
+
+static bool32 Pred_ACH_THE_REAL_CHAMP_II(void)
+{
+    return FlagGet(FLAG_DEFEATED_ELITE_4_SIDNEY)
+        && FlagGet(FLAG_DEFEATED_ELITE_4_PHOEBE)
+        && FlagGet(FLAG_DEFEATED_ELITE_4_GLACIA)
+        && FlagGet(FLAG_DEFEATED_ELITE_4_DRAKE)
+        && FlagGet(FLAG_DEFEATED_BLUE);
+}
+
+static bool32 Pred_ACH_MAGMA_LAST_STAND(void)
+{
+    return FlagGet(FLAG_DEFEATED_MAXIE_SB)
+        && FlagGet(FLAG_DEFEATED_TABITHA_SB)
+        && FlagGet(FLAG_DEFEATED_COURTNEY_SB);
+}
+
+static bool32 Pred_ACH_AQUA_LAST_STAND(void)
+{
+    return FlagGet(FLAG_DEFEATED_ARCHIE_SB)
+        && FlagGet(FLAG_DEFEATED_MATT_SB)
+        && FlagGet(FLAG_DEFEATED_SHELLY_SB);
+}
+
+static bool32 Pred_ACH_GREATEST_TRAINER(void)
+{
+    return FlagGet(FLAG_DEFEATED_RED);
+}
+
+static bool32 Pred_ACH_LEAF_FINAL_TEST(void)
+{
+    return FlagGet(FLAG_DEFEATED_LEAF);
+}
+
+static bool32 Pred_ACH_JOHTO_HEROINE(void)
+{
+    return FlagGet(FLAG_KRIS_POSTGAME);
+}
+
+static bool32 Pred_ACH_JOHTO_CHAMPION(void)
+{
+    return FlagGet(FLAG_DEFEATED_RIVAL_SB);
+}
+
+static bool32 Pred_ACH_RIVAL_RETURN(void)
+{
+    return FlagGet(FLAG_DEFEATED_RIVAL_POSTGAME);
+}
+
+static bool32 Pred_ACH_MEET_MAKER(void)
+{
+    return HasTrainerBeenFought(TRAINER_DUSTY_2);
+}
+
+static bool32 Pred_ACH_EON_PROTOTYPES(void)
+{
+    return HasTrainerBeenFought(TRAINER_DUSTY_2)
+        && HasTrainerBeenFought(TRAINER_DUSTY_3)
+        && HasTrainerBeenFought(TRAINER_DUSTY_4)
+        && HasTrainerBeenFought(TRAINER_DUSTY_5)
+        && HasTrainerBeenFought(TRAINER_CORY_2)
+        && HasTrainerBeenFought(TRAINER_CORY_3)
+        && HasTrainerBeenFought(TRAINER_CORY_4)
+        && HasTrainerBeenFought(TRAINER_CORY_5);
+}
+
+static bool32 Pred_ACH_TIDAL_REMATCH(void)
+{
+    return HasTrainerBeenFought(TRAINER_ROXANNE_5)
+        && HasTrainerBeenFought(TRAINER_BRAWLY_5)
+        && HasTrainerBeenFought(TRAINER_WATTSON_5)
+        && HasTrainerBeenFought(TRAINER_FLANNERY_5)
+        && HasTrainerBeenFought(TRAINER_NORMAN_5)
+        && HasTrainerBeenFought(TRAINER_WINONA_5)
+        && HasTrainerBeenFought(TRAINER_TATE_AND_LIZA_5)
+        && HasTrainerBeenFought(TRAINER_JUAN_5);
+}
+
+static bool32 Pred_ACH_TIME_TRAVELER(void)
+{
+    return FlagGet(FLAG_ACH_TIME_CAPSULE_TRADED);
+}
+
+static bool32 Pred_ACH_SECRET_CHEF(void)
+{
+    return FlagGet(FLAG_ACH_SECRET_CHEF_MET);
+}
+
+static bool32 Pred_ACH_MIRAGE_ISLAND(void)
+{
+    return FlagGet(FLAG_WISH_CHARM_VISITED);
+}
+
+static bool32 Pred_ACH_LURE_MASTER(void)
+{
+    return FlagGet(FLAG_ACH_LURE_NORMAL)
+        && FlagGet(FLAG_ACH_LURE_WATER)
+        && FlagGet(FLAG_ACH_LURE_BUG)
+        && FlagGet(FLAG_ACH_LURE_ROCK)
+        && FlagGet(FLAG_ACH_LURE_SPECIAL)
+        && FlagGet(FLAG_ACH_LURE_RARE);
+}
+
+static bool32 Pred_ACH_LORD_OR_RETAINER(void)
+{
+    return Achievement_PredicateCaughtSpecies(SPECIES_OMANYTE) || Achievement_PredicateCaughtSpecies(SPECIES_KABUTO);
+}
+
+static bool32 Pred_ACH_EXTINCT_FLYING_TYPE(void)
+{
+    return Achievement_PredicateCaughtSpecies(SPECIES_AERODACTYL);
+}
+
+static bool32 Pred_ACH_DEXNAV_DEVOTEE(void)
+{
+    return GetGameStat(GAME_STAT_DEXNAV_SCANNED) >= 100;
+}
+
+static bool32 Pred_ACH_CHAIN_REACTION(void)
+{
+    return gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->dexNavChain >= 50;
+}
+
+static bool32 Pred_ACH_JUMP_FOR_JOY(void)
+{
+    return gSaveBlock2Ptr->pokeJump.bestJumpScore > 0;
+}
+
+static bool32 Pred_ACH_BERRY_PICKER(void)
+{
+    return gSaveBlock2Ptr->berryPick.bestScore > 0;
+}
+
+static bool32 Pred_ACH_CRUSHING_IT(void)
+{
+    return gSaveBlock2Ptr->berryPick.berryCrush.bestPowder > 0;
 }
 
 static u32 Achievement_CountCollectedTMs(void)

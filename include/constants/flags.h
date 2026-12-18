@@ -60,14 +60,14 @@
 #define FLAG_WISH_CHARM_VISITED                 0x26
 #define FLAG_WISH_CHARM_EXPIRED                 0x27
 #define FLAG_ALTERING_CAVE_LURE_ACTIVE          0x28
-#define FLAG_UNUSED_0x029    0x29 // Unused Flag
-#define FLAG_UNUSED_0x02A    0x2A // Unused Flag
-#define FLAG_UNUSED_0x02B    0x2B // Unused Flag
-#define FLAG_UNUSED_0x02C    0x2C // Unused Flag
-#define FLAG_UNUSED_0x02D    0x2D // Unused Flag
-#define FLAG_UNUSED_0x02E    0x2E // Unused Flag
-#define FLAG_UNUSED_0x02F    0x2F // Unused Flag
-#define FLAG_UNUSED_0x030    0x30 // Unused Flag
+#define FLAG_ACH_TIME_CAPSULE_TRADED           0x29
+#define FLAG_ACH_SECRET_CHEF_MET               0x2A
+#define FLAG_ACH_LURE_NORMAL                   0x2B
+#define FLAG_ACH_LURE_WATER                    0x2C
+#define FLAG_ACH_LURE_BUG                      0x2D
+#define FLAG_ACH_LURE_ROCK                     0x2E
+#define FLAG_ACH_LURE_SPECIAL                  0x2F
+#define FLAG_ACH_LURE_RARE                     0x30
 #define FLAG_UNUSED_0x031    0x31 // Unused Flag
 #define FLAG_UNUSED_0x032    0x32 // Unused Flag
 #define FLAG_UNUSED_0x033    0x33 // Unused Flag

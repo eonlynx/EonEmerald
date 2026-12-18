@@ -43,6 +43,7 @@
 #include "time_capsule/gb_protocol.h"
 #include "time_capsule/gb_trade_link.h"
 #include "trainer_card.h"
+#include "constants/flags.h"
 #include "trade.h"
 #include "union_room.h"
 #include "util.h"
@@ -4563,7 +4564,10 @@ static void CB2_TryLinkTradeEvolution(void)
         if (gTimeCapsuleActive && !GbTrade_IsSuccessDone())
             break;
         if (gTimeCapsuleActive)
+        {
+            FlagSet(FLAG_ACH_TIME_CAPSULE_TRADED);
             GbTrade_StartReexchange();
+        }
         gMain.state = 4;
         break;
     case 4:

@@ -1104,6 +1104,27 @@ static void Task_UseAlteringCaveLure(u8 taskId)
         VarSet(VAR_ALTERING_CAVE_WILD_SET, wildSet);
         VarSet(VAR_ALTERING_CAVE_LURE_ITEM, itemId);
         FlagSet(FLAG_ALTERING_CAVE_LURE_ACTIVE);
+        switch (itemId)
+        {
+        case ITEM_NORMAL_LURE:
+            FlagSet(FLAG_ACH_LURE_NORMAL);
+            break;
+        case ITEM_WATER_LURE:
+            FlagSet(FLAG_ACH_LURE_WATER);
+            break;
+        case ITEM_BUG_LURE:
+            FlagSet(FLAG_ACH_LURE_BUG);
+            break;
+        case ITEM_ROCK_LURE:
+            FlagSet(FLAG_ACH_LURE_ROCK);
+            break;
+        case ITEM_SPECIAL_LURE:
+            FlagSet(FLAG_ACH_LURE_SPECIAL);
+            break;
+        case ITEM_RARE_LURE:
+            FlagSet(FLAG_ACH_LURE_RARE);
+            break;
+        }
 
         RemoveUsedItem();
         DisplayItemMessage(taskId, FONT_NORMAL, gStringVar4, CloseItemMessage);

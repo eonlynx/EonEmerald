@@ -367,6 +367,7 @@ IndigoPlateau_ChampionsRoom_EventScript_Wallace::
 	end
 
 IndigoPlateau_ChampionsRoom_EventScript_Defeated::
+	setflag FLAG_DEFEATED_BLUE
 	setmetatile 6, 1, METATILE_EliteFour_OpenDoorChampion_Frame, FALSE
 	setmetatile 6, 2, METATILE_EliteFour_OpenDoorChampion_Opening, FALSE
 	special DrawWholeMapView
