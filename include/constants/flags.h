@@ -54,7 +54,7 @@
 #define FLAG_HIDE_TRAINER_HILL_ROOF_WALLY    0x20
 #define FLAG_HIDE_TRAINER_HILL_ROOF_SPECTATORS 0x21
 #define FLAG_UNUSED_0x022    0x22 // Unused Flag
-#define FLAG_UNUSED_0x023    0x23 // Unused Flag
+#define FLAG_DEXNAV_SEARCHING 0x23 // DexNav search in progress
 #define FLAG_MIRAGE_ISLAND_REEF_EVENT_DONE      0x24 // Set after the Wish Charm scene with Mr. Reef & Mr. Briney. Also hides Mr. Reef. Required for the Wish Charm to reveal Mirage Island.
 #define FLAG_ENABLE_BRINEY_MATCH_CALL           0x25 // Mr. Briney registered in the PokéNav during the Mirage Island event
 #define FLAG_WISH_CHARM_VISITED                 0x26

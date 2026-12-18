@@ -154,6 +154,7 @@ enum
     POKENAV_MENUITEM_MATCH_CALL,
     POKENAV_MENUITEM_ACCESS_PC,
     POKENAV_MENUITEM_TROPHIES,
+    POKENAV_MENUITEM_DEXNAV,
     POKENAV_MENUITEM_SWITCH_OFF,
     POKENAV_MENUITEM_CONDITION_PARTY,
     POKENAV_MENUITEM_CONDITION_SEARCH,
@@ -167,8 +168,8 @@ enum
     POKENAV_MENUITEM_CONDITION_SEARCH_CANCEL,
 };
 
-// Max menu options (condition search uses 6)
-#define MAX_POKENAV_MENUITEMS 6
+// Max menu options (main menu uses 7: 6 right-side + Switch Off on the left)
+#define MAX_POKENAV_MENUITEMS 7
 #define POKENAV_CONDITION_CANCEL_POS 3
 #define POKENAV_CONDITION_SEARCH_CANCEL_POS 5
 
@@ -244,6 +245,8 @@ enum
 
 // Pokenav menu handler
 extern bool8 gAchievementsFromPokenav;
+extern bool8 gDexNavFromPokenav;
+extern u16 gPokenavReturnMenuItem;
 
 // PokéNav Function IDs
 // Indices into the LoopedTask tables for each of the main PokéNav features

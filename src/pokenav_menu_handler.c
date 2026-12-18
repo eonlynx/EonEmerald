@@ -46,7 +46,7 @@ static const u8 sLastCursorPositions[] =
 {
     [POKENAV_MENU_TYPE_DEFAULT]           = 1,
     [POKENAV_MENU_TYPE_UNLOCK_MC]         = 2,
-    [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 4,
+    [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 5,
     [POKENAV_MENU_TYPE_CONDITION]         = 3,
     [POKENAV_MENU_TYPE_CONDITION_SEARCH]  = 5
 };
@@ -73,6 +73,7 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
         [POKENAV_MENUITEM_MATCH_CALL] = POKENAV_MENUITEM_MATCH_CALL,
         [POKENAV_MENUITEM_ACCESS_PC] = POKENAV_MENUITEM_ACCESS_PC,
         [POKENAV_MENUITEM_TROPHIES] = POKENAV_MENUITEM_TROPHIES,
+        [POKENAV_MENUITEM_DEXNAV] = POKENAV_MENUITEM_DEXNAV,
         [POKENAV_MENUITEM_SWITCH_OFF] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_CONDITION] =
@@ -116,7 +117,21 @@ bool32 PokenavCallback_Init_MainMenuCursorOnMap(void)
 
     menu->menuType = GetPokenavMainMenuType();
     menu->cursorPos = POKENAV_MENUITEM_MAP;
-    menu->currMenuItem = POKENAV_MENUITEM_MAP;
+    if (gPokenavReturnMenuItem != POKENAV_MENUITEM_MAP)
+    {
+        s32 i;
+
+        for (i = 0; i < MAX_POKENAV_MENUITEMS; i++)
+        {
+            if (sMenuItems[menu->menuType][i] == gPokenavReturnMenuItem)
+            {
+                menu->cursorPos = i;
+                break;
+            }
+        }
+        gPokenavReturnMenuItem = POKENAV_MENUITEM_MAP;
+    }
+    menu->currMenuItem = sMenuItems[menu->menuType][menu->cursorPos];
     menu->helpBarIndex = HELPBAR_NONE;
     SetMenuInputHandler(menu);
     return TRUE;
@@ -261,6 +276,11 @@ static u32 HandleMainMenuInput(struct Pokenav_Menu *menu)
             }
         case POKENAV_MENUITEM_TROPHIES:
             gAchievementsFromPokenav = TRUE;
+            gPokenavReturnMenuItem = POKENAV_MENUITEM_TROPHIES;
+            return POKENAV_MENU_FUNC_EXIT;
+        case POKENAV_MENUITEM_DEXNAV:
+            gDexNavFromPokenav = TRUE;
+            gPokenavReturnMenuItem = POKENAV_MENUITEM_DEXNAV;
             return POKENAV_MENU_FUNC_EXIT;
         case POKENAV_MENUITEM_SWITCH_OFF:
             return POKENAV_MENU_FUNC_EXIT;

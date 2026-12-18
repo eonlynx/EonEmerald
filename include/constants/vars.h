@@ -268,9 +268,9 @@
 #define VAR_RIVAL_RAYQUAZA_CALL_STEP_COUNTER             0x40F6
 #define VAR_ALTERING_CAVE_LURE_STEPS                     0x40F7
 #define VAR_ALTERING_CAVE_LURE_ITEM                      0x40F8
-#define VAR_UNUSED_0x40F9                                0x40F9 // Unused Var
-#define VAR_UNUSED_0x40FA                                0x40FA // Unused Var
-#define VAR_UNUSED_0x40FB                                0x40FB // Unused Var
+#define VAR_DEXNAV_SPECIES                               0x40F9 // Registered DexNav species/environment
+#define VAR_DEXNAV_STEP_COUNTER                          0x40FA // Steps for finding hidden Pokemon
+#define VAR_DEXNAV_SEARCH_LEVEL                          0x40FB // Search level for the registered species
 #define VAR_UNUSED_0x40FC                                0x40FC // Unused Var
 #define VAR_UNUSED_0x40FD                                0x40FD // Unused Var
 #define VAR_UNUSED_0x40FE                                0x40FE // Unused Var

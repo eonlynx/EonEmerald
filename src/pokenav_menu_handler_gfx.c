@@ -26,6 +26,7 @@
 #define PALTAG_OPTIONS_PINK 6
 #define PALTAG_OPTIONS_BEIGE 7
 #define PALTAG_OPTIONS_RED 8
+#define PALTAG_OPTIONS_CYAN 9
 
 #define PALTAG_OPTIONS_START PALTAG_OPTIONS_DEFAULT
 
@@ -173,7 +174,7 @@ static const struct CompressedSpriteSheet sPokenavOptionsSpriteSheets[] =
 {
     {
         .data = gPokenavOptions_Gfx,
-        .size = 0x3C00,
+        .size = 0x4000,
         .tag = GFXTAG_OPTIONS
     },
     {
@@ -190,6 +191,7 @@ static const struct SpritePalette sPokenavOptionsSpritePalettes[] =
     {&gPokenavOptions_Pal[0x20], PALTAG_OPTIONS_PINK},
     {&gPokenavOptions_Pal[0x30], PALTAG_OPTIONS_BEIGE},
     {&gPokenavOptions_Pal[0x40], PALTAG_OPTIONS_RED},
+    {&gPokenavOptions_Pal[0x50], PALTAG_OPTIONS_CYAN},
     {sMatchCallBlueLightPal, PALTAG_BLUE_LIGHT},
     {}
 };
@@ -202,6 +204,7 @@ static const u16 sOptionsLabelGfx_Ribbons[]   = {0x060, PALTAG_OPTIONS_BLUE - PA
 static const u16 sOptionsLabelGfx_SwitchOff[] = {0x080, PALTAG_OPTIONS_BEIGE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_AccessPC[]  = {0x0A0, PALTAG_OPTIONS_PINK - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Trophies[]  = {0x1C0, PALTAG_OPTIONS_DEFAULT - PALTAG_OPTIONS_START};
+static const u16 sOptionsLabelGfx_DexNav[]    = {0x1E0, PALTAG_OPTIONS_CYAN - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Party[]     = {0x0C0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Search[]    = {0x0E0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Cool[]      = {0x100, PALTAG_OPTIONS_RED - PALTAG_OPTIONS_START};
@@ -241,14 +244,15 @@ struct
     },
     [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] =
     {
-        .yStart = 42,
-        .deltaY = 20,
+        .yStart = 40,
+        .deltaY = 16,
         .gfx = {
             [POKENAV_MENUITEM_MAP] = sOptionsLabelGfx_RegionMap,
             [POKENAV_MENUITEM_CONDITION] = sOptionsLabelGfx_Condition,
             [POKENAV_MENUITEM_MATCH_CALL] = sOptionsLabelGfx_MatchCall,
             [POKENAV_MENUITEM_ACCESS_PC] = sOptionsLabelGfx_AccessPC,
             [POKENAV_MENUITEM_TROPHIES] = sOptionsLabelGfx_Trophies,
+            [POKENAV_MENUITEM_DEXNAV] = sOptionsLabelGfx_DexNav,
             [POKENAV_MENUITEM_SWITCH_OFF] = sOptionsLabelGfx_SwitchOff
         }
     },
@@ -296,6 +300,7 @@ static const u8 *const sPageDescriptions[] =
     [POKENAV_MENUITEM_MATCH_CALL]              = COMPOUND_STRING("Call a registered TRAINER."),
     [POKENAV_MENUITEM_ACCESS_PC]               = COMPOUND_STRING("Access your PC."),
     [POKENAV_MENUITEM_TROPHIES]                = COMPOUND_STRING("Check your TROPHIES."),
+    [POKENAV_MENUITEM_DEXNAV]                  = COMPOUND_STRING("Search for POKéMON with DEXNAV."),
     [POKENAV_MENUITEM_SWITCH_OFF]              = COMPOUND_STRING("Put away the POKéNAV."),
     [POKENAV_MENUITEM_CONDITION_PARTY]         = COMPOUND_STRING("Check party POKéMON in detail."),
     [POKENAV_MENUITEM_CONDITION_SEARCH]        = COMPOUND_STRING("Check all POKéMON in detail."),
@@ -846,6 +851,7 @@ static void FreeAndDestroyMainMenuSprites(void)
     FreeSpritePaletteByTag(PALTAG_OPTIONS_PINK);
     FreeSpritePaletteByTag(PALTAG_OPTIONS_BEIGE);
     FreeSpritePaletteByTag(PALTAG_OPTIONS_RED);
+    FreeSpritePaletteByTag(PALTAG_OPTIONS_CYAN);
     FreeSpritePaletteByTag(PALTAG_BLUE_LIGHT);
     DestroyMenuOptionSprites();
     DestroyRematchBlueLightSprite();

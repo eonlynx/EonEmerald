@@ -9,6 +9,7 @@
 #include "pokemon_storage_system.h"
 #include "pokenav.h"
 #include "event_data.h"
+#include "dexnav.h"
 
 #define LOOPED_TASK_DECODE_STATE(action) (action - 5)
 
@@ -208,6 +209,8 @@ const struct PokenavCallbacks PokenavMenuCallbacks[15] =
 EWRAM_DATA u8 gNextLoopedTaskId = 0;
 EWRAM_DATA bool8 gSysPcFromPokenav = 0;
 EWRAM_DATA bool8 gAchievementsFromPokenav = FALSE;
+EWRAM_DATA bool8 gDexNavFromPokenav = FALSE;
+EWRAM_DATA u16 gPokenavReturnMenuItem = POKENAV_MENUITEM_MAP;
 EWRAM_DATA struct PokenavResources *gPokenavResources = NULL;
 
 // code
@@ -500,6 +503,12 @@ static void Task_Pokenav(u8 taskId)
             {
                 gAchievementsFromPokenav = FALSE;
                 CB2_InitAchievementsMenuWithCallback(CB2_InitPokeNav);
+            }
+            else if (gDexNavFromPokenav)
+            {
+                gDexNavFromPokenav = FALSE;
+                CleanupOverworldWindowsAndTilemaps();
+                DexNavGuiInit(CB2_InitPokeNav);
             }
             else if (calledFromScript)
                 SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
