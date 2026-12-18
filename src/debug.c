@@ -102,6 +102,8 @@ enum FlagsVarsDebugMenu
     DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_RUN_SHOES,
     DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_LOCATIONS,
     DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_BADGES_ALL,
+    DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_SILVER_SYMBOLS,
+    DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_GOLD_SYMBOLS,
     DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_GAME_CLEAR,
     DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_FRONTIER_PASS,
     DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_COLLISION,
@@ -198,7 +200,7 @@ enum DebugMenuTypes
 #define DEBUG_NUMBER_ICON_X 210
 #define DEBUG_NUMBER_ICON_Y 50
 
-#define DEBUG_MAX_MENU_ITEMS 20
+#define DEBUG_MAX_MENU_ITEMS 21
 #define DEBUG_MAX_SUB_MENU_LEVELS 4
 
 #define DEBUG_OPTION_CANT_BE_TOGGLED 0xFF
@@ -332,6 +334,8 @@ static void DebugAction_FlagsVars_SwitchPokeNav(u8 taskId);
 static void DebugAction_FlagsVars_SwitchMatchCall(u8 taskId);
 static void DebugAction_FlagsVars_ToggleFlyFlags(u8 taskId);
 static void DebugAction_FlagsVars_ToggleBadgeFlags(u8 taskId);
+static void DebugAction_FlagsVars_ToggleSilverSymbols(u8 taskId);
+static void DebugAction_FlagsVars_ToggleGoldSymbols(u8 taskId);
 static void DebugAction_FlagsVars_ToggleGameClear(u8 taskId);
 static void DebugAction_FlagsVars_ToggleFrontierPass(u8 taskId);
 static void DebugAction_FlagsVars_CollisionOnOff(u8 taskId);
@@ -751,6 +755,8 @@ static const struct DebugMenuOption sDebugMenu_Actions_Flags[] =
     [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_RUN_SHOES]     = { COMPOUND_STRING("Toggle {STR_VAR_1}Running Shoes"),   DebugAction_ToggleFlag, DebugAction_FlagsVars_RunningShoes },
     [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_LOCATIONS]     = { COMPOUND_STRING("Toggle {STR_VAR_1}Fly Flags"),       DebugAction_ToggleFlag, DebugAction_FlagsVars_ToggleFlyFlags },
     [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_BADGES_ALL]    = { COMPOUND_STRING("Toggle {STR_VAR_1}All badges"),      DebugAction_ToggleFlag, DebugAction_FlagsVars_ToggleBadgeFlags },
+    [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_SILVER_SYMBOLS] = { COMPOUND_STRING("Toggle {STR_VAR_1}Silver symbols"),  DebugAction_ToggleFlag, DebugAction_FlagsVars_ToggleSilverSymbols },
+    [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_GOLD_SYMBOLS]  = { COMPOUND_STRING("Toggle {STR_VAR_1}Gold symbols"),    DebugAction_ToggleFlag, DebugAction_FlagsVars_ToggleGoldSymbols },
     [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_GAME_CLEAR]    = { COMPOUND_STRING("Toggle {STR_VAR_1}Game clear"),      DebugAction_ToggleFlag, DebugAction_FlagsVars_ToggleGameClear },
     [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_FRONTIER_PASS] = { COMPOUND_STRING("Toggle {STR_VAR_1}Frontier Pass"),   DebugAction_ToggleFlag, DebugAction_FlagsVars_ToggleFrontierPass },
     [DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_COLLISION]     = { COMPOUND_STRING("Toggle {STR_VAR_1}Collision OFF"),   DebugAction_ToggleFlag, DebugAction_FlagsVars_CollisionOnOff },
@@ -1544,6 +1550,30 @@ static const u16 sLocationFlags[] =
     FLAG_WORLD_MAP_ROUTE10_POKEMON_CENTER_1F,
 };
 
+static const u16 sSilverSymbolFlags[] =
+{
+    FLAG_SYS_TOWER_SILVER,
+    FLAG_SYS_DOME_SILVER,
+    FLAG_SYS_PALACE_SILVER,
+    FLAG_SYS_ARENA_SILVER,
+    FLAG_SYS_FACTORY_SILVER,
+    FLAG_SYS_PIKE_SILVER,
+    FLAG_SYS_PYRAMID_SILVER,
+    FLAG_SYS_HILL_SILVER,
+};
+
+static const u16 sGoldSymbolFlags[] =
+{
+    FLAG_SYS_TOWER_GOLD,
+    FLAG_SYS_DOME_GOLD,
+    FLAG_SYS_PALACE_GOLD,
+    FLAG_SYS_ARENA_GOLD,
+    FLAG_SYS_FACTORY_GOLD,
+    FLAG_SYS_PIKE_GOLD,
+    FLAG_SYS_PYRAMID_GOLD,
+    FLAG_SYS_HILL_GOLD,
+};
+
 static u32 Debug_CheckToggleFlags(u8 id)
 {
     u32 result = FALSE;
@@ -1584,6 +1614,28 @@ static u32 Debug_CheckToggleFlags(u8 id)
         for (u32 i = 0; i < ARRAY_COUNT(gBadgeFlags); i++)
         {
             if (!FlagGet(gBadgeFlags[i]))
+            {
+                result = FALSE;
+                break;
+            }
+        }
+        break;
+    case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_SILVER_SYMBOLS:
+        result = TRUE;
+        for (u32 i = 0; i < ARRAY_COUNT(sSilverSymbolFlags); i++)
+        {
+            if (!FlagGet(sSilverSymbolFlags[i]))
+            {
+                result = FALSE;
+                break;
+            }
+        }
+        break;
+    case DEBUG_FLAGVAR_MENU_ITEM_TOGGLE_GOLD_SYMBOLS:
+        result = TRUE;
+        for (u32 i = 0; i < ARRAY_COUNT(sGoldSymbolFlags); i++)
+        {
+            if (!FlagGet(sGoldSymbolFlags[i]))
             {
                 result = FALSE;
                 break;
@@ -3074,6 +3126,43 @@ static void DebugAction_FlagsVars_ToggleBadgeFlags(u8 taskId)
         for (u32 i = 0; i < ARRAY_COUNT(gBadgeFlags); i++)
             FlagSet(gBadgeFlags[i]);
     }
+}
+
+static void Debug_ToggleFlagGroup(const u16 *flags, u32 count)
+{
+    bool32 allSet = TRUE;
+
+    for (u32 i = 0; i < count; i++)
+    {
+        if (!FlagGet(flags[i]))
+        {
+            allSet = FALSE;
+            break;
+        }
+    }
+
+    if (allSet)
+    {
+        PlaySE(SE_PC_OFF);
+        for (u32 i = 0; i < count; i++)
+            FlagClear(flags[i]);
+    }
+    else
+    {
+        PlaySE(SE_PC_LOGIN);
+        for (u32 i = 0; i < count; i++)
+            FlagSet(flags[i]);
+    }
+}
+
+static void DebugAction_FlagsVars_ToggleSilverSymbols(u8 taskId)
+{
+    Debug_ToggleFlagGroup(sSilverSymbolFlags, ARRAY_COUNT(sSilverSymbolFlags));
+}
+
+static void DebugAction_FlagsVars_ToggleGoldSymbols(u8 taskId)
+{
+    Debug_ToggleFlagGroup(sGoldSymbolFlags, ARRAY_COUNT(sGoldSymbolFlags));
 }
 
 static void DebugAction_FlagsVars_ToggleGameClear(u8 taskId)
