@@ -2098,8 +2098,6 @@ const u32 gWallpaperTilemap_Ribbon[] = INCGFX_U32("graphics/pokemon_storage/wall
 const u16 gPokenavRibbonsSummaryBg_Pal[] = INCGFX_U16("graphics/pokenav/ribbons/summary_bg.png", ".gbapal");
 const u32 gPokenavRibbonsSummaryBg_Gfx[] = INCGFX_U32("graphics/pokenav/ribbons/summary_bg.png", ".4bpp.smol");
 const u32 gPokenavRibbonsSummaryBg_Tilemap[] = INCGFX_U32("graphics/pokenav/ribbons/summary_bg.bin", ".smolTM");
-const u16 gPokenavRibbonsIndexWindow_Pal[] = INCGFX_U16("graphics/pokenav/ribbons/index_window.pal", ".gbapal");
-const u32 gPokenavRibbonsIndexWindow_Gfx[] = INCGFX_U32("graphics/pokenav/ribbons/index_window.png", ".4bpp.smol");
 
 const u16 gMonIconPalettes[][16] =
 {

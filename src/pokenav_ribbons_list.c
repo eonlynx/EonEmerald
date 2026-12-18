@@ -1,7 +1,6 @@
 #include "global.h"
 #include "pokenav.h"
 #include "bg.h"
-#include "graphics.h"
 #include "menu.h"
 #include "palette.h"
 #include "window.h"
@@ -117,7 +116,7 @@ static const struct WindowTemplate sRibbonsMonListWindowTemplate =
     .tilemapTop = 6,
     .width = 7,
     .height = 2,
-    .paletteNum = 7,
+    .paletteNum = 1,
     .baseBlock = 20
 };
 
@@ -432,7 +431,6 @@ static u32 LoopedTask_OpenRibbonsMonList(s32 state)
         SetBgTilemapBuffer(1, menu->buff);
         CopyToBgTilemapBuffer(1, sMonRibbonListFrameTilemap, 0, 0);
         CopyPaletteIntoBufferUnfaded(sMonRibbonListFramePal, BG_PLTT_ID(1), sizeof(sMonRibbonListFramePal));
-        CopyPaletteIntoBufferUnfaded(gPokenavRibbonsIndexWindow_Pal, BG_PLTT_ID(7), PLTT_SIZE_4BPP);
         CopyBgTilemapBufferToVram(1);
         return LT_INC_AND_PAUSE;
     case 1:

@@ -2038,8 +2038,6 @@ extern const u32 gPokenavLeftHeaderTough_Gfx[];
 extern const u16 gPokenavRibbonsSummaryBg_Pal[];
 extern const u32 gPokenavRibbonsSummaryBg_Gfx[];
 extern const u32 gPokenavRibbonsSummaryBg_Tilemap[];
-extern const u16 gPokenavRibbonsIndexWindow_Pal[];
-extern const u32 gPokenavRibbonsIndexWindow_Gfx[];
 
 extern const u32 gSummaryScreen_Gfx[];
 extern const u16 gSummaryScreen_Pal[];
