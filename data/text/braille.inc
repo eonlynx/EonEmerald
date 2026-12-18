@@ -116,6 +116,13 @@ AncientTomb_Braille_ShineInTheMiddle:
 	.braille "WILL, SHINE\n"
 	.braille "IN THE MIDDLE.$"
 
+ArtisanCave_1F_Braille_WhenTheEightSymbolsShine:
+	brailleformat 3, 0, 25, 19, 6, 3
+	.braille "WHEN THE EIGHT\n"
+	.braille "SYMBOLS SHINE,\n"
+	.braille "THE WALL SHALL\n"
+	.braille "OPEN.$"
+
 @ FRLG
 Braille_Text_Up::
 	brailleformat 3, 0, 25, 19, 6, 3
