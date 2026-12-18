@@ -31,6 +31,12 @@ const struct SpritePalette gMonIconPaletteTable[] =
     { gMonIconPalettes[5], POKE_ICON_BASE_PAL_TAG + 5 },
 };
 
+static const u16 sBlackenedMonIconPalette[16] = {0};
+static const struct SpritePalette sBlackenedMonIconPaletteTable =
+{
+    sBlackenedMonIconPalette, POKE_ICON_BLACKENED_PAL_TAG
+};
+
 static const struct OamData sMonIconOamData =
 {
     .y = 0,
@@ -179,6 +185,27 @@ u8 CreateMonIconIsEgg(enum Species species, void (*callback)(struct Sprite *), s
 }
 
 
+u8 CreateMonIconNoPalette(enum Species species, void (*callback)(struct Sprite *), s16 x, s16 y, u8 subpriority, u32 personality)
+{
+    u8 spriteId;
+    struct MonIconSpriteTemplate iconTemplate =
+    {
+        .oam = &sMonIconOamData,
+        .image = GetMonIconPtrIsEgg(species, personality, FALSE),
+        .anims = sMonIconAnims,
+        .affineAnims = sMonIconAffineAnims,
+        .callback = callback,
+        .paletteTag = POKE_ICON_BLACKENED_PAL_TAG,
+    };
+
+    if (IndexOfSpritePaletteTag(POKE_ICON_BLACKENED_PAL_TAG) == 0xFF)
+        LoadSpritePalette(&sBlackenedMonIconPaletteTable);
+
+    spriteId = CreateMonIconSprite(&iconTemplate, x, y, subpriority);
+    UpdateMonIconFrame(&gSprites[spriteId]);
+    return spriteId;
+}
+
 u8 CreateMonIconNoPersonality(enum Species species, void (*callback)(struct Sprite *), s16 x, s16 y, u8 subpriority)
 {
     return CreateMonIconNoPersonalityIsEgg(species, callback, x, y, subpriority, FALSE);
@@ -307,6 +334,7 @@ void FreeMonIconPalettes(void)
     u8 i;
     for (i = 0; i < ARRAY_COUNT(gMonIconPaletteTable); i++)
         FreeSpritePaletteByTag(gMonIconPaletteTable[i].tag);
+    FreeSpritePaletteByTag(POKE_ICON_BLACKENED_PAL_TAG);
 }
 
 // unused
