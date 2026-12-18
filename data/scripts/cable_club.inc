@@ -923,7 +923,7 @@ CableClub_EventScript_WirelessClubAttendant::
 CableClub_EventScript_TealaChooseRoomInfo::
 	message CableClub_Text_LearnAboutWhat
 	waitmessage
-	multichoice 15, 0, MULTI_CABLE_CLUB_ROOMS, FALSE
+	multichoice 15, 4, MULTI_CABLE_CLUB_ROOMS, FALSE
 	switch VAR_RESULT
 	case 0, CableClub_EventScript_TealaUnionRoomInfo
 	case 1, CableClub_EventScript_TealaDirectCornerInfo
