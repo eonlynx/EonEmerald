@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "malloc.h"
 #include "task.h"
 #include "main.h"
@@ -206,6 +207,7 @@ const struct PokenavCallbacks PokenavMenuCallbacks[15] =
 
 EWRAM_DATA u8 gNextLoopedTaskId = 0;
 EWRAM_DATA bool8 gSysPcFromPokenav = 0;
+EWRAM_DATA bool8 gAchievementsFromPokenav = FALSE;
 EWRAM_DATA struct PokenavResources *gPokenavResources = NULL;
 
 // code
@@ -494,7 +496,12 @@ static void Task_Pokenav(u8 taskId)
 
             FreeMenuHandlerSubstruct1();
             FreePokenavResources();
-            if (calledFromScript)
+            if (gAchievementsFromPokenav)
+            {
+                gAchievementsFromPokenav = FALSE;
+                CB2_InitAchievementsMenuWithCallback(CB2_ReturnToField);
+            }
+            else if (calledFromScript)
                 SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
             else
                 if (gSysPcFromPokenav)

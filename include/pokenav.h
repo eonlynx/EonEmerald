@@ -153,6 +153,7 @@ enum
     POKENAV_MENUITEM_CONDITION,
     POKENAV_MENUITEM_MATCH_CALL,
     POKENAV_MENUITEM_ACCESS_PC,
+    POKENAV_MENUITEM_TROPHIES,
     POKENAV_MENUITEM_SWITCH_OFF,
     POKENAV_MENUITEM_CONDITION_PARTY,
     POKENAV_MENUITEM_CONDITION_SEARCH,
@@ -240,6 +241,9 @@ enum
                         [CHECK_PAGE_INTRO_1]  = gText_MatchCall##name##_Intro1,   \
                         [CHECK_PAGE_INTRO_2]  = gText_MatchCall##name##_Intro2}
 
+
+// Pokenav menu handler
+extern bool8 gAchievementsFromPokenav;
 
 // PokéNav Function IDs
 // Indices into the LoopedTask tables for each of the main PokéNav features

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "malloc.h"
 #include "battle.h"
 #include "battle_tower.h"
@@ -737,6 +738,7 @@ static void GiveChallengePrize(void)
     if (cardPoints > 0xFFFF)
         cardPoints = 0xFFFF;
     gSaveBlock2Ptr->frontier.cardBattlePoints = cardPoints;
+    Achievement_CheckCounter(ACH_COUNTER_BATTLE_POINTS_EARNED);
 
     IncrementDailyBattlePoints(points);
 
@@ -1526,6 +1528,7 @@ static void TrainerHillGiveBrainPrize(void)
     if (cardPoints > 0xFFFF)
         cardPoints = 0xFFFF;
     gSaveBlock2Ptr->frontier.cardBattlePoints = cardPoints;
+    Achievement_CheckCounter(ACH_COUNTER_BATTLE_POINTS_EARNED);
 
     IncrementDailyBattlePoints(points);
 

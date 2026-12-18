@@ -54,8 +54,11 @@
 #define GAME_STAT_NUM_UNION_ROOM_BATTLES      50
 #define GAME_STAT_PLAYED_BERRY_CRUSH          51
 #define GAME_STAT_DEXNAV_SCANNED              52
+#define GAME_STAT_MONEY_SPENT                 53
+#define GAME_STAT_MONEY_EARNED                54
+#define GAME_STAT_BATTLE_PYRAMID_FLOORS       55
 
-#define NUM_USED_GAME_STATS                   53
+#define NUM_USED_GAME_STATS                   56
 #define NUM_GAME_STATS                        64
 
 #endif // GUARD_CONSTANTS_GAME_STAT_H

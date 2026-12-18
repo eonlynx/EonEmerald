@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "frontier_util.h"
 #include "easy_chat.h"
 #include "event_data.h"
@@ -2159,6 +2160,7 @@ static void GiveBattlePoints(void)
     if (points > 0xFFFF)
         points = 0xFFFF;
     gSaveBlock2Ptr->frontier.cardBattlePoints = points;
+    Achievement_CheckCounter(ACH_COUNTER_BATTLE_POINTS_EARNED);
 }
 
 static void GetFacilitySymbolCount(void)
@@ -2400,7 +2402,10 @@ static void IncrementWinStreak(void)
         break;
     case FRONTIER_FACILITY_FACTORY:
         if (gSaveBlock2Ptr->frontier.factoryWinStreaks[battleMode][lvlMode] < MAX_STREAK)
+        {
             gSaveBlock2Ptr->frontier.factoryWinStreaks[battleMode][lvlMode]++;
+            Achievement_IncrementCounter(ACH_COUNTER_BATTLE_FACTORY_WINS, 1);
+        }
         break;
     case FRONTIER_FACILITY_PIKE:
         if (gSaveBlock2Ptr->frontier.pikeWinStreaks[lvlMode] < MAX_STREAK)
@@ -2408,7 +2413,11 @@ static void IncrementWinStreak(void)
         break;
     case FRONTIER_FACILITY_PYRAMID:
         if (gSaveBlock2Ptr->frontier.pyramidWinStreaks[lvlMode] < MAX_STREAK)
+        {
             gSaveBlock2Ptr->frontier.pyramidWinStreaks[lvlMode]++;
+            IncrementGameStat(GAME_STAT_BATTLE_PYRAMID_FLOORS);
+            Achievement_CheckCounter(ACH_COUNTER_BATTLE_PYRAMID_ROUNDS);
+        }
         break;
     }
 }

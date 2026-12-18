@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "battle_tower.h"
 #include "apprentice.h"
 #include "event_data.h"
@@ -778,6 +779,7 @@ static void SetTowerBattleWon(void)
     // towerNumWins is never read outside this conditional
     if (gSaveBlock2Ptr->frontier.towerNumWins < MAX_STREAK)
         gSaveBlock2Ptr->frontier.towerNumWins++;
+    Achievement_CheckCounter(ACH_COUNTER_BATTLE_TOWER_WINS);
 
     gSaveBlock2Ptr->frontier.curChallengeBattleNum++;
     SaveCurrentWinStreak();

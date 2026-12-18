@@ -45,7 +45,7 @@ static const u8 sLastCursorPositions[] =
 {
     [POKENAV_MENU_TYPE_DEFAULT]           = 1,
     [POKENAV_MENU_TYPE_UNLOCK_MC]         = 2,
-    [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 3,
+    [POKENAV_MENU_TYPE_UNLOCK_MC_RIBBONS] = 4,
     [POKENAV_MENU_TYPE_CONDITION]         = 3,
     [POKENAV_MENU_TYPE_CONDITION_SEARCH]  = 5
 };
@@ -71,6 +71,7 @@ static const u8 sMenuItems[][MAX_POKENAV_MENUITEMS] =
         [POKENAV_MENUITEM_CONDITION] = POKENAV_MENUITEM_CONDITION,
         [POKENAV_MENUITEM_MATCH_CALL] = POKENAV_MENUITEM_MATCH_CALL,
         [POKENAV_MENUITEM_ACCESS_PC] = POKENAV_MENUITEM_ACCESS_PC,
+        [POKENAV_MENUITEM_TROPHIES] = POKENAV_MENUITEM_TROPHIES,
         [POKENAV_MENUITEM_SWITCH_OFF] = POKENAV_MENUITEM_SWITCH_OFF
     },
     [POKENAV_MENU_TYPE_CONDITION] =
@@ -257,6 +258,9 @@ static u32 HandleMainMenuInput(struct Pokenav_Menu *menu)
                 menu->callback = HandleCantAccessPCInput;
                 return POKENAV_MENU_FUNC_CANNOT_ACCESS_PC;
             }
+        case POKENAV_MENUITEM_TROPHIES:
+            gAchievementsFromPokenav = TRUE;
+            return POKENAV_MENU_FUNC_EXIT;
         case POKENAV_MENUITEM_SWITCH_OFF:
             return POKENAV_MENU_FUNC_EXIT;
         }

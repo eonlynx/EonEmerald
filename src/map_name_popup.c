@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "battle_pyramid.h"
 #include "bg.h"
 #include "event_data.h"
@@ -376,6 +377,7 @@ enum {
 
 void ShowMapNamePopup(void)
 {
+    Achievement_HidePopup();
     if (FlagGet(FLAG_HIDE_MAP_NAME_POPUP) != TRUE)
     {
         if (!FuncIsActiveTask(Task_MapNamePopUpWindow))

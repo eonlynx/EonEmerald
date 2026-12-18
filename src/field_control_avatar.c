@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "battle_setup.h"
 #include "bike.h"
 #include "coord_event_weather.h"
@@ -238,7 +239,7 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     }
     if (input->pressedAButton && TrySetupDiveDownScript() == TRUE)
         return TRUE;
-    if (input->pressedStartButton)
+    if (input->pressedStartButton && !Achievement_IsPopupActive())
     {
         FlagSet(FLAG_OPENED_START_MENU);
         PlaySE(SE_WIN_OPEN);
@@ -790,6 +791,7 @@ static bool8 TryStartStepCountScript(u16 metatileBehavior)
         if (ShouldEggHatch())
         {
             IncrementGameStat(GAME_STAT_HATCHED_EGGS);
+            Achievement_IncrementCounter(ACH_COUNTER_HATCHED_EGGS, 1);
             ScriptContext_SetupScript(EventScript_EggHatch);
             return TRUE;
         }
@@ -1373,7 +1375,7 @@ static const u8 *GetSignpostScriptAtMapPosition(struct MapPosition *position)
 
 static void Task_OpenStartMenu(u8 taskId)
 {
-    if (ArePlayerFieldControlsLocked())
+    if (ArePlayerFieldControlsLocked() || Achievement_IsPopupActive())
         return;
 
     PlaySE(SE_WIN_OPEN);

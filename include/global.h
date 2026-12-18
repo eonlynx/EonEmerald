@@ -252,7 +252,19 @@ struct NPCFollower
 };
 
 #include "constants/items.h"
+#include "constants/achievements.h"
 #define ITEM_FLAGS_COUNT ((ITEMS_COUNT / 8) + ((ITEMS_COUNT % 8) ? 1 : 0))
+
+struct AchievementSaveData
+{
+    u16 magic;
+    u8 unlocked[ACHIEVEMENT_UNLOCKED_BYTES];
+    u8 popupQueue[ACHIEVEMENT_POPUP_QUEUE_SIZE];
+    u32 counters[ACH_COUNTER_COUNT];
+    u8 padding[ACHIEVEMENT_SAVE_DATA_SIZE - (sizeof(u16) + ACHIEVEMENT_UNLOCKED_BYTES + ACHIEVEMENT_POPUP_QUEUE_SIZE + sizeof(u32) * ACH_COUNTER_COUNT)];
+};
+
+STATIC_ASSERT(sizeof(struct AchievementSaveData) == ACHIEVEMENT_SAVE_DATA_SIZE, AchievementSaveDataSize);
 
 struct SaveBlock3
 {
@@ -272,6 +284,7 @@ struct SaveBlock3
 #if APRICORN_TREE_COUNT > 0
     u8 apricornTrees[NUM_APRICORN_TREE_BYTES];
 #endif
+    struct AchievementSaveData achievements;
 }; /* max size 1624 bytes */
 
 extern struct SaveBlock3 *gSaveBlock3Ptr;

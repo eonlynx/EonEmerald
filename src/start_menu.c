@@ -1,4 +1,5 @@
 #include "global.h"
+#include "achievements.h"
 #include "config/save.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
@@ -641,6 +642,7 @@ void Task_ShowStartMenu(u8 taskId)
 
 void ShowStartMenu(void)
 {
+    Achievement_HidePopup();
     if (!IsOverworldLinkActive())
     {
         FreezeObjectEvents();
