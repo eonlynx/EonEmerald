@@ -26,6 +26,7 @@ static void ReturnToMainMenu(struct Pokenav_Menu *);
 static u32 GetMenuId(struct Pokenav_Menu *);
 static void SetMenuIdAndCB(struct Pokenav_Menu *, u32);
 static u32 CB2_ReturnToMainMenu(struct Pokenav_Menu *);
+static u32 CB2_ReturnToConditionMenu(struct Pokenav_Menu *);
 static u32 HandleConditionSearchMenuInput(struct Pokenav_Menu *);
 static u32 HandleConditionMenuInput(struct Pokenav_Menu *);
 static u32 HandleCantOpenRibbonsInput(struct Pokenav_Menu *);
@@ -460,11 +461,27 @@ static u32 HandleConditionSearchMenuInput(struct Pokenav_Menu *menu)
     }
     if (JOY_NEW(B_BUTTON))
     {
-        PlaySE(SE_SELECT);
-        ReturnToConditionMenu(menu);
-        return POKENAV_MENU_FUNC_RETURN_TO_CONDITION;
+        if (menu->cursorPos != POKENAV_CONDITION_SEARCH_CANCEL_POS)
+        {
+            menu->cursorPos = POKENAV_CONDITION_SEARCH_CANCEL_POS;
+            menu->currMenuItem = sMenuItems[menu->menuType][menu->cursorPos];
+            menu->callback = CB2_ReturnToConditionMenu;
+            return POKENAV_MENU_FUNC_MOVE_CURSOR;
+        }
+        else
+        {
+            PlaySE(SE_SELECT);
+            ReturnToConditionMenu(menu);
+            return POKENAV_MENU_FUNC_RETURN_TO_CONDITION;
+        }
     }
     return POKENAV_MENU_FUNC_NONE;
+}
+
+static u32 CB2_ReturnToConditionMenu(struct Pokenav_Menu *menu)
+{
+    ReturnToConditionMenu(menu);
+    return POKENAV_MENU_FUNC_RETURN_TO_CONDITION;
 }
 
 static u32 CB2_ReturnToMainMenu(struct Pokenav_Menu *menu)
@@ -525,19 +542,15 @@ static bool32 UpdateMainMenuCursorPos(struct Pokenav_Menu *menu)
     else if (JOY_NEW(DPAD_UP))
     {
         if (menu->cursorPos == POKENAV_MENUITEM_MAP)
-            newPos = POKENAV_MENUITEM_SWITCH_OFF;
-        else if (menu->cursorPos == POKENAV_MENUITEM_SWITCH_OFF)
             newPos = lastRightPos;
-        else
+        else if (menu->cursorPos <= lastRightPos)
             newPos--;
     }
     else if (JOY_NEW(DPAD_DOWN))
     {
         if (menu->cursorPos == lastRightPos)
-            newPos = POKENAV_MENUITEM_SWITCH_OFF;
-        else if (menu->cursorPos == POKENAV_MENUITEM_SWITCH_OFF)
             newPos = POKENAV_MENUITEM_MAP;
-        else
+        else if (menu->cursorPos < lastRightPos)
             newPos++;
     }
     else

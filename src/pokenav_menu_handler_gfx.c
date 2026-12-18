@@ -201,7 +201,7 @@ static const u16 sOptionsLabelGfx_MatchCall[] = {0x040, PALTAG_OPTIONS_RED - PAL
 static const u16 sOptionsLabelGfx_Ribbons[]   = {0x060, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_SwitchOff[] = {0x080, PALTAG_OPTIONS_BEIGE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_AccessPC[]  = {0x0A0, PALTAG_OPTIONS_PINK - PALTAG_OPTIONS_START};
-static const u16 sOptionsLabelGfx_Trophies[]  = {0x1C0, PALTAG_OPTIONS_PINK - PALTAG_OPTIONS_START};
+static const u16 sOptionsLabelGfx_Trophies[]  = {0x1C0, PALTAG_OPTIONS_DEFAULT - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Party[]     = {0x0C0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Search[]    = {0x0E0, PALTAG_OPTIONS_BLUE - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Cool[]      = {0x100, PALTAG_OPTIONS_RED - PALTAG_OPTIONS_START};
@@ -209,7 +209,7 @@ static const u16 sOptionsLabelGfx_Beauty[]    = {0x120, PALTAG_OPTIONS_BLUE - PA
 static const u16 sOptionsLabelGfx_Cute[]      = {0x140, PALTAG_OPTIONS_PINK - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Smart[]     = {0x160, PALTAG_OPTIONS_DEFAULT - PALTAG_OPTIONS_START};
 static const u16 sOptionsLabelGfx_Tough[]     = {0x180, PALTAG_OPTIONS_DEFAULT - PALTAG_OPTIONS_START};
-static const u16 sOptionsLabelGfx_CancelLeft[] = {0x1A0, PALTAG_OPTIONS_BEIGE - PALTAG_OPTIONS_START};
+static const u16 sOptionsLabelGfx_Cancel[]    = {0x1A0, PALTAG_OPTIONS_BEIGE - PALTAG_OPTIONS_START};
 
 struct
 {
@@ -260,7 +260,7 @@ struct
             [0] = sOptionsLabelGfx_Party,
             [1] = sOptionsLabelGfx_Search,
             [2] = sOptionsLabelGfx_Ribbons,
-            [POKENAV_CONDITION_CANCEL_POS] = sOptionsLabelGfx_CancelLeft
+            [POKENAV_CONDITION_CANCEL_POS] = sOptionsLabelGfx_Cancel
         }
     },
     [POKENAV_MENU_TYPE_CONDITION_SEARCH] =
@@ -273,7 +273,7 @@ struct
             [2] = sOptionsLabelGfx_Cute,
             [3] = sOptionsLabelGfx_Smart,
             [4] = sOptionsLabelGfx_Tough,
-            [POKENAV_CONDITION_SEARCH_CANCEL_POS] = sOptionsLabelGfx_CancelLeft
+            [POKENAV_CONDITION_SEARCH_CANCEL_POS] = sOptionsLabelGfx_Cancel
         }
     },
 };
@@ -295,7 +295,7 @@ static const u8 *const sPageDescriptions[] =
     [POKENAV_MENUITEM_CONDITION]               = COMPOUND_STRING("Check POKéMON in detail."),
     [POKENAV_MENUITEM_MATCH_CALL]              = COMPOUND_STRING("Call a registered TRAINER."),
     [POKENAV_MENUITEM_ACCESS_PC]               = COMPOUND_STRING("Access your PC."),
-    [POKENAV_MENUITEM_TROPHIES]                = COMPOUND_STRING("Check your Trophies."),
+    [POKENAV_MENUITEM_TROPHIES]                = COMPOUND_STRING("Check your TROPHIES."),
     [POKENAV_MENUITEM_SWITCH_OFF]              = COMPOUND_STRING("Put away the POKéNAV."),
     [POKENAV_MENUITEM_CONDITION_PARTY]         = COMPOUND_STRING("Check party POKéMON in detail."),
     [POKENAV_MENUITEM_CONDITION_SEARCH]        = COMPOUND_STRING("Check all POKéMON in detail."),

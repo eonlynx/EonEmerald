@@ -3,6 +3,7 @@
 
 #include "main.h"
 #include "constants/achievements.h"
+#include "constants/achievement_ids.h"
 
 struct Achievement
 {

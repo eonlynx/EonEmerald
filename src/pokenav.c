@@ -499,7 +499,7 @@ static void Task_Pokenav(u8 taskId)
             if (gAchievementsFromPokenav)
             {
                 gAchievementsFromPokenav = FALSE;
-                CB2_InitAchievementsMenuWithCallback(CB2_ReturnToField);
+                CB2_InitAchievementsMenuWithCallback(CB2_InitPokeNav);
             }
             else if (calledFromScript)
                 SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
