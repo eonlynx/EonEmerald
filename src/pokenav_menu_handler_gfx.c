@@ -173,7 +173,7 @@ static const struct CompressedSpriteSheet sPokenavOptionsSpriteSheets[] =
 {
     {
         .data = gPokenavOptions_Gfx,
-        .size = 0x3800,
+        .size = 0x3C00,
         .tag = GFXTAG_OPTIONS
     },
     {

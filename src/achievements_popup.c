@@ -294,6 +294,7 @@ static void Task_AchievementPopup(u8 taskId)
             DestroyAchievementPopup(taskId);
             return;
         }
+        LoadMessageBoxAndBorderGfx();
         SetAchievementPopupOffset(taskId, ACHIEVEMENT_POPUP_OFFSCREEN_Y);
         PutWindowTilemap(task->tWindowId);
         DrawAchievementPopup(task->tWindowId, task->tAchievementId);

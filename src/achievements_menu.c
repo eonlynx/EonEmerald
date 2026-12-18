@@ -99,13 +99,15 @@ EWRAM_DATA static u16 sMenuTilemapBuffer[BG_SCREEN_SIZE / 2] = {};
 EWRAM_DATA static MainCallback sExitCallback = NULL;
 
 static const u32 sBlankBgTile[8] = {};
-static const u16 sAchievementsBgTilemap[BG_SCREEN_SIZE / 2] = {};
-static const u16 sAchievementsBgPal[16] = { RGB_BLACK };
+static const u32 sAchievementsBgTiles[] = INCBIN_U32("graphics/achievements/tiles.4bpp");
+static const u16 sAchievementsBgTilemap[] = INCBIN_U16("graphics/achievements/tiles.bin");
+static const u16 sAchievementsBgPal[] = INCBIN_U16("graphics/achievements/tiles.gbapal");
 static const u32 sAchievementsMenuTiles[] = INCBIN_U32("graphics/achievements/menu.4bpp");
 static const u16 sAchievementsMenuTilemap[] = INCBIN_U16("graphics/achievements/menu.bin");
 static const u16 sAchievementsMenuPal[] = INCBIN_U16("graphics/achievements/menu.gbapal");
 
 STATIC_ASSERT(ARRAY_COUNT(sAchievementsMenuTilemap) == BG_SCREEN_SIZE / 2, AchievementsMenuTilemapSize);
+STATIC_ASSERT(ARRAY_COUNT(sAchievementsBgTilemap) == DISPLAY_TILE_WIDTH * DISPLAY_TILE_HEIGHT, AchievementsBgTilemapSize);
 
 static const u8 sColor_DarkGray[3] = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_LIGHT_GRAY };
 static const u8 sColor_Blue[3] = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_BLUE, TEXT_COLOR_LIGHT_BLUE };
@@ -293,13 +295,19 @@ void CB2_InitAchievementsMenuWithCallback(MainCallback callback)
     DmaClear16(3, BG_SCREEN_ADDR(28), BG_SCREEN_SIZE);
     LoadBgTiles(BG_DETAIL, sBlankBgTile, sizeof(sBlankBgTile), ACHIEVEMENTS_BLANK_TILE);
     LoadBgTiles(BG_MENU, sAchievementsMenuTiles, sizeof(sAchievementsMenuTiles), 0);
-    LoadBgTiles(BG_BACKGROUND, sBlankBgTile, sizeof(sBlankBgTile), 0);
+    LoadBgTiles(BG_BACKGROUND, sAchievementsBgTiles, sizeof(sAchievementsBgTiles), 0);
     LoadPalette(sAchievementsBgPal, BG_PLTT_ID(0), PLTT_SIZE_4BPP);
     LoadPalette(sAchievementsMenuPal, BG_PLTT_ID(ACHIEVEMENTS_MENU_PAL_SLOT), PLTT_SIZE_4BPP);
     FillBgTilemapBufferRect_Palette0(BG_DETAIL, ACHIEVEMENTS_BLANK_TILE, 0, 0, DISPLAY_TILE_WIDTH, DISPLAY_TILE_HEIGHT);
     FillBgTilemapBufferRect_Palette0(BG_TEXT, ACHIEVEMENTS_BLANK_TILE, 0, 0, DISPLAY_TILE_WIDTH, DISPLAY_TILE_HEIGHT);
     LoadMenuTilemap();
-    CopyToBgTilemapBufferRect(BG_BACKGROUND, sAchievementsBgTilemap, 0, 0, DISPLAY_TILE_WIDTH, DISPLAY_TILE_HEIGHT);
+    for (i = 0; i < DISPLAY_TILE_HEIGHT; i++)
+    {
+        LoadBgTilemap(BG_BACKGROUND,
+                      &sAchievementsBgTilemap[i * DISPLAY_TILE_WIDTH],
+                      DISPLAY_TILE_WIDTH * sizeof(sAchievementsBgTilemap[0]),
+                      i * 32);
+    }
     CopyBgTilemapBufferToVram(BG_DETAIL);
     CopyBgTilemapBufferToVram(BG_TEXT);
     SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_MODE_0 | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_BG3_ON);
