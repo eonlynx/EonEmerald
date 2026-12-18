@@ -99,6 +99,16 @@ static bool32 Pred_ACH_UN_UN_UN(void);
 static bool32 Pred_ACH_ZERO_TO_HERO(void);
 static bool32 Pred_ACH_LEAGUE_CHAMPION(void);
 static bool32 Pred_ACH_INTRODUCTION_TO_MINERALOGY(void);
+static bool32 Pred_ACH_ROCK_SOLID_TRAINER(void);
+static bool32 Pred_ACH_TOMBOYISH_MERMAID(void);
+static bool32 Pred_ACH_LIGHTNING_AMERICAN(void);
+static bool32 Pred_ACH_NATURE_LOVING_PRINCESS(void);
+static bool32 Pred_ACH_POISONOUS_NINJA_MASTER(void);
+static bool32 Pred_ACH_RESORT_GORGEOUS(void);
+static bool32 Pred_ACH_PSYCHIC_MISTRESS(void);
+static bool32 Pred_ACH_HOTHEADED_QUIZ_MASTER(void);
+static bool32 Pred_ACH_SELF_PROCLAIMED_STRONGEST(void);
+static bool32 Pred_ACH_LUCKY_EGG(void);
 static bool32 Pred_ACH_KANTO_NATIVE(void);
 static bool32 Pred_ACH_JOHTO_NATIVE(void);
 static bool32 Pred_ACH_HOENN_NATIVE(void);
@@ -210,9 +220,19 @@ static const struct Achievement sAchievements[] =
     {ACH_ZERO_TO_HERO, COMPOUND_STRING("Zero to Hero"), COMPOUND_STRING("Defeat Wally on Victory Road"), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_ZERO_TO_HERO},
     {ACH_LEAGUE_CHAMPION, COMPOUND_STRING("League Champion"), COMPOUND_STRING("Defeat the current champion and become\nthe Pokémon League Champion."), ACH_TIER_PLATINUM, ACH_COUNTER_NONE, 0, Pred_ACH_LEAGUE_CHAMPION},
     {ACH_INTRODUCTION_TO_MINERALOGY, COMPOUND_STRING("Mineralogy"), COMPOUND_STRING("Receive a Beldum at Steven's House in\nMossdeep City"), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_INTRODUCTION_TO_MINERALOGY},
+    {ACH_ROCK_SOLID_TRAINER, COMPOUND_STRING("The Rock-Solid Trainer!"), COMPOUND_STRING("Defeat Brock on Mt. Ember."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_ROCK_SOLID_TRAINER},
+    {ACH_TOMBOYISH_MERMAID, COMPOUND_STRING("The Tomboyish Mermaid!"), COMPOUND_STRING("Defeat Misty at Cape Brink."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_TOMBOYISH_MERMAID},
+    {ACH_LIGHTNING_AMERICAN, COMPOUND_STRING("The Lightning American!"), COMPOUND_STRING("Defeat Lt. Surge on Bond Bridge."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_LIGHTNING_AMERICAN},
+    {ACH_NATURE_LOVING_PRINCESS, COMPOUND_STRING("Nature-Loving Princess!"), COMPOUND_STRING("Defeat Erika on Four Island."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_NATURE_LOVING_PRINCESS},
+    {ACH_POISONOUS_NINJA_MASTER, COMPOUND_STRING("Poisonous Ninja Master!"), COMPOUND_STRING("Defeat Koga on Five Island."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_POISONOUS_NINJA_MASTER},
+    {ACH_RESORT_GORGEOUS, COMPOUND_STRING("Resort Gorgeous"), COMPOUND_STRING("Receive an Egg from Selphy at Resort\nGorgeous."), ACH_TIER_BRONZE, ACH_COUNTER_NONE, 0, Pred_ACH_RESORT_GORGEOUS},
+    {ACH_PSYCHIC_MISTRESS, COMPOUND_STRING("The Psychic Mistress!"), COMPOUND_STRING("Defeat Sabrina in Ruin Valley."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_PSYCHIC_MISTRESS},
+    {ACH_HOTHEADED_QUIZ_MASTER, COMPOUND_STRING("Hotheaded Quiz Master!"), COMPOUND_STRING("Defeat Blaine in Tanoby Chambers."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_HOTHEADED_QUIZ_MASTER},
+    {ACH_SELF_PROCLAIMED_STRONGEST, COMPOUND_STRING("The Strongest Trainer!"), COMPOUND_STRING("Defeat Giovanni in Cerulean Cave."), ACH_TIER_GOLD, ACH_COUNTER_NONE, 0, Pred_ACH_SELF_PROCLAIMED_STRONGEST},
     {ACH_CRITICAL_100, COMPOUND_STRING("Critical Thinker"), COMPOUND_STRING("Land 100 critical hits."), ACH_TIER_SILVER, ACH_COUNTER_CRITICAL_HITS, 100u, NULL},
     {ACH_CAPTURE_100, COMPOUND_STRING("Collector"), COMPOUND_STRING("Catch 100 Pokémon."), ACH_TIER_SILVER, ACH_COUNTER_CAPTURED_MONS, 100u, NULL},
     {ACH_CAPTURE_SHINY, COMPOUND_STRING("Rare Spark"), COMPOUND_STRING("Catch a shiny Pokémon."), ACH_TIER_GOLD, ACH_COUNTER_SHINY_CAPTURES, 1u, NULL},
+    {ACH_LUCKY_EGG, COMPOUND_STRING("Lucky Egg"), COMPOUND_STRING("Catch a Chansey."), ACH_TIER_SILVER, ACH_COUNTER_NONE, 0, Pred_ACH_LUCKY_EGG},
     {ACH_DAYCARE_EGG_1, COMPOUND_STRING("New Life"), COMPOUND_STRING("Receive an Egg from the Day Care."), ACH_TIER_BRONZE, ACH_COUNTER_DAYCARE_EGGS, 1u, NULL},
     {ACH_DAYCARE_EGGS_30, COMPOUND_STRING("Day Care Regular"), COMPOUND_STRING("Receive 30 Day Care Eggs."), ACH_TIER_GOLD, ACH_COUNTER_DAYCARE_EGGS, 30u, NULL},
     {ACH_HATCH_EGGS_30, COMPOUND_STRING("Shell Breaker"), COMPOUND_STRING("Hatch 30 Eggs."), ACH_TIER_GOLD, ACH_COUNTER_HATCHED_EGGS, 30u, NULL},
@@ -612,6 +632,56 @@ static bool32 Pred_ACH_LEAGUE_CHAMPION(void)
 static bool32 Pred_ACH_INTRODUCTION_TO_MINERALOGY(void)
 {
     return FlagGet(FLAG_RECEIVED_BELDUM);
+}
+
+static bool32 Pred_ACH_ROCK_SOLID_TRAINER(void)
+{
+    return FlagGet(FLAG_DEFEATED_BROCK);
+}
+
+static bool32 Pred_ACH_TOMBOYISH_MERMAID(void)
+{
+    return FlagGet(FLAG_DEFEATED_MISTY);
+}
+
+static bool32 Pred_ACH_LIGHTNING_AMERICAN(void)
+{
+    return FlagGet(FLAG_DEFEATED_SURGE);
+}
+
+static bool32 Pred_ACH_NATURE_LOVING_PRINCESS(void)
+{
+    return FlagGet(FLAG_DEFEATED_ERIKA);
+}
+
+static bool32 Pred_ACH_POISONOUS_NINJA_MASTER(void)
+{
+    return FlagGet(FLAG_DEFEATED_KOGA);
+}
+
+static bool32 Pred_ACH_RESORT_GORGEOUS(void)
+{
+    return FlagGet(FLAG_RECEIVED_SELPHY_EGG);
+}
+
+static bool32 Pred_ACH_PSYCHIC_MISTRESS(void)
+{
+    return FlagGet(FLAG_DEFEATED_SABRINA);
+}
+
+static bool32 Pred_ACH_HOTHEADED_QUIZ_MASTER(void)
+{
+    return FlagGet(FLAG_DEFEATED_BLAINE);
+}
+
+static bool32 Pred_ACH_SELF_PROCLAIMED_STRONGEST(void)
+{
+    return FlagGet(FLAG_DEFEATED_GIOVANNI);
+}
+
+static bool32 Pred_ACH_LUCKY_EGG(void)
+{
+    return Achievement_PredicateCaughtSpecies(SPECIES_CHANSEY);
 }
 
 static bool32 Pred_ACH_KANTO_NATIVE(void)
