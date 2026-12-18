@@ -330,6 +330,7 @@ void ExtractMonSkillIvData(struct Pokemon *mon, struct PokeSummary *sum);
 void ExtractMonSkillEvData(struct Pokemon *mon, struct PokeSummary *sum);
 static void PrintTextOnWindow(u8 windowId, const u8 *string, u8 x, u8 y, u8 lineSpacing, u8 colorId);
 static void PrintTextOnWindowWithFont(u8 windowId, const u8 *string, u8 x, u8 y, u8 lineSpacing, u8 colorId, u32 fontId);
+static void PrintNarrowTextOnWindow(u8 windowId, const u8 *string, u8 x, u8 y, u8 lineSpacing, u8 colorId);
 static const u8 *GetLetterGrade(u32 stat);
 static u8 AddWindowFromTemplateList(const struct WindowTemplate *template, u8 templateId);
 static u8 IncrementSkillsStatsMode(u8 mode);
@@ -637,19 +638,19 @@ static const struct WindowTemplate sPageInfoTemplate[] =
         .bg = 0,
         .tilemapLeft = 11,
         .tilemapTop = 9,
-        .width = 18,
-        .height = 4,
+        .width = 19,
+        .height = 6,
         .paletteNum = 6,
         .baseBlock = 503,
     },
     [PSS_DATA_WINDOW_INFO_MEMO] = {
         .bg = 0,
         .tilemapLeft = 11,
-        .tilemapTop = 14,
+        .tilemapTop = 16,
         .width = 18,
-        .height = 6,
+        .height = 4,
         .paletteNum = 6,
-        .baseBlock = 575,
+        .baseBlock = 617,
     },
 };
 static const struct WindowTemplate sPageSkillsTemplate[] =
@@ -3002,28 +3003,10 @@ static void Task_SlideStatusWindow(u8 taskId)
 // Toggles the "Cancel" window that appears when selecting a move
 static void TilemapFiveMovesDisplay(u16 *dst, u16 palette, bool8 remove)
 {
-    u16 i, id;
-
-    palette *= 0x1000;
-    id = 0x56A;
-    if (!remove)
-    {
-        for (i = 0; i < 20; i++)
-        {
-            dst[id + i] = gSummaryScreen_MoveEffect_Cancel_Tilemap[i] + palette;
-            dst[id + i + 0x20] = gSummaryScreen_MoveEffect_Cancel_Tilemap[i] + palette;
-            dst[id + i + 0x40] = gSummaryScreen_MoveEffect_Cancel_Tilemap[i + 20] + palette;
-        }
-    }
-    else // Remove
-    {
-        for (i = 0; i < 20; i++)
-        {
-            dst[id + i] = gSummaryScreen_MoveEffect_Cancel_Tilemap[i + 20] + palette;
-            dst[id + i + 0x20] = gSummaryScreen_MoveEffect_Cancel_Tilemap[i + 40] + palette;
-            dst[id + i + 0x40] = gSummaryScreen_MoveEffect_Cancel_Tilemap[i + 40] + palette;
-        }
-    }
+    // EonEmerald's summary layout keeps the red header visible behind the Cancel text.
+    (void)dst;
+    (void)palette;
+    (void)remove;
 }
 
 static void DrawPokerusCuredSymbol(struct Pokemon *mon) // This checks if the mon has been cured of pokerus
@@ -3155,6 +3138,11 @@ static void PrintTextOnWindowWithFont(u8 windowId, const u8 *string, u8 x, u8 y,
 static void PrintTextOnWindow(u8 windowId, const u8 *string, u8 x, u8 y, u8 lineSpacing, u8 colorId)
 {
     PrintTextOnWindowWithFont(windowId, string, x, y, lineSpacing, colorId, FONT_NORMAL);
+}
+
+static void PrintNarrowTextOnWindow(u8 windowId, const u8 *string, u8 x, u8 y, u8 lineSpacing, u8 colorId)
+{
+    PrintTextOnWindowWithFont(windowId, string, x, y, lineSpacing, colorId, FONT_NARROW);
 }
 
 static void PrintTextOnWindowToFitPx(u8 windowId, const u8 *string, u8 x, u8 y, u8 lineSpacing, u8 colorId, u32 width)
@@ -3527,10 +3515,74 @@ static void PrintMonAbilityName(void)
     PrintTextOnWindow(AddWindowFromTemplateList(sPageInfoTemplate, PSS_DATA_WINDOW_INFO_ABILITY), gAbilitiesInfo[ability].name, 0, 1, 0, 1);
 }
 
+static const u8 *GetWrappedAbilityDescription(enum Ability ability)
+{
+    static u8 sAbilityDescription[256];
+    const u8 *src = gAbilitiesInfo[ability].description;
+    const u8 *end = src;
+    u32 total, i, lineStart = 0, len = 0;
+    const u32 maxWidth = 19 * TILE_WIDTH;
+
+    while (*end != EOS)
+        end++;
+    total = end - src;
+
+    // Prefer breaking after a sentence if both lines fit.
+    for (i = 1; i < total; i++)
+    {
+        if (src[i - 1] == CHAR_PERIOD && src[i] == CHAR_SPACE)
+        {
+            memcpy(sAbilityDescription, src, i);
+            sAbilityDescription[i] = EOS;
+            if ((u32)GetStringWidth(FONT_NARROW, sAbilityDescription, 0) > maxWidth)
+                continue;
+
+            memcpy(&sAbilityDescription[i + 1], &src[i + 1], total - i - 1);
+            sAbilityDescription[total] = EOS;
+            if ((u32)GetStringWidth(FONT_NARROW, &sAbilityDescription[i + 1], 0) <= maxWidth)
+            {
+                sAbilityDescription[i] = CHAR_NEWLINE;
+                return sAbilityDescription;
+            }
+        }
+    }
+
+    // Otherwise wrap greedily at word boundaries.
+    sAbilityDescription[0] = EOS;
+    for (i = 0; i < total; )
+    {
+        u32 wordStart, wordLen, oldLen;
+
+        while (i < total && src[i] == CHAR_SPACE)
+            i++;
+        wordStart = i;
+        while (i < total && src[i] != CHAR_SPACE)
+            i++;
+        wordLen = i - wordStart;
+        if (wordLen == 0)
+            continue;
+
+        oldLen = len;
+        if (len != lineStart)
+            sAbilityDescription[len++] = CHAR_SPACE;
+        memcpy(&sAbilityDescription[len], &src[wordStart], wordLen);
+        len += wordLen;
+        sAbilityDescription[len] = EOS;
+
+        if (oldLen != lineStart
+            && (u32)GetStringWidth(FONT_NARROW, &sAbilityDescription[lineStart], 0) > maxWidth)
+        {
+            sAbilityDescription[oldLen] = CHAR_NEWLINE;
+            lineStart = oldLen + 1;
+        }
+    }
+    return sAbilityDescription;
+}
+
 static void PrintMonAbilityDescription(void)
 {
     enum Ability ability = GetAbilityBySpecies(sMonSummaryScreen->summary.species, sMonSummaryScreen->summary.abilityNum);
-    PrintTextOnWindowToFit(AddWindowFromTemplateList(sPageInfoTemplate, PSS_DATA_WINDOW_INFO_ABILITY), gAbilitiesInfo[ability].description, 0, 17, 0, 0);
+    PrintNarrowTextOnWindow(AddWindowFromTemplateList(sPageInfoTemplate, PSS_DATA_WINDOW_INFO_ABILITY), GetWrappedAbilityDescription(ability), 0, 17, 0, 0);
 }
 
 static void BufferMonTrainerMemo(void)
@@ -3587,7 +3639,7 @@ static void BufferMonTrainerMemo(void)
 
 static void PrintMonTrainerMemo(void)
 {
-    PrintTextOnWindow(AddWindowFromTemplateList(sPageInfoTemplate, PSS_DATA_WINDOW_INFO_MEMO), gStringVar4, 0, 1, 0, 0);
+    PrintNarrowTextOnWindow(AddWindowFromTemplateList(sPageInfoTemplate, PSS_DATA_WINDOW_INFO_MEMO), gStringVar4, 0, 1, 0, 0);
 }
 
 static void BufferNatureString(void)
