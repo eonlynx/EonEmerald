@@ -8,6 +8,7 @@
 #include "malloc.h"
 #include "gpu_regs.h"
 #include "link.h"
+#include "legacy3_link_compat.h"
 #include "multiboot_pokemon_colosseum.h"
 #include "load_save.h"
 #include "save.h"
@@ -1083,8 +1084,11 @@ static u8 SetUpCopyrightScreen(void)
         EnableInterrupts(INTR_FLAG_VBLANK);
         SetVBlankCallback(VBlankCB_Intro);
         REG_DISPCNT = DISPCNT_MODE_0 | DISPCNT_OBJ_1D_MAP | DISPCNT_BG0_ON;
-        SetSerialCallback(SerialCB_CopyrightScreen);
-        GameCubeMultiBoot_Init(&gMultibootProgramStruct);
+        if (!Legacy3_IsGcnConnectionBlocked())
+        {
+            SetSerialCallback(SerialCB_CopyrightScreen);
+            GameCubeMultiBoot_Init(&gMultibootProgramStruct);
+        }
     // REG_DISPCNT needs to be overwritten the second time, because otherwise the intro won't show up on VBA 1.7.2 and John GBA Lite emulators.
     // The REG_DISPCNT overwrite is NOT needed in m-GBA, No$GBA, VBA 1.8.0, My Boy and Pizza Boy GBA emulators.
     case COPYRIGHT_EMULATOR_BLEND:
@@ -1092,10 +1096,12 @@ static u8 SetUpCopyrightScreen(void)
     default:
         UpdatePaletteFade();
         gMain.state++;
-        GameCubeMultiBoot_Main(&gMultibootProgramStruct);
+        if (!Legacy3_IsGcnConnectionBlocked())
+            GameCubeMultiBoot_Main(&gMultibootProgramStruct);
         break;
     case COPYRIGHT_START_FADE:
-        GameCubeMultiBoot_Main(&gMultibootProgramStruct);
+        if (!Legacy3_IsGcnConnectionBlocked())
+            GameCubeMultiBoot_Main(&gMultibootProgramStruct);
         if (gMultibootProgramStruct.gcmb_field_2 != 1)
         {
             BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
@@ -1112,21 +1118,20 @@ static u8 SetUpCopyrightScreen(void)
         CreateTask(Task_Scene1_Load, 0);
         SetMainCallback2(MainCB2_Intro);
 #endif
-        if (gMultibootProgramStruct.gcmb_field_2 != 0)
+        if (gMultibootProgramStruct.gcmb_field_2 == 2 && !Legacy3_IsGcnConnectionBlocked())
         {
-            if (gMultibootProgramStruct.gcmb_field_2 == 2)
+            // check the multiboot ROM header game code to see if we already did this
+            if (*(u32 *)(EWRAM_START + 0xAC) == COLOSSEUM_GAME_CODE)
             {
-                // check the multiboot ROM header game code to see if we already did this
-                if (*(u32 *)(EWRAM_START + 0xAC) == COLOSSEUM_GAME_CODE)
-                {
-                    CpuCopy16(&gMultiBootProgram_PokemonColosseum_Start, (void *)EWRAM_START, sizeof(gMultiBootProgram_PokemonColosseum_Start));
-                    *(u32 *)(EWRAM_START + 0xAC) = COLOSSEUM_GAME_CODE;
-                }
-                GameCubeMultiBoot_ExecuteProgram(&gMultibootProgramStruct);
+                CpuCopy16(&gMultiBootProgram_PokemonColosseum_Start, (void *)EWRAM_START, sizeof(gMultiBootProgram_PokemonColosseum_Start));
+                *(u32 *)(EWRAM_START + 0xAC) = COLOSSEUM_GAME_CODE;
             }
+            GameCubeMultiBoot_ExecuteProgram(&gMultibootProgramStruct);
         }
         else
         {
+            // Do not execute GCN multiboot programs while Eon uses a non-vanilla
+            // save layout; Channel/Colosseum/XD/Box would corrupt or misread it.
             GameCubeMultiBoot_Quit();
             SetSerialCallback(SerialCB);
         }

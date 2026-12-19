@@ -20,6 +20,7 @@
 #include "librfu.h"
 #include "link.h"
 #include "link_rfu.h"
+#include "legacy3_link_compat.h"
 #include "list_menu.h"
 #include "load_save.h"
 #include "menu.h"
@@ -281,6 +282,38 @@ static void TradeBoardListMenuItemPrintFunc(u8, u32, u8);
 static void ItemPrintFunc_EmptyList(u8, u32, u8);
 
 #include "data/union_room.h"
+
+static bool32 IsRfuBattleActivity(u32 activity)
+{
+    switch (activity)
+    {
+    case ACTIVITY_BATTLE_SINGLE:
+    case ACTIVITY_BATTLE_DOUBLE:
+    case ACTIVITY_BATTLE_MULTI:
+    case ACTIVITY_BATTLE_TOWER:
+    case ACTIVITY_BATTLE_TOWER_OPEN:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static bool32 LeaderHasLegacyBattlePartner(struct WirelessLink_Leader *data)
+{
+    s32 i;
+
+    for (i = 1; i < data->playerCount && i < MAX_RFU_PLAYERS; i++)
+    {
+        if (!Legacy3_IsEonRfuGameData(&data->playerList->players[i].rfu.data))
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static enum Species GetHostRfuTradeSpeciesEon(void)
+{
+    return Legacy3_GetRfuTradeSpeciesEon(GetHostRfuGameData());
+}
 
 static void PrintNumPlayersWaitingForMsg(u8 windowId, u8 capacityCode, u8 stringId)
 {
@@ -701,6 +734,11 @@ static void Task_TryBecomeLinkLeader(u8 taskId)
         {
             data->state = LL_STATE_MEMBER_DISCONNECTED;
         }
+        else if (IsRfuBattleActivity(gPlayerCurrActivity) && LeaderHasLegacyBattlePartner(data))
+        {
+            // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+            data->state = LL_STATE_SHUTDOWN_AND_FAIL;
+        }
         else
         {
             if (gReceivedRemoteLinkPlayers)
@@ -1086,6 +1124,13 @@ static void Task_TryJoinLinkGroup(u8 taskId)
         if (gReceivedRemoteLinkPlayers)
         {
             gPlayerCurrActivity = data->playerList->players[data->leaderId].rfu.data.activity;
+            if (IsRfuBattleActivity(gPlayerCurrActivity)
+             && !Legacy3_IsEonRfuGameData(&data->playerList->players[data->leaderId].rfu.data))
+            {
+                // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+                data->state = LG_STATE_CANCEL_CHOOSE_LEADER;
+                return;
+            }
             RfuSetStatus(RFU_STATUS_OK, 0);
             switch (gPlayerCurrActivity)
             {
@@ -2729,7 +2774,13 @@ static void Task_RunUnionRoom(u8 taskId)
                 {
                     gPlayerCurrActivity = input;
                     sPlayerActivityGroupSize = (u32)input >> 8; // Extract capacity from sInviteToActivityMenuItems
-                    if (gPlayerCurrActivity == (ACTIVITY_BATTLE_SINGLE | IN_UNION_ROOM) && !HasAtLeastTwoMonsOfLevel30OrLower())
+                    if (gPlayerCurrActivity == (ACTIVITY_BATTLE_SINGLE | IN_UNION_ROOM)
+                     && !Legacy3_IsEonRfuGameData(&uroom->playerList->players[taskData[1]].rfu.data))
+                    {
+                        // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+                        ScheduleFieldMessageWithFollowupState(UR_STATE_DO_SOMETHING_PROMPT, sText_BattleNotCompatible);
+                    }
+                    else if (gPlayerCurrActivity == (ACTIVITY_BATTLE_SINGLE | IN_UNION_ROOM) && !HasAtLeastTwoMonsOfLevel30OrLower())
                     {
                         ScheduleFieldMessageWithFollowupState(UR_STATE_DO_SOMETHING_PROMPT, sText_NeedTwoMonsOfLevel30OrLower1);
                     }
@@ -2936,6 +2987,16 @@ static void Task_RunUnionRoom(u8 taskId)
         ScheduleFieldMessageWithFollowupState(UR_STATE_HANDLE_ACTIVITY_REQUEST, gStringVar4);
         break;
     case UR_STATE_HANDLE_ACTIVITY_REQUEST:
+        if (gPlayerCurrActivity == (ACTIVITY_BATTLE_SINGLE | IN_UNION_ROOM)
+         && !Legacy3_IsEonRfuGameData(&uroom->playerList->players[taskData[1]].rfu.data))
+        {
+            // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+            uroom->playerSendBuffer[0] = ACTIVITY_DECLINE | IN_UNION_ROOM;
+            Rfu_SendPacket(uroom->playerSendBuffer);
+            uroom->state = UR_STATE_DECLINE_ACTIVITY_REQUEST;
+            StringCopy(gStringVar4, sText_BattleNotCompatible);
+            break;
+        }
         switch (UnionRoomHandleYesNo(&uroom->textState, FALSE))
         {
         case 0: // ACCEPT
@@ -3036,19 +3097,19 @@ static void Task_RunUnionRoom(u8 taskId)
         }
         break;
     case UR_STATE_INTERACT_WITH_ATTENDANT:
-        if (GetHostRfuGameData()->tradeSpecies == SPECIES_NONE)
+        if (GetHostRfuTradeSpeciesEon() == SPECIES_NONE)
         {
             uroom->state = UR_STATE_REGISTER_PROMPT;
         }
         else
         {
-            if (GetHostRfuGameData()->tradeSpecies == SPECIES_EGG)
+            if (GetHostRfuTradeSpeciesEon() == SPECIES_EGG)
             {
                 StringCopy(gStringVar4, sText_CancelRegistrationOfEgg);
             }
             else
             {
-                StringCopy(gStringVar1, GetSpeciesName(GetHostRfuGameData()->tradeSpecies));
+                StringCopy(gStringVar1, GetSpeciesName(GetHostRfuTradeSpeciesEon()));
                 ConvertIntToDecimalStringN(gStringVar2, GetHostRfuGameData()->tradeLevel, STR_CONV_MODE_LEFT_ALIGN, 3);
                 StringExpandPlaceholders(gStringVar4, sText_CancelRegistrationOfMon);
             }
@@ -3174,7 +3235,7 @@ static void Task_RunUnionRoom(u8 taskId)
                 break;
             default:
                 UR_ClearBg0();
-                switch (IsRequestedTradeInPlayerParty(uroom->playerList->players[input].rfu.data.tradeType, uroom->playerList->players[input].rfu.data.tradeSpecies))
+                switch (IsRequestedTradeInPlayerParty(uroom->playerList->players[input].rfu.data.tradeType, Legacy3_GetRfuTradeSpeciesEon(&uroom->playerList->players[input].rfu.data)))
                 {
                 case UR_TRADE_MATCH:
                     CopyAndTranslatePlayerName(gStringVar1, &uroom->playerList->players[input]);
@@ -3215,7 +3276,7 @@ static void Task_RunUnionRoom(u8 taskId)
             sUnionRoomTrade.state = URTRADE_STATE_OFFERING;
             memcpy(&gRfuPartnerCompatibilityData, &uroom->playerList->players[taskData[1]].rfu.data.compatibility, sizeof(gRfuPartnerCompatibilityData));
             gUnionRoomRequestedMonType = uroom->playerList->players[taskData[1]].rfu.data.tradeType;
-            gUnionRoomOfferedSpecies = uroom->playerList->players[taskData[1]].rfu.data.tradeSpecies;
+            gUnionRoomOfferedSpecies = Legacy3_GetRfuTradeSpeciesEon(&uroom->playerList->players[taskData[1]].rfu.data);
             gFieldCallback = FieldCB_ContinueScriptUnionRoom;
             ChooseMonForTradingBoard(PARTY_MENU_TYPE_UNION_ROOM_TRADE, CB2_ReturnToField);
             CopyPlayerListToBuffer(uroom);
@@ -4108,7 +4169,7 @@ static void ItemPrintFunc_EmptyList(u8 windowId, u32 itemId, u8 y)
 static void TradeBoardPrintItemInfo(u8 windowId, u8 y, struct RfuGameData *data, const u8 *playerName, u8 colorIdx)
 {
     u8 levelStr[4];
-    enum Species species = data->tradeSpecies;
+    enum Species species = Legacy3_GetRfuTradeSpeciesEon(data);
     enum Type type = data->tradeType;
     u8 level = data->tradeLevel;
 
@@ -4136,7 +4197,7 @@ static void TradeBoardListMenuItemPrintFunc(u8 windowId, u32 itemId, u8 y)
     if (itemId == LIST_HEADER && y == sTradeBoardListMenuTemplate.upText_Y)
     {
         gameData = GetHostRfuGameData();
-        if (gameData->tradeSpecies != SPECIES_NONE)
+        if (Legacy3_GetRfuTradeSpeciesEon(gameData) != SPECIES_NONE)
             TradeBoardPrintItemInfo(windowId, y, gameData, gSaveBlock2Ptr->playerName, UR_COLOR_TRADE_BOARD_SELF);
     }
     else
@@ -4144,7 +4205,8 @@ static void TradeBoardListMenuItemPrintFunc(u8 windowId, u32 itemId, u8 y)
         j = 0;
         for (i = 0; i < MAX_UNION_ROOM_LEADERS; i++)
         {
-            if (leader->playerList->players[i].groupScheduledAnim == UNION_ROOM_SPAWN_IN && leader->playerList->players[i].rfu.data.tradeSpecies != SPECIES_NONE)
+            if (leader->playerList->players[i].groupScheduledAnim == UNION_ROOM_SPAWN_IN
+             && Legacy3_GetRfuTradeSpeciesEon(&leader->playerList->players[i].rfu.data) != SPECIES_NONE)
                 j++;
 
             if (j == itemId + 1)
@@ -4164,7 +4226,8 @@ static s32 GetIndexOfNthTradeBoardOffer(struct RfuPlayer *players, s32 n)
 
     for (i = 0; i < MAX_UNION_ROOM_LEADERS; i++)
     {
-        if (players[i].groupScheduledAnim == UNION_ROOM_SPAWN_IN && players[i].rfu.data.tradeSpecies != SPECIES_NONE)
+        if (players[i].groupScheduledAnim == UNION_ROOM_SPAWN_IN
+         && Legacy3_GetRfuTradeSpeciesEon(&players[i].rfu.data) != SPECIES_NONE)
             j++;
 
         if (j == n + 1)

@@ -104,13 +104,15 @@ struct __attribute__((packed, aligned(2))) RfuGameData
 {
     struct RfuGameCompatibilityData compatibility;
     u8 partnerInfo[RFU_CHILD_MAX];
-    enum Species tradeSpecies;
+    // Keep the vanilla Gen 3 wire layout. tradeSpecies stores a vanilla
+    // species ID (vanilla has only 10 bits for it), not an Eon enum value.
+    u16 tradeSpecies:10;
+    u16 tradeType:6;
     u8 activity:7;
     u8 startedActivity:1;
     u8 playerGender:1;
     u8 tradeLevel:7;
-    u8 tradeType:6;
-    u8 filler:2;
+    u8 filler;
 };
 
 // Constants for getting/setting information in 'partnerInfo' of RfuGameData.

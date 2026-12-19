@@ -11,6 +11,9 @@
 #define LINK_SLAVE 0
 #define LINK_MASTER 8
 
+// Stored in LinkPlayer.neverRead (which vanilla Emerald never reads).
+#define EON_LINK_CAPABILITY_MARKER 0xE3
+
 #define LINK_STAT_LOCAL_ID               0x00000003
 #define LINK_STAT_PLAYER_COUNT           0x0000001C
 #define LINK_STAT_PLAYER_COUNT_SHIFT     2

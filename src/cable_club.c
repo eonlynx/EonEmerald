@@ -12,6 +12,7 @@
 #include "international_string_util.h"
 #include "link.h"
 #include "link_rfu.h"
+#include "legacy3_link_compat.h"
 #include "load_save.h"
 #include "m4a.h"
 #include "menu.h"
@@ -467,9 +468,31 @@ bool32 AreBattleTowerLinkSpeciesSame(enum Species *speciesList1, enum Species *s
     return haveSameSpecies;
 }
 
+static bool32 IsLegacyBattleLinkType(u16 linkType)
+{
+    switch (linkType)
+    {
+    case LINKTYPE_SINGLE_BATTLE:
+    case LINKTYPE_DOUBLE_BATTLE:
+    case LINKTYPE_MULTI_BATTLE:
+    case LINKTYPE_BATTLE_TOWER_50:
+    case LINKTYPE_BATTLE_TOWER_OPEN:
+    case LINKTYPE_BATTLE_TOWER:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 static void FinishLinkup(u16 *linkupStatus, u32 taskId)
 {
     struct TrainerCard *trainerCards = gTrainerCards;
+
+    // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+    if (*linkupStatus == LINKUP_SUCCESS
+     && IsLegacyBattleLinkType(gLinkType)
+     && Legacy3_HasLegacyLinkPartner())
+        *linkupStatus = LINKUP_FAILED;
 
     if (*linkupStatus == LINKUP_SUCCESS)
     {

@@ -17,6 +17,7 @@
 #include "librfu.h"
 #include "link.h"
 #include "link_rfu.h"
+#include "legacy3_link_compat.h"
 #include "load_save.h"
 #include "mail.h"
 #include "main.h"
@@ -2653,6 +2654,10 @@ int GetUnionRoomTradeMessageId(struct RfuGameCompatibilityData player, struct Rf
 int CanRegisterMonForTradingBoard(struct RfuGameCompatibilityData player, enum Species species2, enum Species species, bool8 isModernFatefulEncounter)
 {
     bool8 hasNationalDex = player.hasNationalDex;
+
+    // The trading board broadcasts vanilla species IDs; Eon-only species cannot be represented.
+    if (!Legacy3_SpeciesCanTradeToVanilla(species))
+        return CANT_REGISTER_MON;
 
     // Can't trade specific species
     if (gSpeciesInfo[species].cannotBeTraded)

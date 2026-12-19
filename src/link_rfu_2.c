@@ -8,6 +8,7 @@
 #include "librfu.h"
 #include "link.h"
 #include "link_rfu.h"
+#include "legacy3_link_compat.h"
 #include "overworld.h"
 #include "random.h"
 #include "palette.h"
@@ -2071,7 +2072,7 @@ void SetHostRfuWonderFlags(bool32 hasNews, bool32 hasCard)
 void SetTradeBoardRegisteredMonInfo(u32 type, enum Species species, u32 level)
 {
     gHostRfuGameData.tradeType = type;
-    gHostRfuGameData.tradeSpecies = species;
+    gHostRfuGameData.tradeSpecies = Legacy3_RfuTradeSpeciesToVanilla(species);
     gHostRfuGameData.tradeLevel = level;
 }
 
@@ -2817,14 +2818,17 @@ static bool32 IsPartnerActivityIncompatible(s16 activity, struct RfuGameData *pa
     {
         // Verify that the trade offered hasn't changed
         struct RfuGameData *original = &gRfu.parent;
-        if (original->tradeSpecies == SPECIES_EGG)
+        enum Species originalSpecies = Legacy3_GetRfuTradeSpeciesEon(original);
+        enum Species partnerSpecies = Legacy3_GetRfuTradeSpeciesEon(partner);
+
+        if (originalSpecies == SPECIES_EGG)
         {
-            if (partner->tradeSpecies == original->tradeSpecies)
+            if (partnerSpecies == originalSpecies)
                 return FALSE;
             else
                 return TRUE;
         }
-        else if (partner->tradeSpecies != original->tradeSpecies
+        else if (partnerSpecies != originalSpecies
                  || partner->tradeLevel != original->tradeLevel
                  || partner->tradeType != original->tradeType)
         {
