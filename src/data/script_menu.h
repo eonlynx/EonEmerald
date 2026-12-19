@@ -1179,6 +1179,15 @@ static const struct MenuAction MultichoiceList_FlowerShop[] =
     {gText_Exit},
 };
 
+static const struct MenuAction MultichoiceList_MomMenu[] =
+{
+    {gText_MomMenuCheckSavings},
+    {gText_MomMenuDeposit},
+    {gText_MomMenuWithdraw},
+    {gText_MomMenuToggleSaving},
+    {gText_MomMenuExit},
+};
+
 static const struct MultichoiceListStruct sMultichoiceLists[] =
 {
     [MULTI_BRINEY_ON_DEWFORD]          = MULTICHOICE(MultichoiceList_BrineyOnDewford),
@@ -1346,6 +1355,7 @@ static const struct MultichoiceListStruct sMultichoiceLists[] =
     [MULTI_MOSSDEEP_MINIGAME]                          = MULTICHOICE(sMultichoiceList_MossdeepMinigame),
     [MULTI_CABLE_CLUB_ROOMS]                           = MULTICHOICE(MultichoiceList_CableClubRooms),
     [MULTI_FLOWER_SHOP_CHOICE]                         = MULTICHOICE(MultichoiceList_FlowerShop),
+    [MULTI_MOM_MENU]                                   = MULTICHOICE(MultichoiceList_MomMenu),
 };
 
 const u8 *const gStdStrings[] =

@@ -23,6 +23,13 @@ extern const u8 gText_Lv50[];
 extern const u8 gText_OpenLevel[];
 
 extern const u8 gText_Mom[];
+extern const u8 gText_MomHowMuchDeposit[];
+extern const u8 gText_MomHowMuchWithdraw[];
+extern const u8 gText_MomMenuCheckSavings[];
+extern const u8 gText_MomMenuDeposit[];
+extern const u8 gText_MomMenuWithdraw[];
+extern const u8 gText_MomMenuToggleSaving[];
+extern const u8 gText_MomMenuExit[];
 extern const u8 gText_Dad[];
 
 extern const u8 gText_Cool[];
@@ -700,6 +707,12 @@ extern const u8 gText_ThrowInPremierBalls[];
 extern const u8 gText_ShopBuy[];
 extern const u8 gText_ShopSell[];
 extern const u8 gText_ShopQuit[];
+extern const u8 gText_DontHaveEnoughVar1[];
+extern const u8 gText_Var1SureHowMany[];
+extern const u8 gText_xOne[];
+extern const u8 gText_CutterVar1AndYouWantedVar2Plural[];
+extern const u8 gText_CutterVar1AndYouWantedVar2Singular[];
+extern const u8 gText_CutterGettingStarted[];
 extern const u8 gText_ThatItemIsSoldOut[];
 extern const u8 gText_SoldOut[];
 

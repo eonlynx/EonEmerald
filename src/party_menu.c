@@ -3208,6 +3208,7 @@ static void ChangePokemonNicknamePartyScreen(void)
                    GetMonData(&gParties[B_TRAINER_PLAYER][gSpecialVar_0x8004], MON_DATA_SPECIES, NULL),
                    GetMonGender(&gParties[B_TRAINER_PLAYER][gSpecialVar_0x8004]),
                    GetMonData(&gParties[B_TRAINER_PLAYER][gSpecialVar_0x8004], MON_DATA_PERSONALITY, NULL),
+                   GetMonData(&gParties[B_TRAINER_PLAYER][gSpecialVar_0x8004], MON_DATA_IS_SHINY, NULL),
                    ChangePokemonNicknamePartyScreen_CB);
 }
 
@@ -3508,6 +3509,15 @@ static void SwitchPartyMon(void)
     SwitchMenuBoxSprites(&menuBoxes[0]->itemSpriteId, &menuBoxes[1]->itemSpriteId);
     SwitchMenuBoxSprites(&menuBoxes[0]->monSpriteId, &menuBoxes[1]->monSpriteId);
     SwitchMenuBoxSprites(&menuBoxes[0]->statusSpriteId, &menuBoxes[1]->statusSpriteId);
+
+    if (gPartyMenu.slotId == VarGet(VAR_SURF_MON_SLOT))
+    {
+        VarSet(VAR_SURF_MON_SLOT, gPartyMenu.slotId2);
+    }
+    else if (gPartyMenu.slotId2 == VarGet(VAR_SURF_MON_SLOT))
+    {
+        VarSet(VAR_SURF_MON_SLOT, gPartyMenu.slotId);
+    }
 }
 
 // Finish switching mons or using Softboiled

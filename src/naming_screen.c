@@ -61,6 +61,7 @@ enum {
     GFXTAG_CURSOR_FILLED,
     GFXTAG_INPUT_ARROW,
     GFXTAG_UNDERSCORE,
+    GFXTAG_SHINY_STAR,
     GFXTAG_RIVAL = 255,
 };
 
@@ -73,6 +74,7 @@ enum {
     PALTAG_CURSOR,
     PALTAG_BACK_BUTTON,
     PALTAG_OK_BUTTON,
+    PALTAG_SHINY_STAR,
     PALTAG_RIVAL = 255,
 };
 
@@ -181,7 +183,9 @@ struct NamingScreenData
     enum Species monSpecies;
     u16 monGender;
     u32 monPersonality;
+    bool8 isShiny;
     MainCallback returnCallback;
+    struct Sprite *shinyStarSprite;
 };
 
 EWRAM_DATA static struct NamingScreenData *sNamingScreen = NULL;
@@ -191,6 +195,8 @@ static const u8 sPCIconOn_Gfx[] = INCGFX_U8("graphics/naming_screen/pc_icon_on.p
 static const u16 sKeyboard_Pal[] = INCGFX_U16("graphics/naming_screen/keyboard.pal", ".gbapal");
 static const u16 sRival_Gfx[] = INCGFX_U16("graphics/naming_screen/rival.png", ".4bpp");
 static const u16 sRival_Pal[] = INCGFX_U16("graphics/naming_screen/rival.pal", ".gbapal");
+static const u32 sShinyStarTiles[] = INCGFX_U32("graphics/summary_screen/shiny_icon.png", ".4bpp");
+static const u16 sShinyStarPal[] = INCGFX_U16("graphics/summary_screen/heart.png", ".gbapal");
 
 static const u8 *const sTransferredToPCMessages[] =
 {
@@ -330,6 +336,7 @@ static const struct SpriteTemplate sSpriteTemplate_Cursor;
 static const struct SpriteTemplate sSpriteTemplate_InputArrow;
 static const struct SpriteTemplate sSpriteTemplate_Underscore;
 static const struct SpriteTemplate sSpriteTemplate_PCIcon;
+static const struct SpriteTemplate sSpriteTemplate_ShinyStarIcon;
 static const u8 *const sNamingScreenKeyboardText[KBPAGE_COUNT][KBROW_COUNT];
 static const struct SpriteSheet sSpriteSheets[];
 static const struct SpritePalette sSpritePalettes[];
@@ -399,10 +406,14 @@ static void SetVBlank(void);
 static void VBlankCB_NamingScreen(void);
 static void NamingScreen_ShowBgs(void);
 static bool8 IsWideLetter(u8);
+static bool8 ShouldShowShinyIndicator(void);
+static void CreateShinyStarSprite(void);
+static void UpdateShinyStarVisibility(void);
+static void DestroyShinyStarSprite(void);
 
 static const u8 sText_MoveOkBack[] = _("{DPAD_NONE}MOVE  {A_BUTTON}OK  {B_BUTTON}BACK");
 
-void DoNamingScreen(u8 templateNum, u8 *destBuffer, u16 monSpeciesOrPlayerGender, u16 monGender, u32 monPersonality, MainCallback returnCallback)
+void DoNamingScreen(u8 templateNum, u8 *destBuffer, u16 monSpeciesOrPlayerGender, u16 monGender, u32 monPersonality, bool8 isShiny, MainCallback returnCallback)
 {
     sNamingScreen = Alloc(sizeof(struct NamingScreenData));
     if (!sNamingScreen)
@@ -415,8 +426,10 @@ void DoNamingScreen(u8 templateNum, u8 *destBuffer, u16 monSpeciesOrPlayerGender
         sNamingScreen->monSpecies = monSpeciesOrPlayerGender;
         sNamingScreen->monGender = monGender;
         sNamingScreen->monPersonality = monPersonality;
+        sNamingScreen->isShiny = isShiny;
         sNamingScreen->destBuffer = destBuffer;
         sNamingScreen->returnCallback = returnCallback;
+        sNamingScreen->shinyStarSprite = NULL;
 
         if (templateNum == NAMING_SCREEN_PLAYER)
             StartTimer1();
@@ -557,6 +570,7 @@ static void Task_NamingScreen(u8 taskId)
     case STATE_FADE_IN:
         MainState_FadeIn();
         SetSpritesVisible();
+        UpdateShinyStarVisibility();
         SetVBlank();
         break;
     case STATE_WAIT_FADE_IN:
@@ -706,6 +720,7 @@ static bool8 MainState_Exit(void)
             SetMainCallback2(sNamingScreen->returnCallback);
         DestroyTask(FindTaskIdByFunc(Task_NamingScreen));
         FreeAllWindowBuffers();
+        DestroyShinyStarSprite();
         FREE_AND_SET_NULL(sNamingScreen);
     }
     return FALSE;
@@ -1118,6 +1133,8 @@ static void CreateSprites(void)
     CreateBackOkSprites();
     CreateTextEntrySprites();
     CreateInputTargetIcon();
+    CreateShinyStarSprite();
+    UpdateShinyStarVisibility();
 }
 
 static void CreateCursorSprite(void)
@@ -1481,6 +1498,54 @@ static void NamingScreen_CreateRivalIcon(void)
     LoadSpritePalette(&palette);
     spriteId = CreateSprite(&template, 56, 37, 0);
     gSprites[spriteId].oam.priority = 3;
+}
+
+//--------------------------------------------------
+// Shiny Star Sprite Management
+//--------------------------------------------------
+
+static bool8 ShouldShowShinyIndicator(void)
+{
+    // Only show for caught mon or nickname screens
+    if (sNamingScreen->templateNum != NAMING_SCREEN_CAUGHT_MON
+        && sNamingScreen->templateNum != NAMING_SCREEN_NICKNAME)
+        return FALSE;
+
+    return sNamingScreen->isShiny;
+}
+
+static void CreateShinyStarSprite(void)
+{
+    u8 spriteId;
+
+    if (sNamingScreen->shinyStarSprite != NULL)
+        return;
+
+    // Create sprite near the mon icon
+    // Mon icon is at (56, 40), place star to the bottom-right
+    spriteId = CreateSprite(&sSpriteTemplate_ShinyStarIcon, 188, 58, 0);
+    sNamingScreen->shinyStarSprite = &gSprites[spriteId];
+    sNamingScreen->shinyStarSprite->oam.priority = 2;
+
+    // Start hidden, will be shown if mon is shiny
+    sNamingScreen->shinyStarSprite->invisible = TRUE;
+}
+
+static void UpdateShinyStarVisibility(void)
+{
+    if (sNamingScreen->shinyStarSprite == NULL)
+        return;
+
+    sNamingScreen->shinyStarSprite->invisible = !ShouldShowShinyIndicator();
+}
+
+static void DestroyShinyStarSprite(void)
+{
+    if (sNamingScreen->shinyStarSprite != NULL)
+    {
+        DestroySprite(sNamingScreen->shinyStarSprite);
+        sNamingScreen->shinyStarSprite = NULL;
+    }
 }
 
 //--------------------------------------------------
@@ -2146,22 +2211,22 @@ static bool8 IsWideLetter(u8 character)
 // Debug? Arguments aren't sensible for non-player screens.
 static void UNUSED Debug_NamingScreenPlayer(void)
 {
-    DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_ReturnToFieldWithOpenMenu);
+    DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, 0, CB2_ReturnToFieldWithOpenMenu);
 }
 
 static void UNUSED Debug_NamingScreenBox(void)
 {
-    DoNamingScreen(NAMING_SCREEN_BOX, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_ReturnToFieldWithOpenMenu);
+    DoNamingScreen(NAMING_SCREEN_BOX, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, 0, CB2_ReturnToFieldWithOpenMenu);
 }
 
 static void UNUSED Debug_NamingScreenCaughtMon(void)
 {
-    DoNamingScreen(NAMING_SCREEN_CAUGHT_MON, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_ReturnToFieldWithOpenMenu);
+    DoNamingScreen(NAMING_SCREEN_CAUGHT_MON, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, 0, CB2_ReturnToFieldWithOpenMenu);
 }
 
 static void UNUSED Debug_NamingScreenNickname(void)
 {
-    DoNamingScreen(NAMING_SCREEN_NICKNAME, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_ReturnToFieldWithOpenMenu);
+    DoNamingScreen(NAMING_SCREEN_NICKNAME, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, 0, CB2_ReturnToFieldWithOpenMenu);
 }
 
 //--------------------------------------------------
@@ -2616,6 +2681,44 @@ static const struct SpriteTemplate sSpriteTemplate_PCIcon =
     .images = sImageTable_PCIcon,
 };
 
+static const struct OamData sOam_ShinyStarIcon =
+{
+    .y = 0,
+    .affineMode = ST_OAM_AFFINE_OFF,
+    .objMode = ST_OAM_OBJ_NORMAL,
+    .mosaic = FALSE,
+    .bpp = ST_OAM_4BPP,
+    .shape = SPRITE_SHAPE(8x8),
+    .x = 0,
+    .matrixNum = 0,
+    .size = SPRITE_SIZE(8x8),
+    .tileNum = 0,
+    .priority = 0,
+    .paletteNum = 0,
+};
+
+static const union AnimCmd sAnim_ShinyStarIcon[] =
+{
+    ANIMCMD_FRAME(0, 0),
+    ANIMCMD_END,
+};
+
+static const union AnimCmd *const sAnims_ShinyStarIcon[] =
+{
+    sAnim_ShinyStarIcon
+};
+
+static const struct SpriteTemplate sSpriteTemplate_ShinyStarIcon =
+{
+    .tileTag = GFXTAG_SHINY_STAR,
+    .paletteTag = PALTAG_SHINY_STAR,
+    .oam = &sOam_ShinyStarIcon,
+    .anims = sAnims_ShinyStarIcon,
+    .images = NULL,
+    .affineAnims = gDummySpriteAffineAnimTable,
+    .callback = SpriteCallbackDummy
+};
+
 static const u8 *const sNamingScreenKeyboardText[KBPAGE_COUNT][KBROW_COUNT] =
 {
     [KEYBOARD_LETTERS_LOWER] =
@@ -2655,6 +2758,7 @@ static const struct SpriteSheet sSpriteSheets[] =
     {gNamingScreenCursorFilled_Gfx,   0x080,  GFXTAG_CURSOR_FILLED},
     {gNamingScreenInputArrow_Gfx,     0x020,  GFXTAG_INPUT_ARROW},
     {gNamingScreenUnderscore_Gfx,     0x020,  GFXTAG_UNDERSCORE},
+    {sShinyStarTiles,                 0x020,  GFXTAG_SHINY_STAR},
     {}
 };
 
@@ -2668,5 +2772,6 @@ static const struct SpritePalette sSpritePalettes[] =
     {gNamingScreenMenu_Pal[5], PALTAG_CURSOR},
     {gNamingScreenMenu_Pal[4], PALTAG_BACK_BUTTON},
     {gNamingScreenMenu_Pal[4], PALTAG_OK_BUTTON},
+    {sShinyStarPal, PALTAG_SHINY_STAR},
     {}
 };

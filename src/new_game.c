@@ -41,6 +41,7 @@
 #include "pokemon_storage_system.h"
 #include "pokemon_jump.h"
 #include "decoration_inventory.h"
+#include "mom_savings.h"
 #include "secret_base.h"
 #include "string_util.h"
 #include "player_pc.h"
@@ -284,6 +285,7 @@ void NewGameInitData(void)
     ResetItemFlags();
     ResetDexNav();
     ClearFollowerNPCData();
+    InitMomSavings();
     // Sync engine flags from restored challenge settings
     if (!gSaveBlock3Ptr->challengeSettings.tx_Mode_Mints)
         FlagSet(FLAG_MINTS_DISABLED);

@@ -750,7 +750,7 @@
 #define FLAG_UNUSED_0x2B7  0x2B7 // Unused Flag
 #define FLAG_UNUSED_0x2B8  0x2B8 // Unused Flag
 #define FLAG_UNUSED_0x2B9  0x2B9 // Unused Flag
-#define FLAG_UNUSED_0x2BA  0x2BA // Unused Flag
+#define FLAG_MOM_HAS_GIFT  0x2BA // Mom has a gift waiting to be announced by phone
 #define FLAG_UNUSED_0x2BB  0x2BB // Unused Flag
 
 // Event Flags

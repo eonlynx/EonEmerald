@@ -501,6 +501,16 @@ gSpecials::
 	def_special ScriptMenu_CreateStartMenuForPokenavTutorial, waitstate=1
 	def_special CountPlayerTrainerStars
 	def_special IsPokecenterChallengeActivated
+	def_special CreateCutterBallShop
+	def_special Special_MomEnableSaving
+	def_special Special_MomDisableSaving
+	def_special Special_MomGetBalance
+	def_special Special_MomDeposit
+	def_special Special_MomWithdraw
+	def_special Special_MomIsSavingEnabled
+	def_special Special_MomEnsureInitialized
+	def_special Special_MomOpenDepositInput
+	def_special Special_MomOpenWithdrawInput
 	def_special BufferBattleFrontierTutorMoveName
 	def_special CloseBattleFrontierTutorWindow
 	def_special ScrollableMultichoice_RedrawPersistentMenu

@@ -44,6 +44,7 @@
 #include "nuzlocke.h"
 #include "challenge_menu.h"
 #include "battle_setup.h"
+#include "mom_savings.h"
 #include "overworld.h"
 #include "wild_encounter.h"
 #include "rtc.h"
@@ -4077,6 +4078,12 @@ static void Cmd_getmoneyreward(void)
         if (gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS)
             money += GetTrainerMoneyToGive(TRAINER_BATTLE_PARAM.opponentB);
         AddMoney(&gSaveBlock1Ptr->money, money);
+        if (Mom_IsSavingEnabled())
+        {
+            u32 depositAmount = money / 4;
+            if (depositAmount > 0)
+                Mom_AutoDepositFromBattle(depositAmount);
+        }
     }
     else
     {
@@ -8661,6 +8668,7 @@ static void Cmd_trygivecaughtmonnick(void)
                            GetMonData(caughtMon, MON_DATA_SPECIES),
                            GetMonGender(caughtMon),
                            GetMonData(caughtMon, MON_DATA_PERSONALITY),
+                           GetMonData(caughtMon, MON_DATA_IS_SHINY),
                            callback);
 
             gBattleCommunication[MULTIUSE_STATE]++;
