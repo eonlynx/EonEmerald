@@ -37,6 +37,20 @@ TimeCapsule_EventScript_Trade::
 TimeCapsule_EventScript_Connect::
 	specialvar VAR_RESULT, CalculatePlayerPartyCount
 	goto_if_lt VAR_RESULT, 2, TimeCapsule_EventScript_NeedTwoMons
+	@ Check the party before even attempting the link: an incompatible
+	@ Pok�mon must never be serialized into the initial Gen I/II party block.
+	special TimeCapsule_CheckPartyPreflight
+	switch VAR_RESULT
+	case TIME_CAPSULE_OK, TimeCapsule_EventScript_SaveAndConnect
+	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
+	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
+	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_PreflightBadEgg
+	case TIME_CAPSULE_ERR_SHINY, TimeCapsule_EventScript_PreflightBadShiny
+	goto TimeCapsule_EventScript_PreflightBadSpecies
+	end
+
+TimeCapsule_EventScript_SaveAndConnect::
 	call Common_EventScript_SaveGame
 	goto_if_eq VAR_RESULT, 0, TimeCapsule_EventScript_Abort
 	message gText_PleaseWaitForLink
@@ -49,6 +63,12 @@ TimeCapsule_EventScript_Connect::
 	case TIME_CAPSULE_ERR_NO_LINK, TimeCapsule_EventScript_NoLink
 	case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
+	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_PreflightBadSpecies
+	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
+	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
+	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_PreflightBadEgg
+	case TIME_CAPSULE_ERR_SHINY, TimeCapsule_EventScript_PreflightBadShiny
 	goto TimeCapsule_EventScript_Abort
 	end
 
@@ -60,6 +80,12 @@ TimeCapsule_EventScript_Confirm::
 	case TIME_CAPSULE_ERR_NO_LINK, TimeCapsule_EventScript_NoLink
 	case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
+	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_PreflightBadSpecies
+	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
+	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
+	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_PreflightBadEgg
+	case TIME_CAPSULE_ERR_SHINY, TimeCapsule_EventScript_PreflightBadShiny
 	goto TimeCapsule_EventScript_Abort
 	end
 
@@ -76,6 +102,11 @@ TimeCapsule_EventScript_AwaitLinkup::
 	case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
 	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_Timeout
+	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_Timeout
+	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_Timeout
+	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_Timeout
+	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_Timeout
+	case TIME_CAPSULE_ERR_SHINY, TimeCapsule_EventScript_Timeout
 	goto TimeCapsule_EventScript_Abort
 	end
 
@@ -131,26 +162,31 @@ TimeCapsule_EventScript_TakeSeat::
 
 TimeCapsule_EventScript_BadSpecies::
 	special TimeCapsule_CloseLink
+TimeCapsule_EventScript_PreflightBadSpecies::
 	msgbox TimeCapsule_Text_RejectSpecies, MSGBOX_DEFAULT
 	goto TimeCapsule_EventScript_Abort
 
 TimeCapsule_EventScript_BadMove::
 	special TimeCapsule_CloseLink
+TimeCapsule_EventScript_PreflightBadMove::
 	msgbox TimeCapsule_Text_RejectMove, MSGBOX_DEFAULT
 	goto TimeCapsule_EventScript_Abort
 
 TimeCapsule_EventScript_BadMail::
 	special TimeCapsule_CloseLink
+TimeCapsule_EventScript_PreflightBadMail::
 	msgbox TimeCapsule_Text_RejectMail, MSGBOX_DEFAULT
 	goto TimeCapsule_EventScript_Abort
 
 TimeCapsule_EventScript_BadEgg::
 	special TimeCapsule_CloseLink
+TimeCapsule_EventScript_PreflightBadEgg::
 	msgbox TimeCapsule_Text_RejectEgg, MSGBOX_DEFAULT
 	goto TimeCapsule_EventScript_Abort
 
 TimeCapsule_EventScript_BadShiny::
 	special TimeCapsule_CloseLink
+TimeCapsule_EventScript_PreflightBadShiny::
 	msgbox TimeCapsule_Text_RejectShiny, MSGBOX_DEFAULT
 	goto TimeCapsule_EventScript_Abort
 

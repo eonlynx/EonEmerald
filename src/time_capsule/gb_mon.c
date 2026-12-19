@@ -1042,12 +1042,12 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
         if (species == SPECIES_NONE)
             continue;
 
+        *arg1 = species; // set before any early reject so the message names the mon
+
         // Regional/alternative forms have no Gen I/II equivalent; only the
         // default form of each species can be traded.
-        if (species != NationalPokedexNumToSpecies(national))
+        if (national == 0 || species != NationalPokedexNumToSpecies(national))
             return TIME_CAPSULE_ERR_SPECIES;
-
-        *arg1 = species;
 
         if (GetMonData(mon, MON_DATA_SANITY_IS_BAD_EGG))
             return TIME_CAPSULE_ERR_BAD_EGG;
@@ -1064,7 +1064,7 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
         }
         else
         {
-            if (national > GB_LAST_GEN2_SPECIES)
+            if (national <= 1 || national > GB_LAST_GEN2_SPECIES)
                 return TIME_CAPSULE_ERR_SPECIES;
         }
 

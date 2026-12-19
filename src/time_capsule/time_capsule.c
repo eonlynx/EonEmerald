@@ -74,6 +74,9 @@ static void Task_TimeCapsuleExchange(u8 taskId);
 static void Task_TimeCapsuleClose(u8 taskId);
 static void Task_TimeCapsuleWarp(u8 taskId);
 static void TimeCapsule_OnReturnToField(void);
+static bool8 IsPartyRejectError(u8 result);
+static void FillPartyRejectMessage(u8 gen);
+static void SetPartyCheckMessage(u8 result, u16 arg1, u16 arg2);
 
 // The GB link has to be serviced every frame for as long as the session is
 // alive, not only while a particular script step is waiting: Crystal runs its
@@ -219,6 +222,11 @@ static void Task_TimeCapsuleConfirm(u8 taskId)
     // the prompts; this task only drives the message box and the input.
     if (ProtocolFailed(&result))
     {
+        if (IsPartyRejectError(result))
+        {
+            gTimeCapsuleGeneration = GbProtocol_GetGeneration();
+            FillPartyRejectMessage(gTimeCapsuleGeneration);
+        }
         HideFieldMessageBox();
         FinishSession(taskId, result);
         return;
@@ -323,6 +331,11 @@ static void Task_TimeCapsuleConnect(u8 taskId)
 
     if (ProtocolFailed(&result))
     {
+        if (IsPartyRejectError(result))
+        {
+            gTimeCapsuleGeneration = GbProtocol_GetGeneration();
+            FillPartyRejectMessage(gTimeCapsuleGeneration);
+        }
         FinishSession(taskId, result);
         return;
     }
@@ -378,6 +391,11 @@ static void Task_TimeCapsuleExchange(u8 taskId)
 
     if (ProtocolFailed(&result))
     {
+        if (IsPartyRejectError(result))
+        {
+            gTimeCapsuleGeneration = GbProtocol_GetGeneration();
+            FillPartyRejectMessage(gTimeCapsuleGeneration);
+        }
         HideFieldMessageBox();
         FinishSession(taskId, result);
         return;
@@ -446,6 +464,54 @@ static void Task_TimeCapsuleClose(u8 taskId)
     }
 }
 
+static bool8 IsPartyRejectError(u8 result)
+{
+    return result == TIME_CAPSULE_ERR_SPECIES || result == TIME_CAPSULE_ERR_MOVE
+        || result == TIME_CAPSULE_ERR_MAIL || result == TIME_CAPSULE_ERR_EGG
+        || result == TIME_CAPSULE_ERR_SHINY || result == TIME_CAPSULE_ERR_BAD_EGG;
+}
+
+static void SetPartyCheckMessage(u8 result, u16 arg1, u16 arg2)
+{
+    if (IsPartyRejectError(result))
+    {
+        if (arg1 != 0)
+            StringCopy(gStringVar1, GetSpeciesName(arg1));
+        if (arg2 != 0)
+            StringCopy(gStringVar2, GetMoveName(arg2));
+    }
+}
+
+static void FillPartyRejectMessage(u8 gen)
+{
+    u16 arg1 = 0;
+    u16 arg2 = 0;
+    u8 result = GbConvert_CheckParty(gen, &arg1, &arg2);
+
+    SetPartyCheckMessage(result, arg1, arg2);
+}
+
+// Runs before any link traffic: the generation is not known yet, so validate
+// against the more permissive Gen II profile. Anything that cannot exist in
+// either Gen I or Gen II (Hoenn forms/species, mail, impossible shinies, no
+// valid move...) is rejected at the attendant before the GB is even contacted.
+// This prevents an invalid party from being serialized into the initial party
+// block and appearing truncated (for example species 373 -> 0x75 = Seadra).
+void TimeCapsule_CheckPartyPreflight(void)
+{
+    u16 arg1 = 0;
+    u16 arg2 = 0;
+    u8 result = GbConvert_CheckParty(TIME_CAPSULE_GEN_2, &arg1, &arg2);
+
+    gSpecialVar_Result = result;
+    SetPartyCheckMessage(result, arg1, arg2);
+
+#if TIME_CAPSULE_DEBUG_LOG
+    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC preflight: result=%u mon=%u move=%u",
+                     result, arg1, arg2);
+#endif
+}
+
 void TimeCapsule_CheckParty(void)
 {
     u16 arg1 = 0;
@@ -453,15 +519,7 @@ void TimeCapsule_CheckParty(void)
     u8 result = GbConvert_CheckParty(gTimeCapsuleGeneration, &arg1, &arg2);
 
     gSpecialVar_Result = result;
-    if (result == TIME_CAPSULE_ERR_SPECIES || result == TIME_CAPSULE_ERR_MOVE
-     || result == TIME_CAPSULE_ERR_MAIL || result == TIME_CAPSULE_ERR_EGG
-     || result == TIME_CAPSULE_ERR_SHINY || result == TIME_CAPSULE_ERR_BAD_EGG)
-    {
-        if (arg1 != 0)
-            StringCopy(gStringVar1, GetSpeciesName(arg1));
-        if (arg2 != 0)
-            StringCopy(gStringVar2, GetMoveName(arg2));
-    }
+    SetPartyCheckMessage(result, arg1, arg2);
 
 #if TIME_CAPSULE_DEBUG_LOG
     DebugPrintfLevel(MGBA_LOG_DEBUG, "TC party: result=%u mon=%u move=%u",

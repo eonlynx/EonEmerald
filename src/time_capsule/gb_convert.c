@@ -165,13 +165,29 @@ static u16 BuildPartyData(u8 gen, u8 *party, struct Pokemon *mons, u8 count)
             struct Pokemon *mon = &mons[i];
             // The Gen I/II games use the National Dex number, the expansion's
             // MON_DATA_SPECIES is the internal SPECIES_* constant.
-            u16 species = SpeciesToNationalPokedexNum(GetMonData(mon, MON_DATA_SPECIES));
+            u16 species = GetMonData(mon, MON_DATA_SPECIES);
+            u16 national = SpeciesToNationalPokedexNum(species);
             bool8 isEgg = GetMonData(mon, MON_DATA_IS_EGG);
 
-            if (gen == 1)
-                party[12 + i] = gNatToGen1Species[species];
+            if (species == SPECIES_NONE || national == 0)
+            {
+                party[12 + i] = GB_NO_MON;
+            }
+            else if (gen == 1)
+            {
+                if (isEgg || national > GB_LAST_GEN1_SPECIES
+                 || gNatToGen1Species[national] == 0)
+                    party[12 + i] = GB_NO_MON;
+                else
+                    party[12 + i] = gNatToGen1Species[national];
+            }
             else
-                party[12 + i] = isEgg ? GB_GEN2_EGG_INDEX : species;
+            {
+                if (national > GB_LAST_GEN2_SPECIES)
+                    party[12 + i] = GB_NO_MON;
+                else
+                    party[12 + i] = isEgg ? GB_GEN2_EGG_INDEX : (u8)national;
+            }
         }
     }
     party[18] = 0xFF;
@@ -193,7 +209,12 @@ static u16 BuildPartyData(u8 gen, u8 *party, struct Pokemon *mons, u8 count)
             else
                 ok = GbMon_BuildGen2(mon, monData);
             if (!ok)
+            {
+                // Never advertise a header that could not be serialized: the
+                // old truncation turned Salamence (373) into 0x75 (Seadra).
+                party[12 + i] = GB_NO_MON;
                 memset(monData, 0, monSize);
+            }
         }
 
         if (i < count)
@@ -225,6 +246,12 @@ static u16 BuildTradeBlock(u8 gen, u8 room, struct Pokemon *mons, u8 count, u8 *
     u8 *patch;
 
     memset(out, 0, GB_BLOCK_TRADE_GEN2);
+
+    // Defense in depth: the protocol validates when the generation is first
+    // detected, before any block can be streamed.  Never serialize an invalid
+    // party into a wire block (species are single bytes on the GB side).
+    if (GbConvert_CheckParty(gen, NULL, NULL) != TIME_CAPSULE_OK)
+        return 0;
 
     for (i = 0; i < GB_RN_PREAMBLE_SIZE; i++)
         out[i] = 0xFD;

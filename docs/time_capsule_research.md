@@ -1324,20 +1324,31 @@ TimeCapsule_EventScript_Battle::
     goto TimeCapsule_EventScript_Abort
 
 TimeCapsule_EventScript_Connect::
+    special TimeCapsule_CheckPartyPreflight
+    switch VAR_RESULT
+    case TIME_CAPSULE_OK, TimeCapsule_EventScript_SaveAndConnect
+    case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+    case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
+    case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
+    case TIME_CAPSULE_ERR_SHINY, TimeCapsule_EventScript_PreflightBadShiny
+    goto TimeCapsule_EventScript_PreflightBadSpecies
+    end
+
+TimeCapsule_EventScript_SaveAndConnect::
     call Common_EventScript_SaveGame
     goto_if_eq VAR_RESULT, 0, TimeCapsule_EventScript_Abort
     message gText_PleaseWaitForLink
     waitmessage
     special TimeCapsule_TryConnect          @ waitstate
     switch VAR_RESULT
-    case TIME_CAPSULE_OK, TimeCapsule_EventScript_EnterRoom
+    case TIME_CAPSULE_LINK_ESTABLISHED, TimeCapsule_EventScript_Confirm
     case TIME_CAPSULE_ERR_NO_LINK, TimeCapsule_EventScript_NoLink
     case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
     case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
-    case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_BadSpecies
-    case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_BadMove
-    case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_BadMail
-    case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_BadEgg
+    case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_PreflightBadSpecies
+    case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+    case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
+    case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
     goto TimeCapsule_EventScript_Abort
     end
 
@@ -1375,20 +1386,35 @@ TimeCapsule_EventScript_EnterRoom::
 1. welcome + service selection (`message`/`waitmessage`/`delay 28`, like the
    Cable Club welcome);
 2. party requirement (`CableClub_Text_NeedTwoMonsToTrade`);
-3. save;
-4. `gText_PleaseWaitForLink` (“Please wait. … … B Button: Cancel”) while the
+3. **pre-flight party compatibility check** (`TimeCapsule_CheckPartyPreflight`)
+   before saving or opening the link.  Since the partner generation is not
+   known yet, the party is validated against the more permissive Gen II
+   profile; anything that cannot exist in either generation (for example
+   Salamence, species 373) is rejected with the same message used inside the
+   room.  This is essential because the initial Gen I/II party block is built
+   as soon as the generation is detected and is sent *before* the in-room check
+   would run; serializing species 373 into the one-byte Gen II species list
+   truncated it to `0x75` (Seadra), so Crystal showed a fake Seadra in its
+   trade menu while the GBA later rejected it.  The protocol repeats the check
+   when the generation is first detected (Gen I is stricter: no Gen II
+   species, no Gen II moves, no Eggs), and the block builder refuses to emit
+   an invalid party as defense in depth;
+4. save;
+5. `gText_PleaseWaitForLink` (“Please wait. … … B Button: Cancel”) while the
    generation is detected and the GB picks its room;
-5. **after the link is established** (room byte `0xD1/0xD2` or `0xD4/0xD5`
+6. **after the link is established** (room byte `0xD1/0xD2` or `0xD4/0xD5`
    received), `gText_ConfirmLinkWhenPlayersReady` (`A Button: Confirm` /
    `B Button: Cancel`);
-6. `gText_ConfirmStartLinkWithXPlayers` with 2 players (the GBA + the other
+7. `gText_ConfirmStartLinkWithXPlayers` with 2 players (the GBA + the other
    game);
-7. `CableClub_Text_PleaseEnter` and the warp into the trade room (both games
+8. `CableClub_Text_PleaseEnter` and the warp into the trade room (both games
    are in their trade room from this point on);
-8. in the room, at a chair, `gText_PleaseWaitForLink` (the same text the
+9. in the room, at a chair, `gText_PleaseWaitForLink` (the same text the
    vanilla Cable Club shows while the player takes a seat) while the party
    block is received (`B Button: Cancel`); the sprite turns towards the
-   machine; on success the trade menu opens;
+   machine; on success the trade menu opens; the in-room
+   `TimeCapsule_CheckParty` remains as a final generation-specific sanity
+   check;
 9. the friend of the other game is already sitting at the other console when
    the player enters the room (`CableClub_EventScript_TooBusyToNotice`);
 10. on no link, `CableClub_Text_OtherTrainerNotReady`;

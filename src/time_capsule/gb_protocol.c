@@ -263,6 +263,7 @@ static EWRAM_DATA bool8 sExitPeerActive;
 static EWRAM_DATA u8 sExitIdleFrames;
 
 static void SetError(u8 error);
+static bool8 TcPartyCanTrade(u8 gen);
 static void BeginExit(u8 exitValue);
 static void FinishExit(void);
 static bool8 TcParseReceivedBlock(void);
@@ -1316,6 +1317,22 @@ static void SetError(u8 error)
     sFrameCounter = 0;
 }
 
+// The party is validated as soon as the generation is known, before the
+// protocol can reach the start-trade/block-transfer phases.  A rejected party
+// therefore never sends a truncated species byte (Salamence 373 -> 0x75 =
+// Seadra) to the GB trade menu.
+static bool8 TcPartyCanTrade(u8 gen)
+{
+    u8 result = GbConvert_CheckParty(gen, NULL, NULL);
+
+    if (result != TIME_CAPSULE_OK)
+    {
+        SetError(result);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static void BeginExit(u8 exitValue)
 {
     sExitValue = exitValue;
@@ -1352,6 +1369,8 @@ static void ProcessByteInner(u8 byte)
         {
             sGen = TIME_CAPSULE_GEN_1;
             sResult = TIME_CAPSULE_OK;
+            if (!TcPartyCanTrade(TIME_CAPSULE_GEN_1))
+                break;
             SetTx(0x60);
             sState = GB_STATE_GEN1_SYNC;
             sFrameCounter = 0;
@@ -1360,6 +1379,8 @@ static void ProcessByteInner(u8 byte)
         {
             sGen = TIME_CAPSULE_GEN_1;
             sResult = TIME_CAPSULE_OK;
+            if (!TcPartyCanTrade(TIME_CAPSULE_GEN_1))
+                break;
             sLinkEstablished = TRUE;
             SetTx(byte);
             sState = GB_STATE_GEN1_ROOM_WAIT;
@@ -1377,6 +1398,8 @@ static void ProcessByteInner(u8 byte)
             // state machine drives the link.
             sGen = TIME_CAPSULE_GEN_2;
             sResult = TIME_CAPSULE_OK;
+            if (!TcPartyCanTrade(TIME_CAPSULE_GEN_2))
+                break;
             sState = GB_STATE_GEN2;
             sStartState = TC_START_UNK;
             sBufferCounter = 0;
