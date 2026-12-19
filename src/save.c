@@ -94,6 +94,7 @@ COMMON_DATA u32 gSaveCounter = 0;
 COMMON_DATA struct SaveSector *gReadWriteSector = NULL; // Pointer to a buffer for reading/writing a sector
 COMMON_DATA u16 gIncrementalSectorId = 0;
 COMMON_DATA u16 gSaveFileStatus = 0;
+COMMON_DATA bool8 gSaveWasMigratedFromVanilla = FALSE;
 COMMON_DATA MainCallback gGameContinueCallback = NULL;
 COMMON_DATA struct SaveSectorLocation gRamSaveSectorLocations[NUM_SECTORS_PER_SLOT] = {0};
 COMMON_DATA u16 gSaveAttemptStatus = 0;
@@ -476,6 +477,8 @@ static u8 WriteSectorSignatureByte(u16 sectorId, const struct SaveSectorLocation
 static u8 TryLoadSaveSlot(u16 sectorId, struct SaveSectorLocation *locations)
 {
     u8 status;
+
+    gSaveWasMigratedFromVanilla = FALSE;
     gReadWriteSector = &gSaveDataBuffer;
     if (sectorId != FULL_SAVE_SLOT)
     {
@@ -488,9 +491,14 @@ static u8 TryLoadSaveSlot(u16 sectorId, struct SaveSectorLocation *locations)
         if (status == SAVE_STATUS_OK)
         {
             if (sSaveIsVanillaFormat)
+            {
                 LoadVanillaSaveSlotData();
+                gSaveWasMigratedFromVanilla = TRUE;
+            }
             else
+            {
                 CopySaveSlotData(FULL_SAVE_SLOT, locations);
+            }
         }
     }
 
@@ -650,7 +658,6 @@ static u8 GetVanillaSaveValidStatus(void)
     u8 status[2];
     bool8 anyValid = FALSE;
     u32 bestCounter = 0;
-    u16 bestSlot = 0;
     u16 bestRotation = 0;
 
     for (slot = 0; slot < NUM_SAVE_SLOTS; slot++)
@@ -694,7 +701,6 @@ static u8 GetVanillaSaveValidStatus(void)
         {
             anyValid = TRUE;
             bestCounter = ctr;
-            bestSlot = slot;
             bestRotation = rotation;
         }
     }

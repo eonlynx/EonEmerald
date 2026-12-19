@@ -185,6 +185,8 @@ static void Task_MainMenuCheckSaveFile(u8);
 static void Task_MainMenuCheckBattery(u8);
 static void Task_WaitForSaveFileErrorWindow(u8);
 static void CreateMainMenuErrorWindow(const u8 *);
+static void Task_WaitForVanillaSaveWelcome(u8);
+static void CreateMainMenuVanillaSaveWelcomeWindow(void);
 static void ClearMainMenuWindowTilemap(const struct WindowTemplate *);
 static void Task_DisplayMainMenu(u8);
 static void Task_WaitForBatteryDryErrorWindow(u8);
@@ -269,6 +271,16 @@ static const u16 sBirchSpeechBgGradientPal[] = INCGFX_U16("graphics/birch_speech
 
 static const u8 gText_SaveFileCorrupted[] = _("The save file is corrupted. The\nprevious save file will be loaded.");
 static const u8 gText_SaveFileErased[] = _("The save file has been erased\ndue to corruption or damage.");
+static const u8 gText_VanillaSaveWelcome[] = _(
+    "{COLOR GREEN}Welcome to Pokémon Eon Emerald!\n"
+    "{COLOR DARK_GRAY}Your Pokémon Emerald save is\n"
+    "100% compatible! We hope you\n"
+    "enjoy the new features and\n"
+    "surprises Eon Emerald has in\n"
+    "store, including the Time Capsule.\n"
+    "\n"
+    "Press A to continue.");
+static const u8 sVanillaSaveWelcomeTextColors[3] = {TEXT_COLOR_TRANSPARENT, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_LIGHT_GRAY};
 static const u8 gJPText_No1MSubCircuit[] = _("1Mサブきばんが ささっていません！");
 static const u8 gText_BatteryRunDry[] = _("The internal battery has run dry.\nThe game can be played.\pHowever, clock-based events will\nno longer occur.");
 static const u8 sText_ChallengeDisclaimer[] = _("What challenge are you\nexpecting?\p{COLOR RED}The following settings can be changed\nfrom the PC once you start the game.\lHowever, after starting the game, the\nnuzlocke, randomizer, difficulty and\lchallenge settings can only be made\neasier, not harder.");
@@ -401,6 +413,16 @@ static const struct WindowTemplate sWindowTemplates_MainMenu[] =
         .height = MENU_HEIGHT_ERROR,
         .paletteNum = 15,
         .baseBlock = 0x16D
+    },
+    // Vanilla save welcome window
+    {
+        .bg = 0,
+        .tilemapLeft = 3,
+        .tilemapTop = 2,
+        .width = 24,
+        .height = 16,
+        .paletteNum = 15,
+        .baseBlock = 1
     },
     DUMMY_WIN_TEMPLATE
 };
@@ -678,7 +700,16 @@ static void Task_MainMenuCheckSaveFile(u8 taskId)
             tMenuType = HAS_SAVED_GAME;
             if (IsMysteryGiftEnabled())
                 tMenuType++;
-            gTasks[taskId].func = Task_MainMenuCheckBattery;
+            if (gSaveWasMigratedFromVanilla)
+            {
+                gSaveWasMigratedFromVanilla = FALSE;
+                CreateMainMenuVanillaSaveWelcomeWindow();
+                gTasks[taskId].func = Task_WaitForVanillaSaveWelcome;
+            }
+            else
+            {
+                gTasks[taskId].func = Task_MainMenuCheckBattery;
+            }
             break;
         case SAVE_STATUS_CORRUPT:
             CreateMainMenuErrorWindow(gText_SaveFileErased);
@@ -732,6 +763,24 @@ static void Task_WaitForSaveFileErrorWindow(u8 taskId)
     {
         ClearWindowTilemap(7);
         ClearMainMenuWindowTilemap(&sWindowTemplates_MainMenu[7]);
+        gTasks[taskId].func = Task_MainMenuCheckBattery;
+    }
+}
+
+static void Task_WaitForVanillaSaveWelcome(u8 taskId)
+{
+    if (gTasks[taskId].data[2] < 30)
+    {
+        gTasks[taskId].data[2]++;
+        return;
+    }
+    if (JOY_NEW(A_BUTTON | B_BUTTON))
+    {
+        PlaySE(SE_SELECT);
+        ClearWindowTilemap(8);
+        ClearMainMenuWindowTilemap(&sWindowTemplates_MainMenu[8]);
+        LoadPalette(sMainMenuBgPal, BG_PLTT_ID(0), PLTT_SIZE_4BPP);
+        LoadPalette(sMainMenuTextPal, BG_PLTT_ID(15), PLTT_SIZE_4BPP);
         gTasks[taskId].func = Task_MainMenuCheckBattery;
     }
 }
@@ -2263,6 +2312,21 @@ static void CreateMainMenuErrorWindow(const u8 *str)
     DrawMainMenuWindowBorder(&sWindowTemplates_MainMenu[7], MAIN_MENU_BORDER_TILE);
     SetGpuReg(REG_OFFSET_WIN0H, WIN_RANGE(9, DISPLAY_WIDTH - 9));
     SetGpuReg(REG_OFFSET_WIN0V, WIN_RANGE(113, DISPLAY_HEIGHT - 1));
+}
+
+static void CreateMainMenuVanillaSaveWelcomeWindow(void)
+{
+    u16 backdropColor = RGB(17, 18, 31);
+
+    LoadBgTiles(0, gTextWindowFrame1_Gfx, 0x120, 0x214);
+    LoadPalette(gTextWindowFrame1_Pal, BG_PLTT_ID(14), PLTT_SIZE_4BPP);
+    LoadPalette(gStandardMenuPalette, BG_PLTT_ID(15), PLTT_SIZE_4BPP);
+    LoadPalette(&backdropColor, BG_PLTT_ID(0), PLTT_SIZEOF(1));
+    SetGpuReg(REG_OFFSET_BLDCNT, 0);
+    SetGpuReg(REG_OFFSET_BLDALPHA, 0);
+    SetGpuReg(REG_OFFSET_BLDY, 0);
+    DrawStdFrameWithCustomTileAndPalette(8, TRUE, 0x214, 0xE);
+    AddTextPrinterParameterized4(8, FONT_NORMAL, 8, 1, 0, 0, sVanillaSaveWelcomeTextColors, 0, gText_VanillaSaveWelcome);
 }
 
 static void MainMenu_FormatSavegameText(void)
