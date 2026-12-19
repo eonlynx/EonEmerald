@@ -38,11 +38,18 @@ OneIsland_House2_EventScript_Lass::
 	
 OneIsland_KindleRoad_EmberSpa_EventScript_SpaHeal::
 	lockall
+	specialvar VAR_RESULT, IsPokecenterChallengeActivated
+	goto_if_eq VAR_RESULT, TRUE, OneIsland_KindleRoad_EmberSpa_EventScript_SpaHeal_Blocked
 	fadescreen FADE_TO_WHITE
 	special HealPlayerParty
 	fadescreen FADE_FROM_WHITE
 	msgbox OneIsland_KindleRoad_EmberSpa_Text_WaterExquisiteFullyRefreshed
 	setvar VAR_TEMP_1, 1
+	releaseall
+	end
+
+OneIsland_KindleRoad_EmberSpa_EventScript_SpaHeal_Blocked::
+	msgbox gText_PkmnCenterChallenge_NoVisitsLeft, MSGBOX_DEFAULT
 	releaseall
 	end
 	

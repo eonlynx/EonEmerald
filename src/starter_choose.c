@@ -1,4 +1,6 @@
 #include "global.h"
+#include "challenge_menu.h"
+#include "randomizer.h"
 #include "bg.h"
 #include "data.h"
 #include "decompress.h"
@@ -346,12 +348,108 @@ static const struct SpriteTemplate sSpriteTemplate_StarterCircle =
     .callback = SpriteCB_StarterPokemon
 };
 
+static u16 sOneTypeChallengeStarters[STARTER_MON_COUNT];
+
+#define SPECIES_BITMAP_SIZE   ((NUM_SPECIES + 8) / 8)
+#define SetSpeciesBit(map, s) ((map)[(s) / 8] |= 1 << ((s) % 8))
+#define GetSpeciesBit(map, s) ((map)[(s) / 8] & (1 << ((s) % 8)))
+
+// Fills every One Type Challenge starter slot in one pass.
+static void PickOneTypeChallengeStarters(void)
+{
+    u8 typeChallenge = gSaveBlock3Ptr->challengeSettings.tx_Challenges_OneTypeChallenge;
+    u8 hasPreEvolution[SPECIES_BITMAP_SIZE];
+    u16 candidates[64];
+    u16 count = 0;
+    u16 i, stride;
+
+    for (i = 0; i < ARRAY_COUNT(hasPreEvolution); i++)
+        hasPreEvolution[i] = 0;
+
+    // One pass to mark every species that something else evolves into.
+    for (i = 1; i < NUM_SPECIES; i++)
+    {
+        const struct Evolution *evos;
+        u32 k;
+
+        if (!IsSpeciesEnabled(i))
+            continue;
+
+        evos = GetSpeciesEvolutions(i);
+        if (evos == NULL)
+            continue;
+
+        for (k = 0; evos[k].method != EVOLUTIONS_END; k++)
+        {
+            u16 target = evos[k].targetSpecies;
+
+            if (target != SPECIES_NONE && target <= NUM_SPECIES)
+                SetSpeciesBit(hasPreEvolution, target);
+        }
+    }
+
+    for (i = 1; i < NUM_SPECIES && count < ARRAY_COUNT(candidates); i++)
+    {
+        const struct Evolution *evos;
+
+        if (!IsSpeciesEnabled(i))
+            continue;
+        // Alternate forms share a name and a sprite with their base form, so
+        // offering them would show the player the same mon in several balls.
+        if (GET_BASE_SPECIES_ID(i) != i)
+            continue;
+        if (GetSpeciesBit(hasPreEvolution, i))
+            continue;
+    #if RANDOMIZER_AVAILABLE
+        // Honour the randomizer's Gen 1-3 scope even when nothing else is
+        // being randomized, so a Gen 1-3 game doesn't hand out a Gen 6 starter.
+        if (!IsSpeciesInGenScope(i))
+            continue;
+    #endif
+
+        evos = GetSpeciesEvolutions(i);
+        if (evos == NULL || evos[0].method == EVOLUTIONS_END)
+            continue;
+        // Checked last: walking the evolution line is the expensive test.
+        if (!DoesSpeciesPassOneTypeChallenge(i))
+            continue;
+
+        candidates[count++] = i;
+    }
+
+    // Spread the picks out so the balls aren't three neighbours in the dex.
+    stride = (count >= STARTER_MON_COUNT) ? count / STARTER_MON_COUNT : 1;
+
+    for (i = 0; i < STARTER_MON_COUNT; i++)
+    {
+        if (count == 0)
+            sOneTypeChallengeStarters[i] = (typeChallenge == TYPE_DRAGON) ? SPECIES_DRATINI : sStarterMon[i];
+        else
+            sOneTypeChallengeStarters[i] = candidates[(gSaveBlock2Ptr->playerTrainerId[0] + i * stride) % count];
+    }
+}
+
 // .text
 u16 GetStarterPokemon(u16 chosenStarterId)
 {
-    if (chosenStarterId > STARTER_MON_COUNT)
+    u16 species;
+
+    if (chosenStarterId >= STARTER_MON_COUNT)
         chosenStarterId = 0;
-    return sStarterMon[chosenStarterId];
+
+    if (IsOneTypeChallengeActive())
+    {
+        if (sOneTypeChallengeStarters[0] == SPECIES_NONE)
+            PickOneTypeChallengeStarters();
+        return sOneTypeChallengeStarters[chosenStarterId];
+    }
+
+    species = sStarterMon[chosenStarterId];
+#if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_STARTER_AND_GIFT_MON))
+        species = RandomizeMon(RANDOMIZER_REASON_STARTER_AND_GIFT_MON, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), GetRandomizerSeed() ^ species, species);
+#endif
+    return species;
 }
 
 static void VblankCB_StarterChoose(void)

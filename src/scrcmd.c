@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "frontier_util.h"
 #include "battle_setup.h"
 #include "battle_util.h"
@@ -2314,7 +2315,7 @@ bool8 ScrCmd_checkfieldmove(struct ScriptContext *ctx)
         return FALSE;
 
     move = FieldMove_GetMoveId(fieldMove);
-    for (u32 i = 0; i < PARTY_SIZE; i++)
+    for (u32 i = 0; i < GetMaxPartySize(); i++)
     {
         enum Species species = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES);
         if (!species)
@@ -2324,6 +2325,47 @@ bool8 ScrCmd_checkfieldmove(struct ScriptContext *ctx)
             gSpecialVar_Result = i;
             gSpecialVar_0x8004 = species;
             break;
+        }
+    }
+    if (gSpecialVar_Result == PARTY_SIZE)
+    {
+        u16 itemId = GetTMHMItemIdFromMoveId(move);
+        if (itemId != ITEM_NONE && CheckBagHasItem(itemId, 1))
+        {
+            for (u32 i = 0; i < GetMaxPartySize(); i++)
+            {
+                enum Species species = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES);
+                if (!species)
+                    break;
+                if (!GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_IS_EGG) && CanLearnTeachableMove(species, move))
+                {
+                    gSpecialVar_Result = i;
+                    gSpecialVar_0x8004 = species;
+                    break;
+                }
+            }
+        }
+    }
+    if (gSpecialVar_Result == PARTY_SIZE && HMsOverwriteOptionActive())
+    {
+        // No party mon knows the move or can learn it, which a challenge run (mono-type,
+        // randomized moves, etc.) can make permanent. Owning the TM/HM is enough: let the first
+        // non-egg mon use it regardless of its learnset.
+        enum Item itemId = GetTMHMItemIdFromMoveId(move);
+        if (itemId != ITEM_NONE && CheckBagHasItem(itemId, 1))
+        {
+            for (u32 i = 0; i < GetMaxPartySize(); i++)
+            {
+                enum Species species = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES);
+                if (!species)
+                    break;
+                if (!GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_IS_EGG))
+                {
+                    gSpecialVar_Result = i;
+                    gSpecialVar_0x8004 = species;
+                    break;
+                }
+            }
         }
     }
 

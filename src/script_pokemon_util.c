@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "battle.h"
 #include "battle_gfx_sfx_util.h"
 #include "berry.h"
@@ -12,6 +13,7 @@
 #include "link.h"
 #include "link_rfu.h"
 #include "main.h"
+#include "nuzlocke.h"
 #include "menu.h"
 #include "overworld.h"
 #include "ow_abilities.h"
@@ -21,6 +23,7 @@
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "random.h"
+#include "randomizer.h"
 #include "random_mon_generation.h"
 #include "script.h"
 #include "sprite.h"
@@ -69,9 +72,25 @@ u8 ScriptGiveEgg(enum Species species)
     struct Pokemon mon;
     u8 isEgg;
 
+    #if RANDOMIZER_AVAILABLE == TRUE
+    if (RandomizerFeatureEnabled(RANDOMIZE_EGG_MON))
+        species = RandomizeMon(RANDOMIZER_REASON_EGG, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), GetRandomizerSeed() ^ species, species);
+    #endif
+
     CreateEgg(&mon, species, TRUE);
     isEgg = TRUE;
     SetMonData(&mon, MON_DATA_IS_EGG, &isEgg);
+
+    // With a party limit of 1 the only party slot is always taken, and handing
+    // the Egg over would leave the player with a party of just an Egg. Send it
+    // straight to the PC instead of refusing the gift.
+    if (GetMaxPartySize() == 1)
+    {
+        SetMonData(&mon, MON_DATA_OT_NAME, gSaveBlock2Ptr->playerName);
+        SetMonData(&mon, MON_DATA_OT_GENDER, &gSaveBlock2Ptr->playerGender);
+        SetMonData(&mon, MON_DATA_OT_ID, gSaveBlock2Ptr->playerTrainerId);
+        return CopyMonToPC(&mon);
+    }
 
     return GiveCapturedMonToPlayer(&mon);
 }
@@ -124,6 +143,11 @@ void CreateScriptedWildMon(enum Species species, u8 level, enum Item item)
 {
     u8 heldItem[2];
 
+    #if RANDOMIZER_AVAILABLE == TRUE
+    if (RandomizerFeatureEnabled(RANDOMIZE_FIXED_MON))
+        species = RandomizeMon(RANDOMIZER_REASON_FIXED_ENCOUNTER, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), Random32(), species);
+    #endif
+
     ZeroEnemyPartyMons();
     u32 personality = GetMonPersonality(species,
         GetSynchronizedGender(STATIC_WILDMON_ORIGIN, species),
@@ -137,11 +161,20 @@ void CreateScriptedWildMon(enum Species species, u8 level, enum Item item)
         heldItem[1] = item >> 8;
         SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_HELD_ITEM, heldItem);
     }
+    SetNuzlockeChecks();
 }
 void CreateScriptedDoubleWildMon(enum Species species1, u8 level1, enum Item item1, enum Species species2, u8 level2, enum Item item2)
 {
     u8 heldItem1[2];
     u8 heldItem2[2];
+
+    #if RANDOMIZER_AVAILABLE == TRUE
+    if (RandomizerFeatureEnabled(RANDOMIZE_FIXED_MON))
+    {
+        species1 = RandomizeMon(RANDOMIZER_REASON_FIXED_ENCOUNTER, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), Random32(), species1);
+        species2 = RandomizeMon(RANDOMIZER_REASON_FIXED_ENCOUNTER, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), Random32(), species2);
+    }
+    #endif
 
     ZeroEnemyPartyMons();
     u32 personality = GetMonPersonality(species1,
@@ -169,6 +202,7 @@ void CreateScriptedDoubleWildMon(enum Species species1, u8 level1, enum Item ite
         heldItem2[1] = item2 >> 8;
         SetMonData(&gParties[B_TRAINER_OPPONENT_A][1], MON_DATA_HELD_ITEM, heldItem2);
     }
+    SetNuzlockeChecks();
 }
 
 void ScriptSetMonMoveSlot(u8 monIndex, enum Move move, u8 slot)
@@ -463,6 +497,14 @@ void ScrCmd_createmon(struct ScriptContext *ctx)
     }
 
     monTemplate.ignoreTotalEvCheck = flags >> 26;
+
+#if RANDOMIZER_AVAILABLE
+    if (FlagGet(FLAG_SYS_POKEMON_GET))
+    {
+        if (RandomizerFeatureEnabled(RANDOMIZE_FIXED_MON))
+            monTemplate.species = RandomizeMon(RANDOMIZER_REASON_FIXED_ENCOUNTER, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), Random32(), monTemplate.species);
+    }
+#endif
 
     gSpecialVar_Result = ScriptGiveMonParameterized(side, slot, &monTemplate);
 }

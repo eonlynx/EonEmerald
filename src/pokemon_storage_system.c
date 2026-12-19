@@ -45,6 +45,8 @@
 #include "constants/songs.h"
 #include "constants/pokemon_icon.h"
 #include "chooseboxmon.h"
+#include "challenge_menu.h"
+#include "nuzlocke.h"
 #include "party_menu.h"
 
 /*
@@ -109,6 +111,8 @@ enum {
     MSG_ITEM_IS_HELD,
     MSG_CHANGED_TO_ITEM,
     MSG_CANT_STORE_MAIL,
+    MSG_NUZLOCKE_FAINTED,
+    MSG_ONE_TYPE_BLOCKED,
 };
 
 // IDs for how to resolve variables in the above messages
@@ -1079,7 +1083,53 @@ static const struct StorageMessage sMessages[] =
     [MSG_ITEM_IS_HELD]         = {COMPOUND_STRING("{DYNAMIC 0} is now held."),   MSG_VAR_ITEM_NAME},
     [MSG_CHANGED_TO_ITEM]      = {COMPOUND_STRING("Changed to {DYNAMIC 0}."),    MSG_VAR_ITEM_NAME},
     [MSG_CANT_STORE_MAIL]      = {COMPOUND_STRING("MAIL can't be stored!"),      MSG_VAR_NONE},
+    [MSG_NUZLOCKE_FAINTED]     = {COMPOUND_STRING("fainted in Nuzlocke!"),       MSG_VAR_NONE},
+    [MSG_ONE_TYPE_BLOCKED]     = {COMPOUND_STRING("Wrong type!"),                MSG_VAR_NONE},
 };
+
+static bool8 IsBoxMonNuzlockeDead(u8 boxId, u8 position)
+{
+    struct ChallengeSettings *cs = &gSaveBlock3Ptr->challengeSettings;
+
+    if (!cs->tx_Challenges_Nuzlocke && !cs->tx_Nuzlocke_EasyMode)
+        return FALSE;
+
+    return GetBoxMonDataAt(boxId, position, MON_DATA_HP) == 0
+        && !GetBoxMonDataAt(boxId, position, MON_DATA_IS_EGG);
+}
+
+static bool8 IsMovingMonNuzlockeDead(void)
+{
+    struct ChallengeSettings *cs = &gSaveBlock3Ptr->challengeSettings;
+
+    if (!cs->tx_Challenges_Nuzlocke && !cs->tx_Nuzlocke_EasyMode)
+        return FALSE;
+    if (!sIsMonBeingMoved)
+        return FALSE;
+
+    return GetMonData(&sStorage->movingMon, MON_DATA_HP) == 0
+        && !GetMonData(&sStorage->movingMon, MON_DATA_IS_EGG);
+}
+
+// The One Type Challenge sends off-type mon to the PC rather than the party.
+// Without these the player could just withdraw them again.
+static bool8 IsBoxMonOffType(u8 boxId, u8 position)
+{
+    u16 species = GetBoxMonDataAt(boxId, position, MON_DATA_SPECIES);
+
+    if (species == SPECIES_NONE)
+        return FALSE;
+
+    return !DoesSpeciesPassOneTypeChallenge(species);
+}
+
+static bool8 IsMovingMonOffType(void)
+{
+    if (!sIsMonBeingMoved)
+        return FALSE;
+
+    return !DoesSpeciesPassOneTypeChallenge(GetMonData(&sStorage->movingMon, MON_DATA_SPECIES));
+}
 
 static const struct WindowTemplate sYesNoWindowTemplate =
 {
@@ -1436,7 +1486,7 @@ u8 CountPartyMons(void)
 {
     u16 i, count;
 
-    for (i = 0, count = 0; i < PARTY_SIZE; i++)
+    for (i = 0, count = 0; i < GetMaxPartySize(); i++)
     {
         if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) != SPECIES_NONE)
         {
@@ -1554,7 +1604,7 @@ static void Task_PCMainMenu(u8 taskId)
             DestroyTask(taskId);
             break;
         default:
-            if (task->tInput == OPTION_WITHDRAW && CountPartyMons() == PARTY_SIZE)
+            if (task->tInput == OPTION_WITHDRAW && CountPartyMons() == GetMaxPartySize())
             {
                 // Can't withdraw
                 FillWindowPixelBuffer(0, PIXEL_FILL(1));
@@ -2597,6 +2647,16 @@ static void Task_OnSelectedMon(u8 taskId)
             }
             break;
         case MENU_PLACE:
+            if (sIsMonBeingMoved && sCursorArea == CURSOR_AREA_IN_PARTY && IsMovingMonNuzlockeDead())
+            {
+                sStorage->state = 7;
+                break;
+            }
+            if (sIsMonBeingMoved && sCursorArea == CURSOR_AREA_IN_PARTY && IsMovingMonOffType())
+            {
+                sStorage->state = 8;
+                break;
+            }
             PlaySE(SE_SELECT);
             ClearBottomWindow();
             SetPokeStorageTask(Task_PlaceMon);
@@ -2605,6 +2665,14 @@ static void Task_OnSelectedMon(u8 taskId)
             if (!CanShiftMon())
             {
                 sStorage->state = 3;
+            }
+            else if (sIsMonBeingMoved && sCursorArea == CURSOR_AREA_IN_PARTY && IsMovingMonNuzlockeDead())
+            {
+                sStorage->state = 7;
+            }
+            else if (sIsMonBeingMoved && sCursorArea == CURSOR_AREA_IN_PARTY && IsMovingMonOffType())
+            {
+                sStorage->state = 8;
             }
             else
             {
@@ -2727,6 +2795,16 @@ static void Task_OnSelectedMon(u8 taskId)
             SetPokeStorageTask(Task_PokeStorageMain);
         }
         break;
+    case 7:
+        PlaySE(SE_FAILURE);
+        PrintMessage(MSG_NUZLOCKE_FAINTED);
+        sStorage->state = 6;
+        break;
+    case 8:
+        PlaySE(SE_FAILURE);
+        PrintMessage(MSG_ONE_TYPE_BLOCKED);
+        sStorage->state = 6;
+        break;
     }
 }
 
@@ -2793,9 +2871,21 @@ static void Task_WithdrawMon(u8 taskId)
     switch (sStorage->state)
     {
     case 0:
-        if (CalculatePlayerPartyCount() == PARTY_SIZE)
+        if (CalculatePlayerPartyCount() == GetMaxPartySize())
         {
             PrintMessage(MSG_PARTY_FULL);
+            sStorage->state = 1;
+        }
+        else if (IsMovingMonNuzlockeDead()
+              || (!sIsMonBeingMoved && IsBoxMonNuzlockeDead(StorageGetCurrentBox(), sCursorPosition)))
+        {
+            PrintMessage(MSG_NUZLOCKE_FAINTED);
+            sStorage->state = 1;
+        }
+        else if (IsMovingMonOffType()
+              || (!sIsMonBeingMoved && IsBoxMonOffType(StorageGetCurrentBox(), sCursorPosition)))
+        {
+            PrintMessage(MSG_ONE_TYPE_BLOCKED);
             sStorage->state = 1;
         }
         else
@@ -4465,6 +4555,15 @@ static bool32 ShouldBoxmonSpriteBeTransparent(u32 boxId, u32 boxPosition)
     if (sStorage->boxOption == OPTION_SELECT_MON
      && IsBoxMonExcluded(GetBoxedMonPtr(boxId, boxPosition)))
         return TRUE;
+    if (IsNuzlockeActive() || IsNuzlockeEasyActive())
+    {
+        if ((sStorage->boxOption == OPTION_SELECT_MON
+        || sStorage->boxOption == OPTION_DEPOSIT
+        || sStorage->boxOption == OPTION_WITHDRAW
+        || sStorage->boxOption == OPTION_MOVE_MONS)
+        && IsBoxMonNuzlockeDead(boxId, boxPosition))
+            return TRUE;
+    }
     return FALSE;
 }
 
@@ -4771,6 +4870,18 @@ static void  CreatePartyMonSprite(u8 partyPosition, bool8 visible)
         if (partySprite != NULL && IsBoxMonExcluded(&(partyPokemon->box)))
             partySprite->oam.objMode = ST_OAM_OBJ_BLEND;
     }
+
+    if (IsNuzlockeActive() || IsNuzlockeEasyActive())
+    {
+        if (sStorage->boxOption == OPTION_SELECT_MON
+        || sStorage->boxOption == OPTION_DEPOSIT
+        || sStorage->boxOption == OPTION_WITHDRAW
+        || sStorage->boxOption == OPTION_MOVE_MONS)
+        {
+            if (GetMonData(partyPokemon, MON_DATA_HP) == 0 && GetMonData(partyPokemon, MON_DATA_IS_EGG) == FALSE)
+                partySprite->oam.objMode = ST_OAM_OBJ_BLEND;
+        }
+    }
 }
 
 static void CreatePartyMonsSprites(bool8 visible)
@@ -4822,6 +4933,23 @@ static void CreatePartyMonsSprites(bool8 visible)
         {
             if (sStorage->partySprites[i] != NULL && IsBoxMonExcluded(&(gParties[B_TRAINER_PLAYER][i].box)))
                 sStorage->partySprites[i]->oam.objMode = ST_OAM_OBJ_BLEND;
+        }
+    }
+
+    if (IsNuzlockeActive() || IsNuzlockeEasyActive())
+    {
+        if (sStorage->boxOption == OPTION_SELECT_MON
+        || sStorage->boxOption == OPTION_DEPOSIT
+        || sStorage->boxOption == OPTION_WITHDRAW
+        || sStorage->boxOption == OPTION_MOVE_MONS)
+        {
+            for (i = 0; i < PARTY_SIZE; i++)
+            {
+                if (sStorage->partySprites[i] != NULL
+                 && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_HP) == 0
+                 && GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_IS_EGG) == FALSE)
+                    sStorage->partySprites[i]->oam.objMode = ST_OAM_OBJ_BLEND;
+            }
         }
     }
 }
@@ -5907,7 +6035,7 @@ static void GetCursorCoordsByPos(u8 cursorArea, u8 cursorPosition, u16 *x, u16 *
             *x = 104;
             *y = 52;
         }
-        else if (cursorPosition == PARTY_SIZE)
+        else if (cursorPosition == GetMaxPartySize())
         {
             *x = 152;
             *y = 132;
@@ -6943,7 +7071,7 @@ static void TryRefreshDisplayMon(void)
         switch (sCursorArea)
         {
         case CURSOR_AREA_IN_PARTY:
-            if (sCursorPosition < PARTY_SIZE)
+            if (sCursorPosition < GetMaxPartySize())
             {
                 SetDisplayMonData(&gParties[B_TRAINER_PLAYER][sCursorPosition], MODE_PARTY);
                 break;
@@ -7462,14 +7590,14 @@ static u8 HandleInput_InParty(void)
         if (JOY_REPEAT(DPAD_UP))
         {
             if (--cursorPosition < 0)
-                cursorPosition = PARTY_SIZE;
+                cursorPosition = GetMaxPartySize();
             if (cursorPosition != sCursorPosition)
                 retVal = INPUT_MOVE_CURSOR;
             break;
         }
         else if (JOY_REPEAT(DPAD_DOWN))
         {
-            if (++cursorPosition > PARTY_SIZE)
+            if (++cursorPosition > GetMaxPartySize())
                 cursorPosition = 0;
             if (cursorPosition != sCursorPosition)
                 retVal = INPUT_MOVE_CURSOR;
@@ -7500,7 +7628,7 @@ static u8 HandleInput_InParty(void)
 
         if (JOY_NEW(A_BUTTON))
         {
-            if (sCursorPosition == PARTY_SIZE)
+            if (sCursorPosition == GetMaxPartySize())
             {
                 if (sStorage->boxOption == OPTION_DEPOSIT)
                     return INPUT_CLOSE_BOX;

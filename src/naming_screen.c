@@ -27,6 +27,7 @@
 #include "overworld.h"
 #include "walda_phrase.h"
 #include "main.h"
+#include "nuzlocke.h"
 #include "decompress.h"
 #include "constants/event_objects.h"
 #include "constants/rgb.h"
@@ -378,6 +379,7 @@ static u8 GetInputEvent(void);
 static void SetInputState(u8);
 static void DrawTextEntryBox(void);
 static u8 GetTextEntryPosition(void);
+static bool8 IsInputTextWhitespace(void);
 static void DeleteTextCharacter(void);
 static bool8 AddTextCharacter(void);
 static void BufferCharacter(u8);
@@ -1580,6 +1582,8 @@ static bool8 KeyboardKeyHandler_Backspace(u8 input)
 static bool8 KeyboardKeyHandler_OK(u8 input)
 {
     TryStartButtonFlash(BUTTON_OK, TRUE, FALSE);
+    if (IsNuzlockeNicknamingActive() && (sNamingScreen->templateNum == NAMING_SCREEN_CAUGHT_MON || sNamingScreen->templateNum == NAMING_SCREEN_NICKNAME) && (GetTextEntryPosition() == 0 || IsInputTextWhitespace()))
+        return FALSE;
     if (input == INPUT_A_BUTTON)
     {
         PlaySE(SE_SELECT);
@@ -1919,6 +1923,21 @@ static void BufferCharacter(u8 ch)
 {
     u8 index = GetTextEntryPosition();
     sNamingScreen->textBuffer[index] = ch;
+}
+
+static bool8 IsInputTextWhitespace(void)
+{
+    u8 i;
+
+    for (i = 0; i < sNamingScreen->template->maxChars; i++)
+    {
+        if (sNamingScreen->textBuffer[i] != CHAR_SPACE && sNamingScreen->textBuffer[i] != EOS)
+        {
+            return FALSE;
+        }
+    }
+
+    return TRUE;
 }
 
 static void SaveInputText(void)

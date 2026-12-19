@@ -1172,6 +1172,13 @@ struct MultichoiceListStruct
     u8 count;
 };
 
+static const struct MenuAction MultichoiceList_FlowerShop[] =
+{
+    {COMPOUND_STRING("DECORATIONS")},
+    {COMPOUND_STRING("NATURE MINTS")},
+    {gText_Exit},
+};
+
 static const struct MultichoiceListStruct sMultichoiceLists[] =
 {
     [MULTI_BRINEY_ON_DEWFORD]          = MULTICHOICE(MultichoiceList_BrineyOnDewford),
@@ -1338,6 +1345,7 @@ static const struct MultichoiceListStruct sMultichoiceLists[] =
     [MULTI_MINIGAME_DIFFICULTY]                        = MULTICHOICE(sMultichoiceList_MinigameDifficulty),
     [MULTI_MOSSDEEP_MINIGAME]                          = MULTICHOICE(sMultichoiceList_MossdeepMinigame),
     [MULTI_CABLE_CLUB_ROOMS]                           = MULTICHOICE(MultichoiceList_CableClubRooms),
+    [MULTI_FLOWER_SHOP_CHOICE]                         = MULTICHOICE(MultichoiceList_FlowerShop),
 };
 
 const u8 *const gStdStrings[] =
@@ -1399,6 +1407,7 @@ static const u8 *const sPCNameStrings[] =
     gText_SomeonesPC,
     gText_LanettesPC,
     gText_PlayersPC,
+    gText_Challenges,
     gText_LogOff,
 };
 

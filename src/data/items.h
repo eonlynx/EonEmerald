@@ -16279,6 +16279,22 @@ const struct ItemInfo gItemsInfo[] =
         .iconPalette = gItemIconPalette_ExpShare,
     },
 
+    [ITEM_INFINITE_RARE_CANDIES] =
+    {
+        .name = ITEM_NAME("RARECANDY BOX"),
+        .price = 0,
+        .description = COMPOUND_STRING(
+            "A box of Rare Candy\n"
+            "that never runs\n"
+            "out."),
+        .importance = 1,
+        .pocket = POCKET_KEY_ITEMS,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_InfiniteRareCandies,
+        .iconPic = gItemIcon_RareCandy,
+        .iconPalette = gItemIconPalette_RareCandy,
+    },
+
 };
 
 #undef ITEM_NAME

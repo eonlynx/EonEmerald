@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "achievements.h"
 #include "malloc.h"
 #include "battle.h"
@@ -562,7 +563,7 @@ static void CreateShedinja(enum Species preEvoSpecies, enum Species postEvoSpeci
     {
         if (evolutions[i].method == EVO_SPLIT_FROM_EVO
          && evolutions[i].param == postEvoSpecies
-         && gPartiesCount[B_TRAINER_PLAYER] < PARTY_SIZE
+         && gPartiesCount[B_TRAINER_PLAYER] < GetMaxPartySize()
          && DoesMonMeetAdditionalConditions(mon, evolutions[i].params, NULL, PARTY_SIZE, NULL, CHECK_EVO))
         {
             s32 j;

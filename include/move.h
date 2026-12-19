@@ -269,10 +269,7 @@ static inline const u8 *GetMoveDescription(enum Move moveId)
     return gMovesInfo[moveId].description;
 }
 
-static inline enum Type GetMoveType(enum Move moveId)
-{
-    return gMovesInfo[SanitizeMoveId(moveId)].type;
-}
+enum Type GetMoveType(enum Move moveId);
 
 static inline enum DamageCategory GetMoveCategory(enum Move moveId)
 {
@@ -861,6 +858,21 @@ static inline const u8 *GetMoveBattleScript(enum Move moveId)
         return gBattleMoveEffects[EFFECT_PLACEHOLDER].battleScript;
     }
     return gBattleMoveEffects[GetMoveEffect(moveId)].battleScript;
+}
+
+static inline bool32 GetMoveRandomizerInvalid(enum Move moveId)
+{
+    switch (SanitizeMoveId(moveId))
+    {
+    case MOVE_BLAZING_TORQUE:
+    case MOVE_WICKED_TORQUE:
+    case MOVE_NOXIOUS_TORQUE:
+    case MOVE_COMBAT_TORQUE:
+    case MOVE_MAGICAL_TORQUE:
+        return TRUE;
+    default:
+        return FALSE;
+    }
 }
 
 #endif // GUARD_MOVES_H

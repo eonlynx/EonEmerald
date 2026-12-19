@@ -49,3 +49,8 @@ gText_ThankYouForWaiting::
 
 gText_WeHopeToSeeYouAgain2::
 	.string "I hope to see you again!$"
+
+gText_PkmnCenterChallenge_NoVisitsLeft::
+	.string "Sorry, but you are playing with\n"
+	.string "the POKEMON CENTER challenge!\p"
+	.string "Good luck!{PAUSE_UNTIL_PRESS}$"

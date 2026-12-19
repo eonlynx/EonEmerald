@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "battle.h"
 #include "battle_arena.h"
 #include "battle_environment.h"
@@ -2371,19 +2372,22 @@ static enum CancelerResult CancelerMultihitMoves(struct BattleCalcValues *cv)
         gMultiHitCounter = 0;
         memset(gBattleStruct->beatUpSpecies, 0xFF, sizeof(gBattleStruct->beatUpSpecies));
 
-        for (i = 0; i < PARTY_SIZE; i++)
         {
-            enum Species species = GetMonData(&party[i], MON_DATA_SPECIES);
-            if (species != SPECIES_NONE
-             && GetMonData(&party[i], MON_DATA_HP)
-             && !GetMonData(&party[i], MON_DATA_IS_EGG)
-             && !GetMonData(&party[i], MON_DATA_STATUS))
+            u8 maxParty = (GetBattlerSide(cv->battlerAtk) == B_SIDE_PLAYER) ? GetMaxPartySize() : PARTY_SIZE;
+            for (i = 0; i < maxParty; i++)
             {
-                if (GetConfig(B_BEAT_UP) >= GEN_5)
-                    gBattleStruct->beatUpSpecies[gMultiHitCounter] = species;
-                else
-                    gBattleStruct->beatUpSpecies[gMultiHitCounter] = i;
-                gMultiHitCounter++;
+                enum Species species = GetMonData(&party[i], MON_DATA_SPECIES);
+                if (species != SPECIES_NONE
+                 && GetMonData(&party[i], MON_DATA_HP)
+                 && !GetMonData(&party[i], MON_DATA_IS_EGG)
+                 && !GetMonData(&party[i], MON_DATA_STATUS))
+                {
+                    if (GetConfig(B_BEAT_UP) >= GEN_5)
+                        gBattleStruct->beatUpSpecies[gMultiHitCounter] = species;
+                    else
+                        gBattleStruct->beatUpSpecies[gMultiHitCounter] = i;
+                    gMultiHitCounter++;
+                }
             }
         }
 

@@ -9,6 +9,8 @@
 #include "battle_setup.h"
 #include "battle_special.h"
 #include "battle_partner.h"
+#include "challenge_menu.h"
+#include "nuzlocke.h"
 #include "battle_tower.h"
 #include "battle_transition.h"
 #include "frontier_util.h"
@@ -340,6 +342,7 @@ static bool8 CheckSilphScopeInPokemonTower(u16 mapGroup, u16 mapNum)
 
 void BattleSetup_StartWildBattle(void)
 {
+    SetNuzlockeChecks();
     if (GetSafariZoneFlag())
         DoSafariBattle(CB2_EndSafariBattle);
     else if (CheckSilphScopeInPokemonTower(gSaveBlock1Ptr->location.mapGroup, gSaveBlock1Ptr->location.mapNum))
@@ -442,6 +445,12 @@ void DoStandardWildBattle_Debug(void)
 
 void BattleSetup_StartRoamerBattle(void)
 {
+    SetNuzlockeChecks();
+    // A roamer is a one-off encounter that happens to be standing on a route the
+    // player has usually already spent, so it never obeys the Nuzlocke zone flag.
+    // Only the One Type Challenge still applies.
+    NuzlockeIsCaptureBlocked = FALSE;
+    NuzlockeIsSpeciesClauseActive = FALSE;
     LockPlayerFieldControls();
     FreezeObjectEvents();
     StopPlayerAvatar();
@@ -2342,6 +2351,37 @@ void CreateNPCTrainerPartyFromTrainer(struct Pokemon *party, const struct Traine
         }
 #endif
     }
+
+    if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_TrainerScalingIVs)
+    {
+        u8 iv = GetCurrentTrainerIVs();
+        for (i = 0; i < monsCount; i++)
+        {
+            for (u32 j = 0; j < NUM_STATS; j++)
+                SetMonData(&party[i], MON_DATA_HP_IV + j, &iv);
+            CalculateMonStats(&party[i]);
+        }
+    }
+
+    if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_TrainerScalingEVs)
+    {
+        u8 ev = GetCurrentTrainerEVs();
+        for (i = 0; i < monsCount; i++)
+        {
+            SetMonData(&party[i], MON_DATA_HP_EV, &ev);
+            SetMonData(&party[i], MON_DATA_SPEED_EV, &ev);
+            if (GetMonData(&party[i], MON_DATA_ATK) > GetMonData(&party[i], MON_DATA_SPATK))
+                SetMonData(&party[i], MON_DATA_ATK_EV, &ev);
+            else
+                SetMonData(&party[i], MON_DATA_SPATK_EV, &ev);
+            if (GetMonData(&party[i], MON_DATA_DEF) > GetMonData(&party[i], MON_DATA_SPDEF))
+                SetMonData(&party[i], MON_DATA_DEF_EV, &ev);
+            else
+                SetMonData(&party[i], MON_DATA_SPDEF_EV, &ev);
+            CalculateMonStats(&party[i]);
+        }
+    }
+
     Free(trainerGen);
 }
 

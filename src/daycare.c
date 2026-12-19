@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "achievements.h"
 #include "pokemon.h"
 #include "battle.h"
@@ -345,10 +346,10 @@ static u16 TakeSelectedPokemonFromDaycare(struct DaycareMon *daycareMon)
         ApplyDaycareExperience(&pokemon);
     }
 
-    gParties[B_TRAINER_PLAYER][PARTY_SIZE - 1] = pokemon;
+    gParties[B_TRAINER_PLAYER][GetMaxPartySize() - 1] = pokemon;
     if (daycareMon->mail.message.itemId)
     {
-        GiveMailToMon(&gParties[B_TRAINER_PLAYER][PARTY_SIZE - 1], &daycareMon->mail.message);
+        GiveMailToMon(&gParties[B_TRAINER_PLAYER][GetMaxPartySize() - 1], &daycareMon->mail.message);
         ClearDaycareMonMail(&daycareMon->mail);
     }
 
@@ -1013,7 +1014,7 @@ static void _GiveEggFromDaycare(struct DayCare *daycare)
 
     isEgg = TRUE;
     SetMonData(&egg, MON_DATA_IS_EGG, &isEgg);
-    gParties[B_TRAINER_PLAYER][PARTY_SIZE - 1] = egg;
+    gParties[B_TRAINER_PLAYER][GetMaxPartySize() - 1] = egg;
     CompactPartySlots();
     CalculatePlayerPartyCount();
     RemoveEggFromDayCare(daycare);

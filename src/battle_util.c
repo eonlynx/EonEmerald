@@ -22,6 +22,7 @@
 #include "util.h"
 #include "battle_scripts.h"
 #include "random.h"
+#include "randomizer.h"
 #include "text.h"
 #include "safari_zone.h"
 #include "sound.h"
@@ -56,6 +57,9 @@ u32 GetMoveCategoryForSpecies(u32 move, u16 species)
     u8 moveType = GetMoveType(move);
 
     if (category == DAMAGE_CATEGORY_STATUS)
+        return category;
+
+    if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.optionStyle)
         return category;
 
     switch (GET_BASE_SPECIES_ID(species))
@@ -848,6 +852,12 @@ bool32 TryRunFromBattle(enum BattlerId battler)
             pyramidMultiplier = GetPyramidRunMultiplier();
             speedVar = (gBattleMons[battler].speed * pyramidMultiplier) / (gBattleMons[runningFromBattler].speed) + (gBattleStruct->runTries * 30);
             if (speedVar > (Random() & 0xFF))
+                effect = TRUE;
+        }
+        else if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Challenges_LessEscapes)
+        {
+            speedVar = (gBattleMons[battler].speed * 128) / (gBattleMons[runningFromBattler].speed) + (gBattleStruct->runTries * 30);
+            if (speedVar > (Random() & 512))
                 effect = TRUE;
         }
         else if (gBattleMons[battler].speed < gBattleMons[runningFromBattler].speed)
@@ -8358,7 +8368,8 @@ s32 GetAdjustedDamage(struct DamageContext *ctx, s32 damage)
     {
         enduredHit = TRUE;
     }
-    else if (GetConfig(B_STURDY) >= GEN_5 && ctx->abilities[ctx->battlerDef] == ABILITY_STURDY && IsBattlerAtMaxHp(ctx->battlerDef))
+    else if ((GetConfig(B_STURDY) >= GEN_5 || (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Mode_Sturdy == 1))
+     && ctx->abilities[ctx->battlerDef] == ABILITY_STURDY && IsBattlerAtMaxHp(ctx->battlerDef))
     {
         enduredHit = TRUE;
         RecordAbilityBattle(ctx->battlerDef, ABILITY_STURDY);
@@ -8727,6 +8738,10 @@ uq4_12_t GetOverworldTypeEffectiveness(struct Pokemon *mon, enum Type moveType)
 
 uq4_12_t GetTypeModifier(enum Type atkType, enum Type defType)
 {
+#if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_TYPE_EFFECTIVENESS))
+        atkType = RandomizeType(atkType);
+#endif
     if (B_FLAG_INVERSE_BATTLE != 0 && FlagGet(B_FLAG_INVERSE_BATTLE))
         return GetInverseTypeMultiplier(gTypeEffectivenessTable[atkType][defType]);
     return gTypeEffectivenessTable[atkType][defType];
@@ -9355,7 +9370,8 @@ enum DamageCategory GetBattleMoveCategory(enum Move move)
     if (GetMoveCategory(move) == DAMAGE_CATEGORY_STATUS)
         return DAMAGE_CATEGORY_STATUS;
 
-    if (B_PHYSICAL_SPECIAL_SPLIT < GEN_4)
+    if (B_PHYSICAL_SPECIAL_SPLIT < GEN_4
+     || (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.optionStyle == 1))
     {
         if (inBattle)
             return gTypesInfo[GetBattleMoveType(move)].damageCategory;

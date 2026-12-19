@@ -728,6 +728,7 @@ struct OriginalTrainerId
 
 extern u8 gPartiesCount[MAX_BATTLE_TRAINERS];
 extern struct Pokemon gParties[MAX_BATTLE_TRAINERS][PARTY_SIZE];
+extern struct Pokemon gPlayerPartyBackup[PARTY_SIZE];
 
 DEPRECATED("Use gParties[B_TRAINER_PLAYER] for player and gParties[B_TRAINER_PARTNER] for partner instead")
 extern struct Pokemon (*const gPlayerPartyPtr)[6];
@@ -861,6 +862,9 @@ u32 GetSpeciesBaseSpDefense(enum Species species);
 u32 GetSpeciesBaseSpeed(enum Species species);
 u32 GetSpeciesBaseStat(enum Species species, u32 statIndex);
 u32 GetSpeciesBaseStatTotal(enum Species species);
+extern const struct LevelUpMove *const gLevelUpLearnsets_Gen3[];
+extern const u16 *const gEggMoves_Gen3[];
+u32 GetShinyOdds(void);
 const struct LevelUpMove *GetSpeciesLevelUpLearnset(enum Species species);
 const u16 *GetSpeciesTeachableLearnset(enum Species species);
 const u16 *GetSpeciesEggMoves(enum Species species);

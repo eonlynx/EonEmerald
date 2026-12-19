@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "malloc.h"
 #include "battle.h"
 #include "battle_anim.h"
@@ -2973,22 +2974,60 @@ static void SetPartyMonSelectionActions(struct Pokemon *mons, u8 slotId, u8 acti
 static void SetPartyMonFieldSelectionActions(struct Pokemon *mons, u8 slotId)
 {
     u8 i, j;
+    bool32 hasFlyAlready = FALSE;
+    bool32 hasFlashAlready = FALSE;
+    u8 numFieldMoves = 0;
+    u8 maxFieldMoves = MAX_MON_MOVES;
 
     sPartyMenuInternal->numActions = 0;
     AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, MENU_SUMMARY);
 
-    // Add field moves to action list
-    for (i = 0; i < MAX_MON_MOVES; i++)
+    if (HMsOverwriteOptionActive())
     {
-        for (j = 0; j != FIELD_MOVES_COUNT; j++)
+        for (i = 0; i < MAX_MON_MOVES; i++)
         {
-            if (!FieldMove_IsVisible(j))
-                continue;
-
-            if (GetMonData(&mons[slotId], i + MON_DATA_MOVE1) == FieldMove_GetMoveId(j))
+            for (j = 0; j != FIELD_MOVES_COUNT; j++)
             {
-                AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, j + MENU_FIELD_MOVES);
-                break;
+                if (!FieldMove_IsVisible(j))
+                    continue;
+                if (GetMonData(&mons[slotId], i + MON_DATA_MOVE1) == FieldMove_GetMoveId(j) && numFieldMoves < maxFieldMoves)
+                {
+                    if (FieldMove_GetMoveId(j) == MOVE_FLY)
+                        hasFlyAlready = TRUE;
+                    if (FieldMove_GetMoveId(j) == MOVE_FLASH)
+                        hasFlashAlready = TRUE;
+                    AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, j + MENU_FIELD_MOVES);
+                    numFieldMoves++;
+                    break;
+                }
+            }
+        }
+        if (CheckBagHasItem(ITEM_HM02, 1) && numFieldMoves < maxFieldMoves && !hasFlyAlready && FieldMove_IsVisible(FIELD_MOVE_FLY))
+        {
+            AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, FIELD_MOVE_FLY + MENU_FIELD_MOVES);
+            numFieldMoves++;
+        }
+        if (CheckBagHasItem(ITEM_HM05, 1) && numFieldMoves < maxFieldMoves && !hasFlashAlready && FieldMove_IsVisible(FIELD_MOVE_FLASH))
+        {
+            AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, FIELD_MOVE_FLASH + MENU_FIELD_MOVES);
+            numFieldMoves++;
+        }
+    }
+    else
+    {
+        // Add field moves to action list
+        for (i = 0; i < MAX_MON_MOVES; i++)
+        {
+            for (j = 0; j != FIELD_MOVES_COUNT; j++)
+            {
+                if (!FieldMove_IsVisible(j))
+                    continue;
+
+                if (GetMonData(&mons[slotId], i + MON_DATA_MOVE1) == FieldMove_GetMoveId(j))
+                {
+                    AppendToList(sPartyMenuInternal->actions, &sPartyMenuInternal->numActions, j + MENU_FIELD_MOVES);
+                    break;
+                }
             }
         }
     }
@@ -5022,6 +5061,22 @@ void ItemUseCB_BattleChooseMove(u8 taskId, TaskFunc task)
     gTasks[taskId].func = Task_HandleWhichMoveInput;
 }
 
+static bool32 IsEVItem(enum Item item)
+{
+    switch (GetItemEffectType(item))
+    {
+    case ITEM_EFFECT_HP_EV:
+    case ITEM_EFFECT_ATK_EV:
+    case ITEM_EFFECT_DEF_EV:
+    case ITEM_EFFECT_SPEED_EV:
+    case ITEM_EFFECT_SPATK_EV:
+    case ITEM_EFFECT_SPDEF_EV:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 void ItemUseCB_Medicine(u8 taskId, TaskFunc task)
 {
     u16 hp = 0;
@@ -5034,6 +5089,10 @@ void ItemUseCB_Medicine(u8 taskId, TaskFunc task)
     u32 oldStatus = GetMonData(mon, MON_DATA_STATUS);
 
     if (NotUsingHPEVItemOnShedinja(mon, item) == FALSE)
+    {
+        cannotUse = TRUE;
+    }
+    else if (IsEVItem(item) && gSaveBlock3Ptr->challengeSettings.tx_Challenges_NoEVs && !FlagGet(FLAG_DEFEATED_RED))
     {
         cannotUse = TRUE;
     }
@@ -5976,7 +6035,7 @@ void ItemUseCB_RareCandy(u8 taskId, TaskFunc task)
     u8 holdEffectParam = GetItemHoldEffectParam(*itemPtr);
 
     sInitialLevel = GetMonData(mon, MON_DATA_LEVEL);
-    if (!(B_RARE_CANDY_CAP && sInitialLevel >= GetCurrentLevelCap()))
+    if (!((B_RARE_CANDY_CAP || gSaveBlock3Ptr->challengeSettings.tx_Challenges_LevelCap) && sInitialLevel >= GetCurrentLevelCap()))
     {
         BufferMonStatsToTaskData(mon, arrayPtr);
         cannotUseEffect = ExecuteTableBasedItemEffect(mon, *itemPtr, gPartyMenu.slotId, 0);
@@ -7478,7 +7537,7 @@ static bool8 GetBattleEntryEligibility(struct Pokemon *mon)
         return TRUE;
     default: // Battle Frontier
         species = GetMonData(mon, MON_DATA_SPECIES);
-        if (gSpeciesInfo[species].isFrontierBanned)
+        if (gSpeciesInfo[species].isFrontierBanned && !gSaveBlock3Ptr->challengeSettings.tx_Features_FrontierBans)
             return FALSE;
         return TRUE;
     }

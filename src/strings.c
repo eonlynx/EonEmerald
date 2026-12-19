@@ -419,6 +419,8 @@ const u8 gText_PkmnSkills[] = _("Pokémon Skills");
 const u8 gText_BattleMoves[] = _("Battle Moves");
 const u8 gText_ContestMoves[] = _("C0ntest Moves");
 const u8 gText_Info[] = _("Info");
+const u8 gText_Obtained999RareCandies[] = _("You obtained 999 RARE\nCANDIES!{PAUSE_UNTIL_PRESS}");
+const u8 gText_EggReadyToHatch_Nuzlocke[] = _("Ready to hatch, but blocked\nby Nuzlocke encounter!");
 const u8 gText_EggWillTakeALongTime[] = _("It looks like this egg will\ntake a long time to hatch.");
 const u8 gText_EggWillTakeSomeTime[] = _("What will hatch from this?\nIt will take some time.");
 const u8 gText_EggWillHatchSoon[] = _("It moves occasionally.\nIt should hatch soon.");
@@ -610,6 +612,7 @@ const u8 gText_LanettesPC[] = _("Lanette's PC");
 const u8 gText_PlayersPC[] = _("{PLAYER}'s PC");
 const u8 gText_HallOfFame[] = _("Hall Of Fame");
 const u8 gText_LogOff[] = _("Log Off");
+const u8 gText_Challenges[] = _("Challenges");
 const u8 gText_NormalRank[] = _("Normal Rank");
 const u8 gText_SuperRank[] = _("Super Rank");
 const u8 gText_HyperRank[] = _("Hyper Rank");
@@ -938,11 +941,8 @@ const u8 gText_PsychUp48BP[] = _("Psych Up{CLEAR_TO 0x4E}4BP");
 const u8 gText_IcePunch48BP[] = _("Ice Punch{CLEAR_TO 0x4E}24BP");
 const u8 gText_ThunderPunch48BP[] = _("Thunderpunch{CLEAR_TO 0x4E}24BP");
 const u8 gText_FirePunch48BP[] = _("Fire Punch{CLEAR_TO 0x4E}24BP");
-#if OW_POISON_DAMAGE < GEN_4
 const u8 gText_PkmnFainted_FldPsn[] = _("{STR_VAR_1} fainted.\p\n");
-#else
-const u8 gText_PkmnFainted_FldPsn[] = _("{STR_VAR_1} survived the poisoning.\nThe poison faded away!\p");
-#endif
+const u8 gText_PkmnSurvived_FldPsn[] = _("{STR_VAR_1} survived the poisoning.\nThe poison faded away!\p");
 const u8 gText_Marco[] = _("Marco");
 const u8 gText_TrainerCardName[] = _("Name: ");
 const u8 gText_TrainerCardIDNo[] = _("IDNo.");

@@ -5,6 +5,8 @@
 #include "event_object_movement.h"
 #include "field_camera.h"
 #include "field_control_avatar.h"
+#include "challenge_menu.h"
+#include "item.h"
 #include "field_effect.h"
 #include "field_effect_helpers.h"
 #include "field_screen_effect.h"
@@ -900,27 +902,46 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
             gPlayerAvatar.creeping = TRUE;
             PlayerWalkSlow(direction);
         }
+        else if (gSaveBlock3Ptr->challengeSettings.autorunSurf == 0)
+        {
+            if (heldKeys & B_BUTTON)
+                PlayerWalkFast(direction);
+            else
+                PlayerWalkFaster(direction);
+        }
         else
         {
-            // speed 2 is fast, same speed as running
-            PlayerWalkFast(direction);
+            if (heldKeys & B_BUTTON)
+                PlayerWalkFaster(direction);
+            else
+                PlayerWalkFast(direction);
         }
         return;
     }
 
     if (!(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_UNDERWATER)
-     && (heldKeys & B_BUTTON)
+     && (gSaveBlock3Ptr->challengeSettings.autoRun == 0 || (heldKeys & B_BUTTON))
      && FlagGet(FLAG_SYS_B_DASH)
      && IsRunningDisallowed(gObjectEvents[gPlayerAvatar.objectEventId].currentMetatileBehavior) == 0
      && !FollowerNPCComingThroughDoor()
      && (I_ORAS_DOWSING_FLAG == 0 || (I_ORAS_DOWSING_FLAG != 0 && !FlagGet(I_ORAS_DOWSING_FLAG))))
     {
-        if (ObjectMovingOnRockStairs(&gObjectEvents[gPlayerAvatar.objectEventId], direction))
-            PlayerRunSlow(direction);
+        if (heldKeys & B_BUTTON && gSaveBlock3Ptr->challengeSettings.autoRun == 0)
+        {
+            if (ObjectMovingOnRockStairs(&gObjectEvents[gPlayerAvatar.objectEventId], direction))
+                PlayerWalkSlow(direction);
+            else
+                PlayerWalkNormal(direction);
+        }
         else
-            PlayerRun(direction);
+        {
+            if (ObjectMovingOnRockStairs(&gObjectEvents[gPlayerAvatar.objectEventId], direction))
+                PlayerRunSlow(direction);
+            else
+                PlayerRun(direction);
 
-        gPlayerAvatar.flags |= PLAYER_AVATAR_FLAG_DASH;
+            gPlayerAvatar.flags |= PLAYER_AVATAR_FLAG_DASH;
+        }
         return;
     }
     else if (FlagGet(DN_FLAG_SEARCHING) && (heldKeys & A_BUTTON))
@@ -1625,6 +1646,21 @@ bool8 PartyHasMonWithSurf(void)
             if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) == SPECIES_NONE)
                 break;
             if (MonKnowsMove(&gParties[B_TRAINER_PLAYER][i], MOVE_SURF))
+                return TRUE;
+        }
+        if (CheckBagHasItem(ITEM_HM03, 1))
+        {
+            for (i = 0; i < PARTY_SIZE; i++)
+            {
+                u16 species = GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES);
+                if (!species)
+                    break;
+                if (!GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_IS_EGG) && CanLearnTeachableMove(species, MOVE_SURF))
+                    return TRUE;
+            }
+            // Challenge runs (mono-type, randomized moves, etc.) can lock the player out of
+            // every Surf learner, so owning HM03 is enough on its own.
+            if (HMsOverwriteOptionActive())
                 return TRUE;
         }
     }

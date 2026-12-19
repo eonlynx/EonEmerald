@@ -19,6 +19,7 @@
 #include "constants/form_change_types.h"
 #include "constants/party_menu.h"
 #include "pokemon.h"
+#include "nuzlocke.h"
 #include "constants/abilities.h"
 
 static bool32 IsMonValidSpecies(struct Pokemon *pokemon)
@@ -48,18 +49,21 @@ static void FaintFromFieldPoison(u8 partyIdx)
     struct Pokemon *pokemon = &gParties[B_TRAINER_PLAYER][partyIdx];
     u32 status = STATUS1_NONE;
 
-    if (OW_POISON_DAMAGE < GEN_4)
+    if (gSaveBlock3Ptr->challengeSettings.tx_Mode_PoisonSurvive == 0)
         AdjustFriendship(pokemon, FRIENDSHIP_EVENT_FAINT_FIELD_PSN);
 
     SetMonData(pokemon, MON_DATA_STATUS, &status);
     GetMonData(pokemon, MON_DATA_NICKNAME, gStringVar1);
     StringGet_Nickname(gStringVar1);
+    if (IsNuzlockeActive() || IsNuzlockeEasyActive())
+        NuzlockeDeleteFaintedPartyPokemon();
 }
 
 static bool32 MonFaintedFromPoison(u8 partyIdx)
 {
     struct Pokemon *pokemon = &gParties[B_TRAINER_PLAYER][partyIdx];
-    if (IsMonValidSpecies(pokemon) && GetMonData(pokemon, MON_DATA_HP) == ((OW_POISON_DAMAGE < GEN_4) ? 0 : 1) && GetAilmentFromStatus(GetMonData(pokemon, MON_DATA_STATUS)) == AILMENT_PSN)
+    u32 threshold = gSaveBlock3Ptr->challengeSettings.tx_Mode_PoisonSurvive ? 1 : 0;
+    if (IsMonValidSpecies(pokemon) && GetMonData(pokemon, MON_DATA_HP) == threshold && GetAilmentFromStatus(GetMonData(pokemon, MON_DATA_STATUS)) == AILMENT_PSN)
         return TRUE;
 
     return FALSE;
@@ -79,7 +83,10 @@ static void Task_TryFieldPoisonWhiteOut(u8 taskId)
             if (MonFaintedFromPoison(tPartyIdx))
             {
                 FaintFromFieldPoison(tPartyIdx);
-                ShowFieldMessage(gText_PkmnFainted_FldPsn);
+                if (gSaveBlock3Ptr->challengeSettings.tx_Mode_PoisonSurvive == 0)
+                    ShowFieldMessage(gText_PkmnFainted_FldPsn);
+                else
+                    ShowFieldMessage(gText_PkmnSurvived_FldPsn);
                 tState++;
                 return;
             }
@@ -138,12 +145,12 @@ s32 DoPoisonFieldEffect(void)
         {
             // Apply poison damage
             hp = GetMonData(pokemon, MON_DATA_HP);
-            if (OW_POISON_DAMAGE < GEN_4 && (hp == 0 || --hp == 0))
+            if (gSaveBlock3Ptr->challengeSettings.tx_Mode_PoisonSurvive == 0 && (hp == 0 || --hp == 0))
             {
                 TryFormChange(&gParties[B_TRAINER_PLAYER][i], FORM_CHANGE_FAINT, B_TRAINER_PLAYER);
                 numFainted++;
             }
-            else if (OW_POISON_DAMAGE >= GEN_4 && (hp == 1 || --hp == 1))
+            else if (gSaveBlock3Ptr->challengeSettings.tx_Mode_PoisonSurvive == 1 && (hp == 1 || --hp == 1))
                 numFainted++;
 
             SetMonData(pokemon, MON_DATA_HP, &hp);

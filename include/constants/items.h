@@ -1070,6 +1070,8 @@ enum __attribute__((packed)) Item
     ITEM_SPECIAL_LURE = 886,
     ITEM_RARE_LURE = 887,
 
+    ITEM_INFINITE_RARE_CANDIES = 888,
+
     ITEMS_COUNT,
     ITEM_FIELD_ARROW = ITEMS_COUNT,
 };

@@ -840,6 +840,13 @@ const u8 *GetItemName(enum Item itemId)
 
 u32 GetItemPrice(enum Item itemId)
 {
+    static const u8 sExpensiveMultipliers[] = { 1, 5, 10, 50 };
+    if (gSaveBlock3Ptr != NULL)
+    {
+        u8 setting = gSaveBlock3Ptr->challengeSettings.tx_Challenges_Expensive;
+        u8 multiplier = sExpensiveMultipliers[setting < ARRAY_COUNT(sExpensiveMultipliers) ? setting : 0];
+        return gItemsInfo[SanitizeItemId(itemId)].price * multiplier;
+    }
     return gItemsInfo[SanitizeItemId(itemId)].price;
 }
 
@@ -889,6 +896,9 @@ const u8 *GetItemDescription(enum Item itemId)
 
 u8 GetItemImportance(enum Item itemId)
 {
+    if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Mode_InfiniteTMs == 1
+     && gItemsInfo[SanitizeItemId(itemId)].pocket == POCKET_TM_HM)
+        return TRUE;
     return gItemsInfo[SanitizeItemId(itemId)].importance;
 }
 

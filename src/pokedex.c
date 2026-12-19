@@ -4247,7 +4247,7 @@ static void PrintUnknownMonMeasurements(void)
 
 static u8* GetUnknownMonHeightString(void)
 {
-    if (UNITS == UNITS_IMPERIAL)
+    if (gSaveBlock3Ptr->challengeSettings.unitSystem == 1)
         return ReplaceDecimalSeparator(sText_UnkHeight);
     else
         return ReplaceDecimalSeparator(sText_UnkHeightMetric);
@@ -4255,7 +4255,7 @@ static u8* GetUnknownMonHeightString(void)
 
 static u8* GetUnknownMonWeightString(void)
 {
-    if (UNITS == UNITS_IMPERIAL)
+    if (gSaveBlock3Ptr->challengeSettings.unitSystem == 1)
         return ReplaceDecimalSeparator(sText_UnkWeight);
     else
         return ReplaceDecimalSeparator(sText_UnkWeightMetric);
@@ -4304,7 +4304,7 @@ static void PrintOwnedMonHeight(enum Species species)
 
 u8* ConvertMonHeightToString(u32 height)
 {
-    if (UNITS == UNITS_IMPERIAL)
+    if (gSaveBlock3Ptr->challengeSettings.unitSystem == 1)
         return ConvertMonHeightToImperialString(height);
     else
         return ConvertMonHeightToMetricString(height);
@@ -4325,7 +4325,7 @@ static void PrintOwnedMonWeight(enum Species species)
 
 u8* ConvertMonWeightToString(u32 weight)
 {
-    if (UNITS == UNITS_IMPERIAL)
+    if (gSaveBlock3Ptr->challengeSettings.unitSystem == 1)
         return ConvertMonWeightToImperialString(weight);
     else
         return ConvertMonWeightToMetricString(weight);

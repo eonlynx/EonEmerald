@@ -115,7 +115,12 @@ u32 GetSynchronizedNature(enum GeneratedMonOrigin origin, enum Species species)
 {
     if (!DoesLeadingMonHaveAbilityEffect(sForceNatureAbilities))
         return NATURE_RANDOM;
-    if (!(sSynchronizeModes[origin](species)))
+    if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Mode_Synchronize == 0)
+    {
+        if ((origin != WILDMON_ORIGIN && origin != STATIC_WILDMON_ORIGIN) || !HasHalfChance(species))
+            return NATURE_RANDOM;
+    }
+    else if (!(sSynchronizeModes[origin](species)))
         return NATURE_RANDOM;
     return GetMonData(&gParties[B_TRAINER_PLAYER][0], MON_DATA_PERSONALITY) % NUM_NATURES;
 }

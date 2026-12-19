@@ -13,6 +13,7 @@
 #include "battle_tower.h"
 #include "battle_z_move.h"
 #include "caps.h"
+#include "challenge_menu.h"
 #include "data.h"
 #include "daycare.h"
 #include "dexnav.h"
@@ -33,6 +34,8 @@
 #include "mail.h"
 #include "move_relearner.h"
 #include "naming_screen.h"
+#include "nuzlocke.h"
+#include "randomizer.h"
 #include "overworld.h"
 #include "ow_abilities.h"
 #include "party_menu.h"
@@ -100,6 +103,7 @@ void TrySpecialOverworldEvo();
 EWRAM_DATA static u8 sLearningMoveTableID = 0;
 EWRAM_DATA u8 gPartiesCount[MAX_BATTLE_TRAINERS] = {0};
 EWRAM_DATA struct Pokemon gParties[MAX_BATTLE_TRAINERS][PARTY_SIZE] = {0};
+EWRAM_DATA struct Pokemon gPlayerPartyBackup[PARTY_SIZE] = {0};
 EWRAM_DATA struct SpriteTemplate gMultiuseSpriteTemplate = {0};
 EWRAM_DATA static struct MonSpritesGfxManager *sMonSpritesGfxManagers[MON_SPR_GFX_MANAGERS_COUNT] = {NULL};
 EWRAM_DATA u8 gTriedEvolving = 0;
@@ -894,18 +898,36 @@ bool32 ComputePlayerShinyOdds(u32 personality, u32 value)
     if (gDexNavSpecies)
         totalRerolls += CalculateDexNavShinyRolls();
 
-    while (GET_SHINY_VALUE(value, personality) >= SHINY_ODDS && totalRerolls > 0)
+    while (GET_SHINY_VALUE(value, personality) >= GetShinyOdds() && totalRerolls > 0)
     {
         personality = Random32();
         totalRerolls--;
     }
 
-    return GET_SHINY_VALUE(value, personality) < SHINY_ODDS;
+    return GET_SHINY_VALUE(value, personality) < GetShinyOdds();
 }
 
 void SetBoxMonIVs(struct BoxPokemon *mon, u8 fixedIV)
 {
     u32 i, value;
+    u8 maxPartyIVs = gSaveBlock3Ptr->challengeSettings.tx_Challenges_MaxPartyIVs;
+
+    if (maxPartyIVs == 1)
+    {
+        u32 iv = MAX_PER_STAT_IVS;
+        for (i = 0; i < NUM_STATS; i++)
+            SetBoxMonData(mon, MON_DATA_HP_IV + i, &iv);
+        return;
+    }
+    else if (maxPartyIVs == 2)
+    {
+        for (i = 0; i < NUM_STATS; i++)
+        {
+            u32 iv = 30 + (Random() % 2);
+            SetBoxMonData(mon, MON_DATA_HP_IV + i, &iv);
+        }
+        return;
+    }
 
     if (fixedIV < USE_RANDOM_IVS)
     {
@@ -984,7 +1006,7 @@ void CreateBoxMon(struct BoxPokemon *boxMon, enum Species species, u8 level, u32
     else if (trainerId.method == OT_ID_PRESET)
     {
         value = trainerId.value;
-        isShiny = GET_SHINY_VALUE(value, personality) < SHINY_ODDS;
+        isShiny = GET_SHINY_VALUE(value, personality) < GetShinyOdds();
     }
     else // Player is the OT
     {
@@ -1325,6 +1347,11 @@ void CreateEnemyEventMon(void)
     s32 level = gSpecialVar_0x8005;
     s32 itemId = gSpecialVar_0x8006;
 
+    #if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_FIXED_MON))
+        species = RandomizeMon(RANDOMIZER_REASON_FIXED_ENCOUNTER, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), Random32(), species);
+    #endif
+
     ZeroEnemyPartyMons();
 
     CreateEventMon(&gParties[B_TRAINER_OPPONENT_A][0], species, level, Random32(), OTID_STRUCT_PLAYER_ID);
@@ -1335,6 +1362,7 @@ void CreateEnemyEventMon(void)
         heldItem[1] = itemId >> 8;
         SetMonData(&gParties[B_TRAINER_OPPONENT_A][0], MON_DATA_HELD_ITEM, heldItem);
     }
+    SetNuzlockeChecks();
 }
 
 static u16 CalculateBoxMonChecksum(struct BoxPokemon *boxMon)
@@ -1391,6 +1419,7 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
 
     SetMonData(mon, MON_DATA_LEVEL, &level);
 
+    u32 equalizedBst = GetBaseStatEqualizerValue();
     bool32 hyperTrained[NUM_STATS]; //In a battle test, hyper training flag indicates a fixed stat
     s32 iv[NUM_STATS];
     s32 ev[NUM_STATS];
@@ -1412,7 +1441,7 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
         if (i == STAT_HP)
             continue;
 
-        u8 baseStat = GetSpeciesBaseStat(species, i);
+        u32 baseStat = equalizedBst ? equalizedBst : GetSpeciesBaseStat(species, i);
         s32 n = (((2 * baseStat + iv[i] + ev[i] / 4) * level) / 100) + 5;
         n = ModifyStatByNature(nature, n, i);
         if (B_FRIENDSHIP_BOOST == TRUE)
@@ -1431,7 +1460,7 @@ void CalculateMonStatsCont(struct Pokemon *mon, bool32 updateSpeedStat)
     }
     else
     {
-        s32 n = 2 * GetSpeciesBaseHP(species) + iv[STAT_HP];
+        s32 n = 2 * (equalizedBst ? equalizedBst : GetSpeciesBaseHP(species)) + iv[STAT_HP];
         newMaxHP = (((n + ev[STAT_HP] / 4) * level) / 100) + level + 10;
     }
 
@@ -1578,21 +1607,41 @@ void GiveBoxMonInitialMoveset(struct BoxPokemon *boxMon) //Credit: AsparagusEdua
     s32 i;
     enum Move moves[MAX_MON_MOVES] = {MOVE_NONE};
     u8 addedMoves = 0;
+    bool32 firstMoveGiven = FALSE;
     const struct LevelUpMove *learnset = GetSpeciesLevelUpLearnset(species);
 
     for (i = 0; learnset[i].move != LEVEL_UP_MOVE_END; i++)
     {
         s32 j;
         bool32 alreadyKnown = FALSE;
+        enum Move move;
 
         if (learnset[i].level > level)
             break;
         if (learnset[i].level == 0)
             continue;
 
+        move = learnset[i].move;
+#if RANDOMIZER_AVAILABLE
+        if (RandomizerFeatureEnabled(RANDOMIZE_LEARNSET))
+        {
+            move = RandomizeMove(move, species);
+            if (!FlagGet(FLAG_SYS_POKEMON_GET) && !firstMoveGiven)
+            {
+                u8 attempts;
+                for (attempts = 0; attempts < 100; attempts++)
+                {
+                    if (gMovesInfo[move].power > 1)
+                        break;
+                    move = RandomizeMove(move + attempts, species);
+                }
+            }
+        }
+#endif
+
         for (j = 0; j < addedMoves; j++)
         {
-            if (moves[j] == learnset[i].move)
+            if (moves[j] == move)
             {
                 alreadyKnown = TRUE;
                 break;
@@ -1603,16 +1652,18 @@ void GiveBoxMonInitialMoveset(struct BoxPokemon *boxMon) //Credit: AsparagusEdua
         {
             if (addedMoves < MAX_MON_MOVES)
             {
-                moves[addedMoves] = learnset[i].move;
+                moves[addedMoves] = move;
                 addedMoves++;
             }
             else
             {
                 for (j = 0; j < MAX_MON_MOVES - 1; j++)
                     moves[j] = moves[j + 1];
-                moves[MAX_MON_MOVES - 1] = learnset[i].move;
+                moves[MAX_MON_MOVES - 1] = move;
             }
         }
+        if (!firstMoveGiven)
+            firstMoveGiven = TRUE;
     }
     for (i = 0; i < MAX_MON_MOVES; i++)
     {
@@ -1707,6 +1758,10 @@ enum Move MonTryLearningNewMoveAtLevel(struct Pokemon *mon, bool32 firstMove, u3
     if (learnset[sLearningMoveTableID].level == level)
     {
         gMoveToLearn = learnset[sLearningMoveTableID].move;
+#if RANDOMIZER_AVAILABLE
+        if (RandomizerFeatureEnabled(RANDOMIZE_LEARNSET))
+            gMoveToLearn = RandomizeMove(gMoveToLearn, species);
+#endif
         sLearningMoveTableID++;
         retVal = GiveMoveToMon(mon, gMoveToLearn);
     }
@@ -2481,7 +2536,7 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
         case MON_DATA_IS_SHINY:
         {
             u32 shinyValue = GET_SHINY_VALUE(boxMon->otId, boxMon->personality);
-            retVal = (shinyValue < SHINY_ODDS) ^ boxMon->shinyModifier;
+            retVal = (shinyValue < GetShinyOdds()) ^ boxMon->shinyModifier;
             break;
         }
         case MON_DATA_HIDDEN_NATURE:
@@ -2913,7 +2968,7 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             u32 shinyValue = GET_SHINY_VALUE(boxMon->otId, boxMon->personality);
             bool32 isShiny;
             SET8(isShiny);
-            boxMon->shinyModifier = (shinyValue < SHINY_ODDS) ^ isShiny;
+            boxMon->shinyModifier = (shinyValue < GetShinyOdds()) ^ isShiny;
             break;
         }
         case MON_DATA_HIDDEN_NATURE:
@@ -2947,13 +3002,16 @@ u8 GiveCapturedMonToPlayer(struct Pokemon *mon)
     SetMonData(mon, MON_DATA_OT_GENDER, &gSaveBlock2Ptr->playerGender);
     SetMonData(mon, MON_DATA_OT_ID, gSaveBlock2Ptr->playerTrainerId);
 
-    for (i = 0; i < PARTY_SIZE; i++)
+    for (i = 0; i < GetMaxPartySize(); i++)
     {
         if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) == SPECIES_NONE)
             break;
     }
 
-    if (i >= PARTY_SIZE)
+    if (i >= GetMaxPartySize())
+        return CopyMonToPC(mon);
+
+    if (!DoesSpeciesPassOneTypeChallenge(GetMonData(mon, MON_DATA_SPECIES)))
         return CopyMonToPC(mon);
 
     CopyMon(&gParties[B_TRAINER_PLAYER][i], mon, sizeof(*mon));
@@ -2998,8 +3056,9 @@ u8 CopyMonToPC(struct Pokemon *mon)
 u8 CalculatePartyCount(enum BattleTrainer trainer)
 {
     u32 partyCount = 0;
+    u32 partySize = (trainer == B_TRAINER_PLAYER) ? GetMaxPartySize() : PARTY_SIZE;
 
-    while (partyCount < PARTY_SIZE
+    while (partyCount < partySize
         && GetMonData(&gParties[trainer][partyCount], MON_DATA_SPECIES) != SPECIES_NONE)
     {
         partyCount++;
@@ -3078,9 +3137,43 @@ u8 GetMonsStateToDoubles_2(void)
     return (aliveCount > 1) ? PLAYER_HAS_TWO_USABLE_MONS : PLAYER_HAS_ONE_USABLE_MON;
 }
 
+static const struct {
+    u16 species;
+    u16 customAbility;
+} sLegendaryCustomAbilities[] = {
+    { SPECIES_ARTICUNO, ABILITY_WATER_VEIL    },
+    { SPECIES_ZAPDOS,   ABILITY_LIGHTNING_ROD },
+    { SPECIES_MOLTRES,  ABILITY_FLAME_BODY    },
+    { SPECIES_MEWTWO,   ABILITY_SYNCHRONIZE   },
+    { SPECIES_RAIKOU,   ABILITY_VOLT_ABSORB   },
+    { SPECIES_ENTEI,    ABILITY_FLASH_FIRE    },
+    { SPECIES_SUICUNE,  ABILITY_WATER_ABSORB  },
+    { SPECIES_LUGIA,    ABILITY_MARVEL_SCALE  },
+    { SPECIES_HO_OH,    ABILITY_SERENE_GRACE  },
+};
+
 enum Ability GetAbilityBySpecies(enum Species species, u8 abilityNum)
 {
     int i;
+
+#if RANDOMIZER_AVAILABLE == TRUE
+    if (abilityNum == 0 && gSaveBlock3Ptr != NULL
+     && gSaveBlock3Ptr->challengeSettings.tx_Mode_Legendary_Abilities == 1
+     && !RandomizerFeatureEnabled(RANDOMIZE_ABILITIES))
+#else
+    if (abilityNum == 0 && gSaveBlock3Ptr != NULL
+     && gSaveBlock3Ptr->challengeSettings.tx_Mode_Legendary_Abilities == 1)
+#endif
+    {
+        for (i = 0; i < (int)ARRAY_COUNT(sLegendaryCustomAbilities); i++)
+        {
+            if (sLegendaryCustomAbilities[i].species == species)
+            {
+                gLastUsedAbility = sLegendaryCustomAbilities[i].customAbility;
+                return gLastUsedAbility;
+            }
+        }
+    }
 
     if (abilityNum < NUM_ABILITY_SLOTS)
         gLastUsedAbility = GetSpeciesAbility(species, abilityNum);
@@ -3099,6 +3192,11 @@ enum Ability GetAbilityBySpecies(enum Species species, u8 abilityNum)
     {
         gLastUsedAbility = GetSpeciesAbility(species, i);
     }
+
+    #if RANDOMIZER_AVAILABLE == TRUE
+    if (gLastUsedAbility != ABILITY_NONE)
+        gLastUsedAbility = RandomizeAbility(species, abilityNum, gLastUsedAbility);
+    #endif
 
     return gLastUsedAbility;
 }
@@ -3158,7 +3256,7 @@ bool8 IsPlayerPartyAndPokemonStorageFull(void)
 {
     s32 i;
 
-    for (i = 0; i < PARTY_SIZE; i++)
+    for (i = 0; i < GetMaxPartySize(); i++)
         if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) == SPECIES_NONE)
             return FALSE;
 
@@ -3209,11 +3307,6 @@ u32 GetSpeciesHeight(enum Species species)
 u32 GetSpeciesWeight(enum Species species)
 {
     return gSpeciesInfo[SanitizeSpeciesId(species)].weight;
-}
-
-enum Type GetSpeciesType(enum Species species, u8 slot)
-{
-    return gSpeciesInfo[SanitizeSpeciesId(species)].types[slot];
 }
 
 enum Ability GetSpeciesAbility(enum Species species, u8 slot)
@@ -3271,6 +3364,119 @@ u32 GetSpeciesBaseStat(enum Species species, u32 statIndex)
     return 0;
 }
 
+static const u32 sShinyOddsTable[] = { 8, 16, 32, 64, 128 };
+
+u32 GetShinyOdds(void)
+{
+    if (gSaveBlock3Ptr != NULL)
+    {
+        u8 setting = gSaveBlock3Ptr->challengeSettings.tx_Features_ShinyChance;
+        if (setting < ARRAY_COUNT(sShinyOddsTable))
+            return sShinyOddsTable[setting];
+    }
+    return SHINY_ODDS;
+}
+
+static const struct {
+    u16 species;
+    u8 types[2];
+} sPreFairyTypes[] = {
+    { SPECIES_CLEFFA,      { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_CLEFAIRY,    { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_CLEFABLE,    { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_IGGLYBUFF,   { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_JIGGLYPUFF,  { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_WIGGLYTUFF,  { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_TOGEPI,      { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_TOGETIC,     { TYPE_NORMAL,  TYPE_FLYING  } },
+    { SPECIES_TOGEKISS,    { TYPE_NORMAL,  TYPE_FLYING  } },
+    { SPECIES_AZURILL,     { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_MARILL,      { TYPE_WATER,   TYPE_WATER   } },
+    { SPECIES_AZUMARILL,   { TYPE_WATER,   TYPE_WATER   } },
+    { SPECIES_SNUBBULL,    { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_GRANBULL,    { TYPE_NORMAL,  TYPE_NORMAL  } },
+    { SPECIES_RALTS,       { TYPE_PSYCHIC, TYPE_PSYCHIC } },
+    { SPECIES_KIRLIA,      { TYPE_PSYCHIC, TYPE_PSYCHIC } },
+    { SPECIES_GARDEVOIR,   { TYPE_PSYCHIC, TYPE_PSYCHIC } },
+    { SPECIES_MIME_JR,     { TYPE_PSYCHIC, TYPE_PSYCHIC } },
+    { SPECIES_MR_MIME,     { TYPE_PSYCHIC, TYPE_PSYCHIC } },
+    { SPECIES_MAWILE,      { TYPE_STEEL,   TYPE_STEEL   } },
+};
+
+static const struct {
+    u16 move;
+    u8 altType;
+} sFairyMoveAltTypes[] = {
+    { MOVE_FAIRY_WIND,           TYPE_NORMAL   },
+    { MOVE_DISARMING_VOICE,      TYPE_NORMAL   },
+    { MOVE_DAZZLING_GLEAM,       TYPE_NORMAL   },
+    { MOVE_MOONBLAST,            TYPE_DARK     },
+    { MOVE_DRAINING_KISS,        TYPE_NORMAL   },
+    { MOVE_PLAY_ROUGH,           TYPE_NORMAL   },
+    { MOVE_BABY_DOLL_EYES,       TYPE_NORMAL   },
+    { MOVE_AROMATIC_MIST,        TYPE_NORMAL   },
+    { MOVE_CRAFTY_SHIELD,        TYPE_NORMAL   },
+    { MOVE_FAIRY_LOCK,           TYPE_NORMAL   },
+    { MOVE_FLOWER_SHIELD,        TYPE_GRASS    },
+    { MOVE_FLORAL_HEALING,       TYPE_GRASS    },
+    { MOVE_MISTY_TERRAIN,        TYPE_NORMAL   },
+    { MOVE_MISTY_EXPLOSION,      TYPE_NORMAL   },
+    { MOVE_GEOMANCY,             TYPE_PSYCHIC  },
+    { MOVE_LIGHT_OF_RUIN,        TYPE_NORMAL   },
+    { MOVE_FLEUR_CANNON,         TYPE_GRASS    },
+    { MOVE_SPIRIT_BREAK,         TYPE_FIGHTING },
+    { MOVE_NATURES_MADNESS,      TYPE_NORMAL   },
+    { MOVE_DECORATE,             TYPE_NORMAL   },
+    { MOVE_STRANGE_STEAM,        TYPE_NORMAL   },
+    { MOVE_SPARKLY_SWIRL,        TYPE_NORMAL   },
+    { MOVE_ALLURING_VOICE,       TYPE_NORMAL   },
+    { MOVE_SPRINGTIDE_STORM,     TYPE_FLYING   },
+    { MOVE_GUARDIAN_OF_ALOLA,    TYPE_NORMAL   },
+    { MOVE_LETS_SNUGGLE_FOREVER, TYPE_NORMAL   },
+    { MOVE_TWINKLE_TACKLE,       TYPE_NORMAL   },
+    { MOVE_MAX_STARFALL,         TYPE_NORMAL   },
+    { MOVE_G_MAX_FINALE,         TYPE_NORMAL   },
+    { MOVE_G_MAX_SMITE,          TYPE_NORMAL   },
+    { MOVE_MAGICAL_TORQUE,       TYPE_PSYCHIC  },
+    { MOVE_SWEET_KISS,           TYPE_NORMAL   },
+    { MOVE_CHARM,                TYPE_NORMAL   },
+    { MOVE_MOONLIGHT,            TYPE_DARK     },
+};
+
+enum Type GetMoveType(enum Move moveId)
+{
+    enum Type type = gMovesInfo[SanitizeMoveId(moveId)].type;
+    if (type == TYPE_FAIRY && gSaveBlock3Ptr != NULL
+     && gSaveBlock3Ptr->challengeSettings.tx_Mode_Fairy_Types == 0)
+    {
+        for (u32 i = 0; i < ARRAY_COUNT(sFairyMoveAltTypes); i++)
+        {
+            if (sFairyMoveAltTypes[i].move == moveId)
+                return sFairyMoveAltTypes[i].altType;
+        }
+        return TYPE_NORMAL;
+    }
+    return type;
+}
+
+enum Type GetSpeciesType(enum Species species, u8 slot)
+{
+    species = SanitizeSpeciesId(species);
+#if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_MON_TYPES))
+        return RandomizeMonType(species, slot);
+#endif
+    if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Mode_Fairy_Types == 0)
+    {
+        for (u32 i = 0; i < ARRAY_COUNT(sPreFairyTypes); i++)
+        {
+            if (sPreFairyTypes[i].species == species)
+                return sPreFairyTypes[i].types[slot];
+        }
+    }
+    return gSpeciesInfo[species].types[slot];
+}
+
 u32 GetSpeciesBaseStatTotal(enum Species species)
 {
     u32 total = 0;
@@ -3283,7 +3489,16 @@ u32 GetSpeciesBaseStatTotal(enum Species species)
 
 const struct LevelUpMove *GetSpeciesLevelUpLearnset(enum Species species)
 {
-    const struct LevelUpMove *learnset = gSpeciesInfo[SanitizeSpeciesId(species)].levelUpLearnset;
+    const struct LevelUpMove *learnset;
+    u16 sanitized = SanitizeSpeciesId(species);
+
+    if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Mode_Modern_Moves == 0)
+    {
+        learnset = gLevelUpLearnsets_Gen3[sanitized];
+        if (learnset != NULL)
+            return learnset;
+    }
+    learnset = gSpeciesInfo[sanitized].levelUpLearnset;
     if (learnset == NULL)
         return gSpeciesInfo[SPECIES_NONE].levelUpLearnset;
     return learnset;
@@ -3299,7 +3514,16 @@ const u16 *GetSpeciesTeachableLearnset(enum Species species)
 
 const u16 *GetSpeciesEggMoves(enum Species species)
 {
-    const u16 *learnset = gSpeciesInfo[SanitizeSpeciesId(species)].eggMoveLearnset;
+    const u16 *learnset;
+    u16 sanitized = SanitizeSpeciesId(species);
+
+    if (gSaveBlock3Ptr != NULL && gSaveBlock3Ptr->challengeSettings.tx_Mode_Modern_Moves == 0)
+    {
+        learnset = gEggMoves_Gen3[sanitized];
+        if (learnset != NULL)
+            return learnset;
+    }
+    learnset = gSpeciesInfo[sanitized].eggMoveLearnset;
     if (learnset == NULL)
         return gSpeciesInfo[SPECIES_NONE].eggMoveLearnset;
     return learnset;
@@ -3520,7 +3744,7 @@ bool8 PokemonUseItemEffects(struct Pokemon *mon, enum Item item, u8 partyIndex, 
                     enum Species species = GetMonData(mon, MON_DATA_SPECIES);
                     dataUnsigned = sExpCandyExperienceTable[param - 1] + GetMonData(mon, MON_DATA_EXP);
 
-                    if (B_RARE_CANDY_CAP && B_EXP_CAP_TYPE == EXP_CAP_HARD)
+                    if ((B_RARE_CANDY_CAP && B_EXP_CAP_TYPE == EXP_CAP_HARD) || gSaveBlock3Ptr->challengeSettings.tx_Challenges_LevelCap)
                     {
                         u32 currentLevelCap = GetCurrentLevelCap();
                         if (dataUnsigned > gExperienceTables[gSpeciesInfo[species].growthRate][currentLevelCap])
@@ -3685,9 +3909,17 @@ bool8 PokemonUseItemEffects(struct Pokemon *mon, enum Item item, u8 partyIndex, 
                             dataUnsigned = gBattleScripting.levelUpHP;
                             break;
                         case ITEM6_HEAL_HP_QUARTER:
-                            dataUnsigned = maxHP / 4;
-                            if (dataUnsigned == 0)
-                                dataUnsigned = 1;
+                            if (item == ITEM_SITRUS_BERRY && gSaveBlock3Ptr != NULL
+                             && gSaveBlock3Ptr->challengeSettings.tx_Mode_New_Citrus == 0)
+                            {
+                                dataUnsigned = 30;
+                            }
+                            else
+                            {
+                                dataUnsigned = maxHP / 4;
+                                if (dataUnsigned == 0)
+                                    dataUnsigned = 1;
+                            }
                             break;
                         }
 
@@ -4411,7 +4643,35 @@ enum Species GetEvolutionTargetSpecies(struct Pokemon *mon, enum EvolutionMode m
     enum Item heldItem = GetMonData(mon, MON_DATA_HELD_ITEM, 0);
     u32 level = GetMonData(mon, MON_DATA_LEVEL, 0);
     enum HoldEffect holdEffect;
-    const struct Evolution *evolutions = GetSpeciesEvolutions(species);
+    const struct Evolution *evolutions;
+
+    u8 evoLimit = gSaveBlock3Ptr->challengeSettings.tx_Challenges_EvoLimit;
+    if (evoLimit == 2)
+        return SPECIES_NONE;
+    if (evoLimit == 1)
+    {
+        u32 j;
+        for (j = 1; j < NUM_SPECIES; j++)
+        {
+            if (!IsSpeciesEnabled(j))
+                continue;
+            const struct Evolution *evos = GetSpeciesEvolutions(j);
+            if (evos == NULL)
+                continue;
+            for (u32 k = 0; evos[k].method != EVOLUTIONS_END; k++)
+            {
+                if (evos[k].targetSpecies == species)
+                    return SPECIES_NONE;
+            }
+        }
+    }
+
+#if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_EVO_METHODS))
+        species = RandomizeEvoMethod(species);
+#endif
+
+    evolutions = GetSpeciesEvolutions(species);
 
     if (evolutions == NULL)
         return SPECIES_NONE;
@@ -4605,6 +4865,11 @@ enum Species GetEvolutionTargetSpecies(struct Pokemon *mon, enum EvolutionMode m
     {
         return SPECIES_NONE;
     }
+
+#if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_EVOLUTIONS) && targetSpecies != SPECIES_NONE)
+        targetSpecies = RandomizeEvolution(targetSpecies, species);
+#endif
 
     return targetSpecies;
 }
@@ -4922,6 +5187,9 @@ void MonGainEVs(struct Pokemon *mon, enum Species defeatedSpecies)
     u8 bonus;
     u32 currentEVCap = GetCurrentEVCap();
 
+    if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_NoEVs && !FlagGet(FLAG_DEFEATED_RED))
+        return;
+
     heldItem = GetMonData(mon, MON_DATA_HELD_ITEM, 0);
     holdEffect = GetItemHoldEffect(heldItem);
 
@@ -5039,7 +5307,12 @@ bool8 TryIncrementMonLevel(struct Pokemon *mon)
 
 bool32 CanLearnTeachableMove(enum Species species, enum Move move)
 {
-    const u16 *teachableLearnset = GetSpeciesTeachableLearnset(species);
+    const u16 *teachableLearnset;
+#if RANDOMIZER_AVAILABLE
+    if (RandomizerFeatureEnabled(RANDOMIZE_LEARNSET))
+        species = RandomizeMonBaseForm(RANDOMIZER_REASON_LEARNSET, GetRandomizerOption(RANDOMIZER_OPTION_SPECIES_MODE), species, species);
+#endif
+    teachableLearnset = GetSpeciesTeachableLearnset(species);
     if (species == SPECIES_EGG)
         return FALSE;
     for (u32 i = 0; teachableLearnset[i] != MOVE_UNAVAILABLE; i++)
@@ -6725,12 +6998,16 @@ u32 GiveScriptedMonToPlayer(struct Pokemon *mon, u8 slot)
     }
     else
     {
-        for (i = 0; i < PARTY_SIZE; i++)
+        for (i = 0; i < GetMaxPartySize(); i++)
         {
             if (GetMonData(&gParties[B_TRAINER_PLAYER][i], MON_DATA_SPECIES) == SPECIES_NONE)
                 break;
         }
-        if (i >= PARTY_SIZE)
+        if (i >= GetMaxPartySize())
+        {
+            sentToPc = CopyMonToPC(mon);
+        }
+        else if (!DoesSpeciesPassOneTypeChallenge(GetMonData(mon, MON_DATA_SPECIES)))
         {
             sentToPc = CopyMonToPC(mon);
         }
@@ -6794,6 +7071,21 @@ static void ResolveIVs(enum Species species, const u16 *ivsTemplate, u8 *ivs)
     u32 nonFixedIvCount = 0;
     enum Stat availableIVs[NUM_STATS];
     enum Stat selectedIvs[NUM_STATS];
+    u8 maxPartyIVs = gSaveBlock3Ptr->challengeSettings.tx_Challenges_MaxPartyIVs;
+
+    if (maxPartyIVs == 1)
+    {
+        for (i = 0; i < NUM_STATS; i++)
+            ivs[i] = MAX_PER_STAT_IVS;
+        return;
+    }
+    if (maxPartyIVs == 2)
+    {
+        for (i = 0; i < NUM_STATS; i++)
+            ivs[i] = 30 + (Random() % 2);
+        return;
+    }
+
     for (i = 0; i < NUM_STATS; i++)
     {
         if (ivsTemplate[i] < USE_RANDOM_IVS)

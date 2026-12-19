@@ -27,6 +27,7 @@
 #include "item_use.h"
 #include "mail.h"
 #include "main.h"
+#include "nuzlocke.h"
 #include "menu.h"
 #include "menu_helpers.h"
 #include "metatile_behavior.h"
@@ -1190,6 +1191,9 @@ static void ItemUseOnFieldCB_EscapeRope(u8 taskId)
 
 bool8 CanUseDigOrEscapeRopeOnCurMap(void)
 {
+    if (gSaveBlock3Ptr->challengeSettings.tx_Difficulty_EscapeRopeDig)
+        return FALSE;
+
     if (!CheckFollowerNPCFlag(FOLLOWER_NPC_FLAG_CAN_LEAVE_ROUTE))
         return FALSE;
 
@@ -1229,6 +1233,14 @@ static u32 GetBallThrowableState(void)
         return BALL_THROW_UNABLE_SEMI_INVULNERABLE;
     else if (FlagGet(WE_FLAG_NO_CATCHING) || !IsAllowedToUseBag())
         return BALL_THROW_UNABLE_DISABLED_FLAG;
+    else if (OneTypeChallengeCaptureBlocked)
+        return BALL_THROW_UNABLE_ONE_TYPE;
+    else if (NuzlockeIsCaptureBlocked)
+        return BALL_THROW_UNABLE_NUZLOCKE_ZONE;
+    else if (NuzlockeIsSpeciesClauseActive == 2)
+        return BALL_THROW_UNABLE_NUZLOCKE_ALREADY_CAUGHT;
+    else if (NuzlockeIsSpeciesClauseActive)
+        return BALL_THROW_UNABLE_NUZLOCKE_SPECIES;
 
     return BALL_THROW_ABLE;
 }
@@ -1241,6 +1253,10 @@ bool32 CanThrowBall(void)
 static const u8 sText_CantThrowPokeBall_TwoMons[] = _("Cannot throw a ball!\nThere are two Pokémon out there!\p");
 static const u8 sText_CantThrowPokeBall_SemiInvulnerable[] = _("Cannot throw a ball!\nThere's no Pokémon in sight!\p");
 static const u8 sText_CantThrowPokeBall_Disabled[] = _("POKé BALLS cannot be used\nright now!\p");
+static const u8 sText_CantThrowPokeBall_NuzlockeZone[] = _("You already used your\nencounter for this area!\p");
+static const u8 sText_CantThrowPokeBall_NuzlockeSpecies[] = _("Species Clause: a Pokémon in\nthis evolution line was caught!\p");
+static const u8 sText_CantThrowPokeBall_NuzlockeAlreadyCaught[] = _("You have already caught\nthis Pokémon!\p");
+static const u8 sText_CantThrowPokeBall_OneType[] = _("This Pokémon doesn't match\nyour type challenge!\p");
 
 static void ItemUseInBattle_ShowPartyMenu(u8 taskId)
 {
@@ -1355,6 +1371,22 @@ bool32 CannotUseItemsInBattle(enum Item itemId, struct Pokemon *mon)
             failStr = sText_CantThrowPokeBall_Disabled;
             cannotUse = TRUE;
             break;
+        case BALL_THROW_UNABLE_NUZLOCKE_ZONE:
+            failStr = sText_CantThrowPokeBall_NuzlockeZone;
+            cannotUse = TRUE;
+            break;
+        case BALL_THROW_UNABLE_NUZLOCKE_ALREADY_CAUGHT:
+            failStr = sText_CantThrowPokeBall_NuzlockeAlreadyCaught;
+            cannotUse = TRUE;
+            break;
+        case BALL_THROW_UNABLE_NUZLOCKE_SPECIES:
+            failStr = sText_CantThrowPokeBall_NuzlockeSpecies;
+            cannotUse = TRUE;
+            break;
+        case BALL_THROW_UNABLE_ONE_TYPE:
+            failStr = sText_CantThrowPokeBall_OneType;
+            cannotUse = TRUE;
+            break;
         }
         break;
     case EFFECT_ITEM_INCREASE_ALL_STATS:
@@ -1393,6 +1425,8 @@ bool32 CannotUseItemsInBattle(enum Item itemId, struct Pokemon *mon)
         break;
     case EFFECT_ITEM_REVIVE:
         if (hp != 0)
+            cannotUse = TRUE;
+        if (IsNuzlockeActive())
             cannotUse = TRUE;
         break;
     case EFFECT_ITEM_RESTORE_PP:
@@ -1542,6 +1576,21 @@ void ItemUseOutOfBattle_Honey(u8 taskId)
     gFieldCallback = FieldCB_UseItemOnField;
     gBagMenu->newScreenCallback = CB2_ReturnToField;
     Task_FadeAndCloseBagMenu(taskId);
+}
+
+void ItemUseOutOfBattle_InfiniteRareCandies(u8 taskId)
+{
+    PlayFanfare(MUS_OBTAIN_ITEM);
+    AddBagItem(ITEM_RARE_CANDY, 999);
+    if (gTasks[taskId].tUsingRegisteredKeyItem)
+    {
+        DisplayItemMessageOnField(taskId, gText_Obtained999RareCandies, Task_CloseCantUseKeyItemMessage);
+    }
+    else
+    {
+        DisplayItemMessage(taskId, FONT_NORMAL, gText_Obtained999RareCandies, CloseItemMessage);
+        UpdatePocketItemList(GetItemPocket(ITEM_RARE_CANDY));
+    }
 }
 
 void ItemUseOutOfBattle_CannotUse(u8 taskId)

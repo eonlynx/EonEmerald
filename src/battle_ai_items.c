@@ -30,6 +30,9 @@ bool32 ShouldUseItem(enum BattlerId battler)
     bool32 shouldUse = FALSE;
     u32 healAmount = 0;
 
+    if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_NoItemTrainer)
+        return FALSE;
+
     if (IsAiVsAiBattle())
         return FALSE;
 

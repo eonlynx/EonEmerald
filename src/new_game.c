@@ -148,6 +148,52 @@ void Sav2_ClearSetDefault(void)
     SetDefaultOptions();
 }
 
+void SetDefaultChallengeSettings(void)
+{
+    gSaveBlock3Ptr->challengeSettings.followerEnable = 0;
+    gSaveBlock3Ptr->challengeSettings.followerLargeEnable = 0;
+    gSaveBlock3Ptr->challengeSettings.autoRun = 1;
+    gSaveBlock3Ptr->challengeSettings.autorunSurf = 1;
+    gSaveBlock3Ptr->challengeSettings.autorunDive = 1;
+    gSaveBlock3Ptr->challengeSettings.fishing = 0;
+    gSaveBlock3Ptr->challengeSettings.evenFasterJoy = 1;
+    gSaveBlock3Ptr->challengeSettings.fastIntro = 1;
+    gSaveBlock3Ptr->challengeSettings.fastBattle = 0;
+    gSaveBlock3Ptr->challengeSettings.optionStyle = 0;
+    gSaveBlock3Ptr->challengeSettings.genOneRecharge = 0;
+    gSaveBlock3Ptr->challengeSettings.unitSystem = 0;
+    gSaveBlock3Ptr->challengeSettings.disableMatchCall = 0;
+    gSaveBlock3Ptr->challengeSettings.bikeMusic = 0;
+    gSaveBlock3Ptr->challengeSettings.surfMusic = 0;
+    gSaveBlock3Ptr->challengeSettings.lrToRun = 0;
+    gSaveBlock3Ptr->challengeSettings.ballPrompt = 0;
+    gSaveBlock3Ptr->challengeSettings.newBackgrounds = 0;
+    gSaveBlock3Ptr->challengeSettings.newBattleUI = 0;
+    gSaveBlock3Ptr->challengeSettings.musicOnOff = 0;
+    gSaveBlock3Ptr->challengeSettings.runType = 0;
+
+    // Challenge menu - "RECOMMENDED" defaults
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_Modern_Moves = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_Synchronize = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_Sturdy = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_New_Citrus = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_Fairy_Types = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_Legendary_Abilities = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_InfiniteTMs = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_Mints = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Mode_PoisonSurvive = 1;
+
+    // Randomizer defaults (shown when Randomizer is ON)
+    gSaveBlock3Ptr->challengeSettings.tx_Random_Similar = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Random_MapBased = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Random_GenScope = 1;
+
+    // Nuzlocke clause defaults (shown when Nuzlocke is NORMAL/HARD)
+    gSaveBlock3Ptr->challengeSettings.tx_Nuzlocke_SpeciesClause = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Nuzlocke_ShinyClause = 1;
+    gSaveBlock3Ptr->challengeSettings.tx_Nuzlocke_Nicknaming = 1;
+}
+
 void ResetMenuAndMonGlobals(void)
 {
     gDifferentSaveFile = FALSE;
@@ -163,6 +209,7 @@ void NewGameInitData(void)
 #if IS_FRLG
     u8 rivalName[PLAYER_NAME_LENGTH + 1];
 #endif
+    struct ChallengeSettings savedChallenge = gSaveBlock3Ptr->challengeSettings;
     if (gSaveFileStatus == SAVE_STATUS_EMPTY || gSaveFileStatus == SAVE_STATUS_CORRUPT)
         RtcReset();
 
@@ -177,6 +224,8 @@ void NewGameInitData(void)
     ClearFrontierRecord();
     ClearSav1();
     ClearSav3();
+    SetDefaultChallengeSettings();
+    gSaveBlock3Ptr->challengeSettings = savedChallenge;
     ClearAllMail();
     gSaveBlock2Ptr->specialSaveWarpFlags = 0;
     gSaveBlock2Ptr->gcnLinkFlags = 0;
@@ -235,6 +284,15 @@ void NewGameInitData(void)
     ResetItemFlags();
     ResetDexNav();
     ClearFollowerNPCData();
+    // Sync engine flags from restored challenge settings
+    if (!gSaveBlock3Ptr->challengeSettings.tx_Mode_Mints)
+        FlagSet(FLAG_MINTS_DISABLED);
+    else
+        FlagClear(FLAG_MINTS_DISABLED);
+    if (gSaveBlock3Ptr->challengeSettings.evenFasterJoy == 0)
+        FlagSet(FLAG_EVEN_FASTER_JOY);
+    else
+        FlagClear(FLAG_EVEN_FASTER_JOY);
 #if OW_FLAG_WISH_CHARM_INFINITE != 0
     FlagSet(OW_FLAG_WISH_CHARM_INFINITE);
 #endif

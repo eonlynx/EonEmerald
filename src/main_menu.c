@@ -14,6 +14,8 @@
 #include "link.h"
 #include "main.h"
 #include "main_menu.h"
+#include "challenge_menu.h"
+#include "new_game.h"
 #include "menu.h"
 #include "list_menu.h"
 #include "mystery_event_menu.h"
@@ -240,6 +242,15 @@ static void Task_NewGameBirchSpeech_FadePlayerToWhite(u8);
 static void Task_NewGameBirchSpeech_Cleanup(u8);
 static void SpriteCB_Null(struct Sprite *);
 static void Task_NewGameBirchSpeech_ReturnFromNamingScreenShowTextbox(u8);
+static void Task_NewGameBirchSpeech_ChallengeDisclaimer(u8);
+static void Task_NewGameBirchSpeech_WaitDisclaimerText(u8);
+static void Task_NewGameBirchSpeech_WaitPressDisclaimer(u8);
+static void Task_NewGameBirchSpeech_ChallengeMenu(u8);
+static void Task_NewGameBirchSpeech_FadeOutToChallengeMenu(u8);
+static void CB2_NewGameBirchSpeech_ReturnFromChallengeMenu(void);
+static void Task_NewGameBirchSpeech_ReturnFromChallengeMenuShowTextbox(u8);
+static void Task_NewGameBirchSpeech_ChallengeSelected(u8);
+static void Task_NewGameBirchSpeech_WaitChallengeSelected(u8);
 static void MainMenu_FormatSavegamePlayer(void);
 static void MainMenu_FormatSavegamePokedex(void);
 static void MainMenu_FormatSavegameTime(void);
@@ -260,6 +271,9 @@ static const u8 gText_SaveFileCorrupted[] = _("The save file is corrupted. The\n
 static const u8 gText_SaveFileErased[] = _("The save file has been erased\ndue to corruption or damage.");
 static const u8 gJPText_No1MSubCircuit[] = _("1Mサブきばんが ささっていません！");
 static const u8 gText_BatteryRunDry[] = _("The internal battery has run dry.\nThe game can be played.\pHowever, clock-based events will\nno longer occur.");
+static const u8 sText_ChallengeDisclaimer[] = _("What challenge are you\nexpecting?\p{COLOR RED}The following settings can be changed\nfrom the PC once you start the game.\lHowever, after starting the game, the\nnuzlocke, randomizer, difficulty and\lchallenge settings can only be made\neasier, not harder.");
+static const u8 sText_ChallengeSelected[] = _("That sounds like the right\nlevel of challenge to me!");
+static EWRAM_DATA bool8 sReturningFromChallengeMenu = FALSE;
 
 static const u8 gText_MainMenuNewGame[] = _("NEW GAME");
 static const u8 gText_MainMenuContinue[] = _("CONTINUE");
@@ -1663,15 +1677,100 @@ static void Task_NewGameBirchSpeech_ProcessNameYesNoMenu(u8 taskId)
     {
     case 0:
         PlaySE(SE_SELECT);
-        gSprites[gTasks[taskId].tPlayerSpriteId].oam.objMode = ST_OAM_OBJ_BLEND;
-        NewGameBirchSpeech_StartFadeOutTarget1InTarget2(taskId, 2);
-        NewGameBirchSpeech_StartFadePlatformIn(taskId, 1);
-        gTasks[taskId].func = Task_NewGameBirchSpeech_SlidePlatformAway2;
+        gTasks[taskId].func = Task_NewGameBirchSpeech_ChallengeDisclaimer;
         break;
     case MENU_B_PRESSED:
     case 1:
         PlaySE(SE_SELECT);
         gTasks[taskId].func = Task_NewGameBirchSpeech_BoyOrGirl;
+    }
+}
+
+static void Task_NewGameBirchSpeech_ChallengeDisclaimer(u8 taskId)
+{
+    NewGameBirchSpeech_ClearWindow(0);
+    StringCopy(gStringVar4, sText_ChallengeDisclaimer);
+    AddTextPrinterWithCustomSpeedForMessage(FALSE, 2);
+    gTasks[taskId].func = Task_NewGameBirchSpeech_WaitDisclaimerText;
+}
+
+static void Task_NewGameBirchSpeech_WaitDisclaimerText(u8 taskId)
+{
+    if (!RunTextPrintersAndIsPrinter0Active())
+        gTasks[taskId].func = Task_NewGameBirchSpeech_WaitPressDisclaimer;
+}
+
+static void Task_NewGameBirchSpeech_WaitPressDisclaimer(u8 taskId)
+{
+    if (JOY_NEW(A_BUTTON) || JOY_NEW(B_BUTTON))
+        gTasks[taskId].func = Task_NewGameBirchSpeech_ChallengeMenu;
+}
+
+static void Task_NewGameBirchSpeech_ChallengeMenu(u8 taskId)
+{
+    BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+    gTasks[taskId].func = Task_NewGameBirchSpeech_FadeOutToChallengeMenu;
+}
+
+static void Task_NewGameBirchSpeech_FadeOutToChallengeMenu(u8 taskId)
+{
+    if (!gPaletteFade.active)
+    {
+        struct ChallengeSettings savedOptions = gSaveBlock3Ptr->challengeSettings;
+        FreeAllWindowBuffers();
+        DestroyTask(taskId);
+        memset(&gSaveBlock3Ptr->challengeSettings, 0, sizeof(struct ChallengeSettings));
+        SetDefaultChallengeSettings();
+        gSaveBlock3Ptr->challengeSettings.followerEnable      = savedOptions.followerEnable;
+        gSaveBlock3Ptr->challengeSettings.followerLargeEnable = savedOptions.followerLargeEnable;
+        gSaveBlock3Ptr->challengeSettings.autoRun             = savedOptions.autoRun;
+        gSaveBlock3Ptr->challengeSettings.autorunSurf         = savedOptions.autorunSurf;
+        gSaveBlock3Ptr->challengeSettings.autorunDive         = savedOptions.autorunDive;
+        gSaveBlock3Ptr->challengeSettings.fishing             = savedOptions.fishing;
+        gSaveBlock3Ptr->challengeSettings.evenFasterJoy       = savedOptions.evenFasterJoy;
+        gSaveBlock3Ptr->challengeSettings.unitSystem          = savedOptions.unitSystem;
+        gSaveBlock3Ptr->challengeSettings.disableMatchCall    = savedOptions.disableMatchCall;
+        gSaveBlock3Ptr->challengeSettings.fastIntro           = savedOptions.fastIntro;
+        gSaveBlock3Ptr->challengeSettings.fastBattle          = savedOptions.fastBattle;
+        gSaveBlock3Ptr->challengeSettings.newBackgrounds      = savedOptions.newBackgrounds;
+        gSaveBlock3Ptr->challengeSettings.newBattleUI         = savedOptions.newBattleUI;
+        gSaveBlock3Ptr->challengeSettings.ballPrompt          = savedOptions.ballPrompt;
+        gSaveBlock3Ptr->challengeSettings.lrToRun             = savedOptions.lrToRun;
+        gSaveBlock3Ptr->challengeSettings.runType             = savedOptions.runType;
+        gSaveBlock3Ptr->challengeSettings.musicOnOff          = savedOptions.musicOnOff;
+        gSaveBlock3Ptr->challengeSettings.bikeMusic           = savedOptions.bikeMusic;
+        gSaveBlock3Ptr->challengeSettings.surfMusic           = savedOptions.surfMusic;
+        ChallengeMenu_SetInitialSetup(TRUE);
+        gMain.savedCallback = CB2_NewGameBirchSpeech_ReturnFromChallengeMenu;
+        SetMainCallback2(CB2_InitChallengeMenu);
+    }
+}
+
+static void CB2_NewGameBirchSpeech_ReturnFromChallengeMenu(void)
+{
+    sReturningFromChallengeMenu = TRUE;
+    CB2_NewGameBirchSpeech_ReturnFromNamingScreen();
+}
+
+static void Task_NewGameBirchSpeech_ReturnFromChallengeMenuShowTextbox(u8 taskId)
+{
+    if (gTasks[taskId].tTimer-- <= 0)
+    {
+        DrawDialogFrameWithCustomTile(0, TRUE, BIRCH_DLG_BASE_TILE_NUM);
+        StringCopy(gStringVar4, sText_ChallengeSelected);
+        AddTextPrinterForMessage(TRUE);
+        gTasks[taskId].func = Task_NewGameBirchSpeech_WaitChallengeSelected;
+    }
+}
+
+static void Task_NewGameBirchSpeech_WaitChallengeSelected(u8 taskId)
+{
+    if (!RunTextPrintersAndIsPrinter0Active() && (JOY_NEW(A_BUTTON) || JOY_NEW(B_BUTTON)))
+    {
+        gSprites[gTasks[taskId].tPlayerSpriteId].oam.objMode = ST_OAM_OBJ_BLEND;
+        NewGameBirchSpeech_StartFadeOutTarget1InTarget2(taskId, 2);
+        NewGameBirchSpeech_StartFadePlatformIn(taskId, 1);
+        gTasks[taskId].func = Task_NewGameBirchSpeech_SlidePlatformAway2;
     }
 }
 
@@ -1848,7 +1947,15 @@ static void CB2_NewGameBirchSpeech_ReturnFromNamingScreen(void)
     LoadPalette(sBirchSpeechBgPals, BG_PLTT_ID(0), 2 * PLTT_SIZE_4BPP);
     LoadPalette(&sBirchSpeechBgGradientPal[1], BG_PLTT_ID(0) + 1, PLTT_SIZEOF(8));
     ResetTasks();
-    taskId = CreateTask(Task_NewGameBirchSpeech_ReturnFromNamingScreenShowTextbox, 0);
+    if (sReturningFromChallengeMenu)
+    {
+        sReturningFromChallengeMenu = FALSE;
+        taskId = CreateTask(Task_NewGameBirchSpeech_ReturnFromChallengeMenuShowTextbox, 0);
+    }
+    else
+    {
+        taskId = CreateTask(Task_NewGameBirchSpeech_ReturnFromNamingScreenShowTextbox, 0);
+    }
     gTasks[taskId].tTimer = 5;
     gTasks[taskId].tBG1HOFS = -60;
     ScanlineEffect_Stop();

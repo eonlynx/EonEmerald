@@ -6,6 +6,7 @@
 #include "field_weather.h"
 #include "malloc.h"
 #include "menu.h"
+#include "nuzlocke.h"
 #include "move.h"
 #include "move_relearner.h"
 #include "overworld.h"
@@ -135,6 +136,11 @@ static u32 ChooseBoxMon_CanMonLearnSpecialVarMove(struct BoxPokemon *boxmon)
 
 u32 IsBoxMonExcluded(struct BoxPokemon *boxmon)
 {
+    if ((IsNuzlockeActive() || IsNuzlockeEasyActive())
+     && GetBoxMonData(boxmon, MON_DATA_HP) == 0
+     && GetBoxMonData(boxmon, MON_DATA_IS_EGG) == FALSE)
+        return TRUE;
+
     return sPcMonSelectionTypes[sSelectionType].isMonInvalid(boxmon);
 }
 

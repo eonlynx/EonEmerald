@@ -1,4 +1,5 @@
 #include "global.h"
+#include "challenge_menu.h"
 #include "battle.h"
 #include "battle_anim.h"
 #include "battle_ai_main.h"
@@ -37,6 +38,7 @@
 #include "link_rfu.h"
 #include "load_save.h"
 #include "main.h"
+#include "nuzlocke.h"
 #include "malloc.h"
 #include "m4a.h"
 #include "palette.h"
@@ -534,7 +536,7 @@ static void CB2_InitBattleInternal(void)
     {
         gBattle_WIN0V = WIN_RANGE(DISPLAY_HEIGHT / 2, DISPLAY_HEIGHT / 2 + 1);
         ScanlineEffect_Clear();
-        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless)
+        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
         {
             for (i = 0; i < DISPLAY_HEIGHT / 2; i++)
             {
@@ -573,7 +575,7 @@ static void CB2_InitBattleInternal(void)
     LoadBattleTextboxAndBackground();
     ResetSpriteData();
     ResetTasks();
-    if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless)
+    if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
         DrawBattleEntryBackground();
     FreeAllSpritePalettes();
     gReservedSpritePaletteCount = MAX_BATTLERS_COUNT;
@@ -587,6 +589,18 @@ static void CB2_InitBattleInternal(void)
         SetMainCallback2(CB2_HandleStartMultiBattle);
     else
         SetMainCallback2(CB2_HandleStartBattle);
+
+    if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_Mirror
+     && (gBattleTypeFlags & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE)))
+    {
+        if (!gSaveBlock3Ptr->challengeSettings.tx_Challenges_Mirror_Thief)
+        {
+            for (i = 0; i < PARTY_SIZE; i++)
+                gPlayerPartyBackup[i] = gParties[B_TRAINER_PLAYER][i];
+        }
+        for (i = 0; i < PARTY_SIZE; i++)
+            gParties[B_TRAINER_PLAYER][i] = gParties[B_TRAINER_OPPONENT_A][i];
+    }
 
     gMain.inBattle = TRUE;
     gSaveBlock2Ptr->frontier.disableRecordBattle = FALSE;
@@ -2376,7 +2390,7 @@ void SpriteCB_WildMon(struct Sprite *sprite)
 {
     sprite->callback = SpriteCB_MoveWildMonToRight;
     StartSpriteAnimIfDifferent(sprite, 0);
-    if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless)
+    if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
     {
         if (WILD_DOUBLE_BATTLE)
             BeginNormalPaletteFade((0x10000 << sprite->sBattler) | (0x10000 << GetPartnerBattler(sprite->sBattler)), 0, 10, 10, RGB(8, 8, 8));
@@ -2389,7 +2403,7 @@ static void SpriteCB_MoveWildMonToRight(struct Sprite *sprite)
 {
     if ((gIntroSlideFlags & 1) == 0)
     {
-        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless)
+        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
             sprite->x2 += 2;
         else
             sprite->x2 = 0;
@@ -2409,7 +2423,7 @@ static void SpriteCB_WildMonShowHealthbox(struct Sprite *sprite)
         SetHealthboxSpriteVisible(gHealthboxSpriteIds[sprite->sBattler]);
         sprite->callback = SpriteCB_WildMonAnimate;
         StartSpriteAnimIfDifferent(sprite, 0);
-        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless)
+        if (B_FAST_INTRO_NO_SLIDE == FALSE && !gTestRunnerHeadless && gSaveBlock3Ptr->challengeSettings.fastIntro)
         {
             if (WILD_DOUBLE_BATTLE)
                 BeginNormalPaletteFade((0x10000 << sprite->sBattler) | (0x10000 << GetPartnerBattler(sprite->sBattler)), 0, 10, 0, RGB(8, 8, 8));
@@ -3267,15 +3281,53 @@ static void DoBattleIntro(void)
         {
             if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
             {
-                gBattleStruct->eventState.battleIntro++;
+                gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_TRAINER_SEND_OUT_TEXT;
             }
             else
             {
-                if (B_FAST_INTRO_PKMN_TEXT == TRUE)
+                u8 runType = gSaveBlock3Ptr->challengeSettings.runType;
+                if (runType == 1 || runType == 3)
+                    gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_QUICK_RUN;
+                else if (B_FAST_INTRO_PKMN_TEXT == TRUE)
                     gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_WAIT_FOR_WILD_BATTLE_TEXT;
                 else
                     gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_WAIT_FOR_TRAINER_2_SEND_OUT_ANIM;
             }
+        }
+        break;
+    case BATTLE_INTRO_STATE_QUICK_RUN:
+        if (!gBattleControllerExecFlags)
+        {
+            u8 runType = gSaveBlock3Ptr->challengeSettings.runType;
+            bool32 runPressed = FALSE;
+            if (runType == 1)
+                runPressed = (JOY_HELD(R_BUTTON) && JOY_HELD(L_BUTTON));
+            else if (runType == 3)
+                runPressed = JOY_HELD(B_BUTTON);
+
+            if (runPressed)
+            {
+                battler = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+                if (gBattleTypeFlags & BATTLE_TYPE_SAFARI)
+                {
+                    gBattlerAttacker = battler;
+                    PlaySE(SE_FLEE);
+                    gCurrentTurnActionNumber = gBattlersCount;
+                    gBattleOutcome = B_OUTCOME_RAN;
+                    gBattleMainFunc = HandleEndTurn_RanFromBattle;
+                    return;
+                }
+                if (IsRunningFromBattleImpossible(battler) == BATTLE_RUN_SUCCESS && TryRunFromBattle(battler))
+                {
+                    gBattleMainFunc = HandleEndTurn_RanFromBattle;
+                    return;
+                }
+                PrepareStringBattle(STRINGID_CANTESCAPE, battler);
+            }
+            if (B_FAST_INTRO_PKMN_TEXT == TRUE)
+                gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_WAIT_FOR_WILD_BATTLE_TEXT;
+            else
+                gBattleStruct->eventState.battleIntro = BATTLE_INTRO_STATE_WAIT_FOR_TRAINER_2_SEND_OUT_ANIM;
         }
         break;
     case BATTLE_INTRO_STATE_TRAINER_SEND_OUT_TEXT:
@@ -5294,6 +5346,67 @@ static void HandleEndTurn_FinishBattle(void)
             // Recalculate the stats of every party member before the end
             if (!changedForm && B_RECALCULATE_STATS >= GEN_5)
                 CalculateMonStats(&gParties[B_TRAINER_PLAYER][i]);
+        }
+
+        if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_Mirror
+         && !gSaveBlock3Ptr->challengeSettings.tx_Challenges_Mirror_Thief
+         && (gBattleTypeFlags & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE)))
+        {
+            for (u32 j = 0; j < PARTY_SIZE; j++)
+                gParties[B_TRAINER_PLAYER][j] = gPlayerPartyBackup[j];
+        }
+
+        if (IsNuzlockeEasyActive())
+        {
+            if (!(gBattleTypeFlags & (BATTLE_TYPE_LINK
+                                        | BATTLE_TYPE_LINK_IN_BATTLE
+                                        | BATTLE_TYPE_FIRST_BATTLE
+                                        | BATTLE_TYPE_CATCH_TUTORIAL
+                                        | BATTLE_TYPE_INGAME_PARTNER
+                                        | BATTLE_TYPE_TOWER_LINK_MULTI
+                                        | BATTLE_TYPE_RECORDED_LINK
+                                        | BATTLE_TYPE_FRONTIER
+                                        | BATTLE_TYPE_TRAINER_HILL)))
+                NuzlockeDeleteFaintedPartyPokemon();
+        }
+        if (IsNuzlockeActive())
+        {
+            if (!(gBattleTypeFlags & (BATTLE_TYPE_LINK
+                                        | BATTLE_TYPE_LINK_IN_BATTLE
+                                        | BATTLE_TYPE_FIRST_BATTLE
+                                        | BATTLE_TYPE_CATCH_TUTORIAL
+                                        | BATTLE_TYPE_INGAME_PARTNER
+                                        | BATTLE_TYPE_TOWER_LINK_MULTI
+                                        | BATTLE_TYPE_RECORDED_LINK
+                                        | BATTLE_TYPE_FRONTIER
+                                        | BATTLE_TYPE_TRAINER_HILL)))
+                NuzlockeDeleteFaintedPartyPokemon();
+            if (!(gBattleTypeFlags & (BATTLE_TYPE_DOUBLE
+                                        | BATTLE_TYPE_LINK
+                                        | BATTLE_TYPE_TRAINER
+                                        | BATTLE_TYPE_FIRST_BATTLE
+                                        | BATTLE_TYPE_LINK_IN_BATTLE
+                                        | BATTLE_TYPE_MULTI
+                                        | BATTLE_TYPE_BATTLE_TOWER
+                                        | BATTLE_TYPE_CATCH_TUTORIAL
+                                        | BATTLE_TYPE_LEGENDARY
+                                        | BATTLE_TYPE_ROAMER
+                                        | BATTLE_TYPE_TWO_OPPONENTS
+                                        | BATTLE_TYPE_INGAME_PARTNER
+                                        | BATTLE_TYPE_TOWER_LINK_MULTI
+                                        | BATTLE_TYPE_RECORDED_LINK)))
+            {
+                // An off-type mon under the One Type Challenge could never have been
+                // caught, so it must not burn the route's Nuzlocke encounter.
+                // The Safari Zone suspends the one-encounter-per-zone rule, so a catch
+                // there must not burn the zone either.
+                if (!NuzlockeIsSpeciesClauseActive && !OneTypeChallengeCaptureBlocked
+                 && !IsNuzlockeCaptureSuspended())
+                    NuzlockeFlagSet(NuzlockeGetCurrentRegionMapSectionId());
+            }
+            NuzlockeIsCaptureBlocked = FALSE;
+            NuzlockeIsSpeciesClauseActive = FALSE;
+            OneTypeChallengeCaptureBlocked = FALSE;
         }
         RecordedBattle_SetPlaybackFinished();
         if (gTestRunnerEnabled)

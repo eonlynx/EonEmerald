@@ -1606,9 +1606,14 @@ static u32 GetSwitchinSingleUseItemHealing(enum BattlerId battler, enum BattlerI
     case HOLD_EFFECT_RESTORE_PCT_HP:
         if (currentHP < maxHP / 2)
         {
-            itemHeal = maxHP / GetItemHoldEffectParam(aiItem);
-            if (itemHeal == 0)
-                itemHeal = 1;
+            if (aiItem == ITEM_SITRUS_BERRY && gSaveBlock3Ptr->challengeSettings.tx_Mode_New_Citrus == 0)
+                itemHeal = 30;
+            else
+            {
+                itemHeal = maxHP / GetItemHoldEffectParam(aiItem);
+                if (itemHeal == 0)
+                    itemHeal = 1;
+            }
         }
         break;
     case HOLD_EFFECT_CONFUSE_FLAVOR:

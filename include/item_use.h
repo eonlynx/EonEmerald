@@ -36,6 +36,7 @@ void ItemUseOutOfBattle_RotomCatalog(u8 taskId);
 void ItemUseOutOfBattle_ZygardeCube(u8 taskId);
 void ItemUseOutOfBattle_Fusion(u8 taskId);
 void ItemUseOutOfBattle_Honey(u8 taskId);
+void ItemUseOutOfBattle_InfiniteRareCandies(u8 taskId);
 void ItemUseOutOfBattle_CannotUse(u8 taskId);
 void ItemUseOutOfBattle_ExpShare(u8 taskId);
 void ItemUseOutOfBattle_ExpAll(u8 taskId);
@@ -59,6 +60,10 @@ enum {
     BALL_THROW_UNABLE_SEMI_INVULNERABLE,
     BALL_THROW_ABLE,
     BALL_THROW_UNABLE_DISABLED_FLAG,
+    BALL_THROW_UNABLE_NUZLOCKE_ZONE,
+    BALL_THROW_UNABLE_NUZLOCKE_SPECIES,
+    BALL_THROW_UNABLE_NUZLOCKE_ALREADY_CAUGHT,
+    BALL_THROW_UNABLE_ONE_TYPE,
 };
 
 bool32 CanThrowBall(void);

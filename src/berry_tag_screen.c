@@ -177,9 +177,12 @@ static void HandleBagCursorPositionChange(s8 toMove);
 static const u8 sText_SizeSlash[] = _("SIZE /");
 static const u8 sText_FirmSlash[] = _("FIRM /");
 static const u8 sText_Var1DotVar2[] = _("{STR_VAR_1}.{STR_VAR_2}”");
+static const u8 sText_Var1DotVar2_Metric[] = _("{STR_VAR_1}.{STR_VAR_2}cm");
 static const u8 sText_NumberVar1Var2[] = _("{NO}{STR_VAR_1} {STR_VAR_2}");
 static const u8 sText_BerryTag[] = _("BERRY TAG");
 static const u8 sText_ThreeMarks[] = _("???");
+static const u8 sText_WatmelDesc1_Metric[] = _("A huge Berry, with some over half a");
+static const u8 sText_WatmelDesc2_Metric[] = _("meter discovered. Exceedingly sweet.");
 
 // code
 void DoBerryTagScreen(void)
@@ -424,17 +427,26 @@ static void PrintBerrySize(void)
     AddTextPrinterParameterized(WIN_SIZE_FIRM, FONT_NORMAL, sText_SizeSlash, 0, 1, TEXT_SKIP_DRAW, NULL);
     if (berryInfo->size != 0)
     {
-        u32 inches, fraction;
+        if (gSaveBlock3Ptr->challengeSettings.unitSystem == 1)
+        {
+            u32 inches, fraction;
 
-        inches = 1000 * berryInfo->size / 254;
-        if (inches % 10 > 4)
-            inches += 10;
-        fraction = (inches % 100) / 10;
-        inches /= 100;
+            inches = 1000 * berryInfo->size / 254;
+            if (inches % 10 > 4)
+                inches += 10;
+            fraction = (inches % 100) / 10;
+            inches /= 100;
 
-        ConvertIntToDecimalStringN(gStringVar1, inches, STR_CONV_MODE_LEFT_ALIGN, 2);
-        ConvertIntToDecimalStringN(gStringVar2, fraction, STR_CONV_MODE_LEFT_ALIGN, 2);
-        StringExpandPlaceholders(gStringVar4, sText_Var1DotVar2);
+            ConvertIntToDecimalStringN(gStringVar1, inches, STR_CONV_MODE_LEFT_ALIGN, 2);
+            ConvertIntToDecimalStringN(gStringVar2, fraction, STR_CONV_MODE_LEFT_ALIGN, 2);
+            StringExpandPlaceholders(gStringVar4, sText_Var1DotVar2);
+        }
+        else
+        {
+            ConvertIntToDecimalStringN(gStringVar1, berryInfo->size / 10, STR_CONV_MODE_LEFT_ALIGN, 2);
+            ConvertIntToDecimalStringN(gStringVar2, berryInfo->size % 10, STR_CONV_MODE_LEFT_ALIGN, 2);
+            StringExpandPlaceholders(gStringVar4, sText_Var1DotVar2_Metric);
+        }
         AddTextPrinterParameterized(WIN_SIZE_FIRM, FONT_NORMAL, gStringVar4, 0x28, 1, 0, NULL);
     }
     else
@@ -455,14 +467,28 @@ static void PrintBerryFirmness(void)
 
 static void PrintBerryDescription1(void)
 {
-    const struct BerryInfo *berryInfo = GetBerryInfo(sBerryTag->berryId);
-    AddTextPrinterParameterized(WIN_DESC, FONT_NORMAL, berryInfo->description1, 0, 1, 0, NULL);
+    if (gSaveBlock3Ptr->challengeSettings.unitSystem == 0 && sBerryTag->berryId == ItemIdToBerryType(ITEM_WATMEL_BERRY))
+    {
+        AddTextPrinterParameterized(WIN_DESC, FONT_NORMAL, sText_WatmelDesc1_Metric, 0, 1, 0, NULL);
+    }
+    else
+    {
+        const struct BerryInfo *berryInfo = GetBerryInfo(sBerryTag->berryId);
+        AddTextPrinterParameterized(WIN_DESC, FONT_NORMAL, berryInfo->description1, 0, 1, 0, NULL);
+    }
 }
 
 static void PrintBerryDescription2(void)
 {
-    const struct BerryInfo *berryInfo = GetBerryInfo(sBerryTag->berryId);
-    AddTextPrinterParameterized(WIN_DESC, FONT_NORMAL, berryInfo->description2, 0, 0x11, 0, NULL);
+    if (gSaveBlock3Ptr->challengeSettings.unitSystem == 0 && sBerryTag->berryId == ItemIdToBerryType(ITEM_WATMEL_BERRY))
+    {
+        AddTextPrinterParameterized(WIN_DESC, FONT_NORMAL, sText_WatmelDesc2_Metric, 0, 0x11, 0, NULL);
+    }
+    else
+    {
+        const struct BerryInfo *berryInfo = GetBerryInfo(sBerryTag->berryId);
+        AddTextPrinterParameterized(WIN_DESC, FONT_NORMAL, berryInfo->description2, 0, 0x11, 0, NULL);
+    }
 }
 
 static void CreateBerrySprite(void)

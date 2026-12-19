@@ -41,6 +41,8 @@
 #include "pokemon_storage_system.h"
 #include "task.h"
 #include "naming_screen.h"
+#include "nuzlocke.h"
+#include "challenge_menu.h"
 #include "battle_setup.h"
 #include "overworld.h"
 #include "wild_encounter.h"
@@ -1533,7 +1535,7 @@ static void Cmd_waitmessage(void)
         else
         {
             u16 toWait = cmd->time;
-            if (gTestRunnerHeadless)
+            if (gTestRunnerHeadless || !gSaveBlock3Ptr->challengeSettings.fastBattle)
                 gPauseCounterBattle = toWait;
             if (++gPauseCounterBattle >= toWait)
             {
@@ -2318,7 +2320,7 @@ static void Cmd_getexp(void)
 
                     ApplyExperienceMultipliers(&gBattleStruct->battlerExpReward, *expMonId, gBattlerFainted);
 
-                    if (B_EXP_CAP_TYPE == EXP_CAP_HARD && gBattleStruct->battlerExpReward != 0)
+                    if ((B_EXP_CAP_TYPE == EXP_CAP_HARD || gSaveBlock3Ptr->challengeSettings.tx_Challenges_LevelCap) && gBattleStruct->battlerExpReward != 0)
                     {
                         enum GrowthRate growthRate = gSpeciesInfo[GetMonData(&gParties[B_TRAINER_PLAYER][*expMonId], MON_DATA_SPECIES)].growthRate;
                         u32 currentExp = GetMonData(&gParties[B_TRAINER_PLAYER][*expMonId], MON_DATA_EXP);
@@ -2938,7 +2940,7 @@ static void Cmd_pause(void)
     if (gBattleControllerExecFlags == 0)
     {
         u16 value = cmd->frames;
-        if (gTestRunnerHeadless)
+        if (gTestRunnerHeadless || !gSaveBlock3Ptr->challengeSettings.fastBattle)
             gPauseCounterBattle = value;
         if (++gPauseCounterBattle >= value)
         {
@@ -7837,7 +7839,7 @@ static void FinalizeCapture(void)
     SetMonData(caughtMon, MON_DATA_POKEBALL, &ballId);
     RestoreCaughtWildMonHeldItem(caughtMon, gBattlerTarget);
 
-    if (CalculatePlayerPartyCount() == PARTY_SIZE)
+    if (CalculatePlayerPartyCount() == GetMaxPartySize())
         gBattleCommunication[MULTISTRING_CHOOSER] = 0;
     else
         gBattleCommunication[MULTISTRING_CHOOSER] = 1;
@@ -8296,7 +8298,7 @@ static void Cmd_givecaughtmon(void)
     switch (state)
     {
     case GIVECAUGHTMON_CHECK_PARTY_SIZE:
-        if (CalculatePlayerPartyCount() == PARTY_SIZE && B_CATCH_SWAP_INTO_PARTY >= GEN_7)
+        if (CalculatePlayerPartyCount() == GetMaxPartySize() && B_CATCH_SWAP_INTO_PARTY >= GEN_7 && !IsPartyLimitChallengeActive())
         {
             PrepareStringBattleWithWait(STRINGID_SENDCAUGHTMONPARTYORBOX, gBattlerAttacker);
             gBattleCommunication[MULTIUSE_STATE] = GIVECAUGHTMON_ASK_ADD_TO_PARTY;
@@ -8391,7 +8393,7 @@ static void Cmd_givecaughtmon(void)
     {
         struct Pokemon *caughtMon = GetBattlerMon(GetCatchingBattler());
         u32 emptySlot;
-        for (emptySlot = 0; emptySlot < PARTY_SIZE; emptySlot++)
+        for (emptySlot = 0; emptySlot < GetMaxPartySize(); emptySlot++)
         {
             if (GetMonData(&gParties[B_TRAINER_PLAYER][emptySlot], MON_DATA_SPECIES) == SPECIES_NONE)
                 break;
@@ -8420,7 +8422,7 @@ static void Cmd_givecaughtmon(void)
         }
 
         // Copy changedSpecies to allow caught mon to revert to its original species.
-        if (emptySlot != PARTY_SIZE)
+        if (emptySlot != GetMaxPartySize())
             gBattleStruct->partyState[B_SIDE_PLAYER][emptySlot].changedSpecies = GetBattlerPartyState(GetCatchingBattler())->changedSpecies;
 
         gBattleResults.caughtMonSpecies = GetMonData(caughtMon, MON_DATA_SPECIES);
@@ -8598,12 +8600,22 @@ static void Cmd_trygivecaughtmonnick(void)
     {
     case 0:
         HandleBattleWindow(YESNOBOX_X_Y, 0);
-        BattlePutTextOnWindow(gText_BattleYesNoChoice, B_WIN_YESNO);
-        gBattleCommunication[MULTIUSE_STATE]++;
-        gBattleCommunication[CURSOR_POSITION] = 0;
-        BattleCreateYesNoCursorAt(0);
+        if (IsNuzlockeNicknamingActive())
+        {
+            gBattleCommunication[MULTIUSE_STATE]++;
+            BeginFastPaletteFade(3);
+        }
+        else
+        {
+            BattlePutTextOnWindow(gText_BattleYesNoChoice, B_WIN_YESNO);
+            gBattleCommunication[MULTIUSE_STATE]++;
+            gBattleCommunication[CURSOR_POSITION] = 0;
+            BattleCreateYesNoCursorAt(0);
+        }
         break;
     case 1:
+        if (IsNuzlockeNicknamingActive())
+            gBattleCommunication[MULTIUSE_STATE]++;
         if (JOY_NEW(DPAD_UP) && gBattleCommunication[CURSOR_POSITION] != 0)
         {
             PlaySE(SE_SELECT);
@@ -8643,7 +8655,7 @@ static void Cmd_trygivecaughtmonnick(void)
             struct Pokemon *caughtMon = GetBattlerMon(gBattlerTarget);
             GetMonData(caughtMon, MON_DATA_NICKNAME, gBattleStruct->caughtMonNick);
             CloseMainBattleScreen();
-            MainCallback callback = CalculatePlayerPartyCount() == PARTY_SIZE ? ReshowBlankBattleScreenAfterMenu : BattleMainCB2;
+            MainCallback callback = CalculatePlayerPartyCount() == GetMaxPartySize() ? ReshowBlankBattleScreenAfterMenu : BattleMainCB2;
 
             DoNamingScreen(NAMING_SCREEN_CAUGHT_MON, gBattleStruct->caughtMonNick,
                            GetMonData(caughtMon, MON_DATA_SPECIES),
@@ -9310,6 +9322,17 @@ void ApplyExperienceMultipliers(s32 *expAmount, u8 expGetterMonId, u8 faintedBat
 
         *expAmount = value + 1;
     }
+
+    if (gSaveBlock3Ptr != NULL)
+    {
+        u8 expMult = gSaveBlock3Ptr->challengeSettings.tx_Challenges_ExpMultiplier;
+        if (expMult == 3)
+            *expAmount = 0;
+        else if (expMult == 2)
+            *expAmount = *expAmount * 2;
+        else if (expMult == 1)
+            *expAmount = (*expAmount * 3) / 2;
+    }
 }
 
 void BS_ItemRestoreHP(void)
@@ -9349,7 +9372,11 @@ void BS_ItemRestoreHP(void)
             healAmount = maxHP / 2;
             break;
         case ITEM6_HEAL_HP_QUARTER:
-            healAmount = maxHP / 4;
+            if (gLastUsedItem == ITEM_SITRUS_BERRY && gSaveBlock3Ptr != NULL
+             && gSaveBlock3Ptr->challengeSettings.tx_Mode_New_Citrus == 0)
+                healAmount = 30;
+            else
+                healAmount = maxHP / 4;
             break;
         default:
             healAmount = healParam;
@@ -12434,6 +12461,35 @@ void BS_TryDoMoveEffectsBeforeMoves(void)
             {
                 gBattleStruct->battlerState[battler].focusPunchBattlers = TRUE;
                 gBattlescriptCurrInstr = script;
+                return;
+            }
+        }
+    }
+
+    gBattlescriptCurrInstr = cmd->nextInstr;
+}
+
+void BS_TryGiveDroppedItems(void)
+{
+    NATIVE_ARGS();
+
+    if (gSaveBlock3Ptr->challengeSettings.tx_Features_WildMonDropItems
+        && !(gBattleTypeFlags & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_FIRST_BATTLE)))
+    {
+        u32 i;
+        u8 battlers[] = {GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT),
+                         GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT)};
+
+        for (i = 0; i < 1 + IsDoubleBattle(); i++)
+        {
+            gLastUsedItem = gBattleMons[battlers[i]].item;
+            if (gLastUsedItem != ITEM_NONE)
+            {
+                gBattleMons[battlers[i]].item = ITEM_NONE;
+                if (AddBagItem(gLastUsedItem, 1))
+                    BattleScriptCall(BattleScript_DroppedItemObtained);
+                else
+                    BattleScriptCall(BattleScript_DroppedItemBagFull);
                 return;
             }
         }

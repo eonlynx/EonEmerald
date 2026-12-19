@@ -4,6 +4,8 @@ ONE_ISLAND_POKEMON_CENTRE_MapScripts::
 Sevii_Universal_Nurse_Script::
     lock
     faceplayer
+    specialvar VAR_RESULT, IsPokecenterChallengeActivated
+    goto_if_eq VAR_RESULT, TRUE, Sevii_Universal_Nurse_PkmnCenterChallenge
     msgbox gText_IllTakeYourPkmnTN, MSGBOX_DEFAULT
     closemessage
     fadescreen FADE_TO_BLACK
@@ -16,10 +18,18 @@ Sevii_Universal_Nurse_Script::
     msgbox gText_WeHopeToSeeYouAgainTN, MSGBOX_DEFAULT
     release
     end
-	
+
+Sevii_Universal_Nurse_PkmnCenterChallenge::
+    msgbox gText_PkmnCenterChallenge_NoVisitsLeft, MSGBOX_DEFAULT
+    closemessage
+    release
+    end
+
 Sevii_Universal_Faraway_Nurse_Script::
     lock
     faceplayer
+    specialvar VAR_RESULT, IsPokecenterChallengeActivated
+    goto_if_eq VAR_RESULT, TRUE, Sevii_Universal_Nurse_PkmnCenterChallenge
     msgbox gText_IllTakeYourPkmnFTN, MSGBOX_DEFAULT
     closemessage
     fadescreen FADE_TO_BLACK

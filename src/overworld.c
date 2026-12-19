@@ -1363,7 +1363,7 @@ void Overworld_PlaySpecialMapMusic(void)
             music = gSaveBlock1Ptr->savedMusic;
         else if (GetCurrentMapType() == MAP_TYPE_UNDERWATER)
             music = MUS_UNDERWATER;
-        else if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING))
+        else if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING) && !gSaveBlock3Ptr->challengeSettings.surfMusic)
             music = IsKantoSeviiSurfMap() ? MUS_RG_SURF : MUS_SURF;
     }
 
@@ -1399,9 +1399,10 @@ static void TransitionMapMusic(void)
         u16 currentMusic = GetCurrentMapMusic();
         if (newMusic != MUS_ABNORMAL_WEATHER && newMusic != MUS_NONE)
         {
-            if (currentMusic == MUS_UNDERWATER || currentMusic == MUS_SURF || currentMusic == MUS_RG_SURF)
+            if (currentMusic == MUS_UNDERWATER
+             || (!gSaveBlock3Ptr->challengeSettings.surfMusic && (currentMusic == MUS_SURF || currentMusic == MUS_RG_SURF)))
                 return;
-            if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING))
+            if (TestPlayerAvatarFlags(PLAYER_AVATAR_FLAG_SURFING) && !gSaveBlock3Ptr->challengeSettings.surfMusic)
                 newMusic = IsKantoSeviiSurfMap() ? MUS_RG_SURF : MUS_SURF;
         }
         newMusic = GetNightMusicFromTrack(newMusic);
@@ -2208,10 +2209,11 @@ void CB2_NewGame(void)
     SetFieldVBlankCallback();
     SetMainCallback1(CB1_Overworld);
     SetMainCallback2(CB2_Overworld);
-#if OW_USE_FAKE_RTC
-    // Wall clock now track local time so we set it to 10AM to match initial wall clock time
-    RtcCalcLocalTimeOffset(0, 10, 0, 0);
-#endif
+    if (UseFakeRtc())
+    {
+        // Wall clock now track local time so we set it to 10AM to match initial wall clock time
+        RtcCalcLocalTimeOffset(0, 10, 0, 0);
+    }
 }
 
 void CB2_WhiteOut(void)
@@ -2222,6 +2224,11 @@ void CB2_WhiteOut(void)
     {
         FieldClearVBlankHBlankCallbacks();
         StopMapMusic();
+        if (gSaveBlock3Ptr->challengeSettings.tx_Challenges_NuzlockeHardcore)
+        {
+            ClearSaveData();
+            DoSoftReset();
+        }
         ResetSafariZoneFlag_();
         DoWhiteOut();
         ResetInitialPlayerAvatarState();

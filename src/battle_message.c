@@ -88,6 +88,8 @@ static const u8 sText_TwoWildFled[] = _("{PLAY_SE SE_FLEE}{B_LINK_OPPONENT1_NAME
 static const u8 sText_PlayerDefeatedLinkTrainerTrainer1[] = _("You defeated {B_TRAINER1_NAME_WITH_CLASS}!\p");
 static const u8 sText_OpponentMon1Appeared[] = _("{B_OPPONENT_MON1_NAME} appeared!\p");
 static const u8 sText_WildPkmnAppeared[] = _("You encountered a wild {B_OPPONENT_MON1_NAME}!\p");
+static const u8 sText_WildPkmnAppearedLR[] = _("Wild {B_OPPONENT_MON1_NAME} appeared!\nRun? {L_BUTTON}+{R_BUTTON}+{A_BUTTON}\p");
+static const u8 sText_WildPkmnAppearedB[] = _("Wild {B_OPPONENT_MON1_NAME} appeared!\nRun? Press {B_BUTTON}.\p");
 static const u8 sText_LegendaryPkmnAppeared[] = _("You encountered a wild {B_OPPONENT_MON1_NAME}!\p");
 static const u8 sText_WildPkmnAppearedPause[] = _("You encountered a wild {B_OPPONENT_MON1_NAME}!{PAUSE 127}");
 static const u8 sText_TwoWildPkmnAppeared[] = _("Oh! A wild {B_OPPONENT_MON1_NAME} and {B_OPPONENT_MON2_NAME} appeared!\p");
@@ -904,6 +906,8 @@ const u8 *const gBattleStringsTable[STRINGID_COUNT] =
     [STRINGID_S]                                    = COMPOUND_STRING("s"),
     [STRINGID_LOSTSOMEOFITSHP]                      = COMPOUND_STRING("{B_ATK_NAME_WITH_PREFIX} lost some of its HP!"),
     [STRINGID_BELCHCANTUSE]                         = COMPOUND_STRING("{B_ATK_NAME_WITH_PREFIX} hasn't eaten any held Berries, so it can't possibly belch!\p"),
+    [STRINGID_WILDPKMNDROPPEDITEM]                  = COMPOUND_STRING("The wild Pokemon dropped\nits {B_LAST_ITEM}!\p"),
+    [STRINGID_DROPPEDITEMBAGFULL]                   = COMPOUND_STRING("The wild Pokemon dropped an item,\nbut your Bag is full!\p"),
 };
 
 const u16 gTrainerUsedItemStringIds[] =
@@ -2514,6 +2518,10 @@ void BufferStringBattle(enum StringID stringID, enum BattlerId battler)
                 stringPtr = sText_TwoWildPkmnAppeared;
             else if (gBattleTypeFlags & BATTLE_TYPE_CATCH_TUTORIAL)
                 stringPtr = sText_WildPkmnAppearedPause;
+            else if (!gSaveBlock3Ptr->challengeSettings.lrToRun && gSaveBlock3Ptr->challengeSettings.runType == 1)
+                stringPtr = sText_WildPkmnAppearedLR;
+            else if (!gSaveBlock3Ptr->challengeSettings.lrToRun && gSaveBlock3Ptr->challengeSettings.runType == 3)
+                stringPtr = sText_WildPkmnAppearedB;
             else
                 stringPtr = sText_WildPkmnAppeared;
         }
