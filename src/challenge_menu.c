@@ -1275,13 +1275,6 @@ static bool8 CheckConditions(u8 tab, u8 itemIndex)
     if (GetLockPolicy(tab, itemIndex) == LOCK_FULL)
         return FALSE;
 
-    // Listed but unavailable in EonEmerald: requires new shiny palettes
-    // (ALT SHINY) or rewriting trainer parties/party pools (TRAINER).
-    if (tab == TAB_FEATURES && itemIndex == ITEM_FEATURES_SHINY_COLOR)
-        return FALSE;
-    if (tab == TAB_RANDOMIZER && itemIndex == ITEM_RANDOM_TRAINER)
-        return FALSE;
-
     switch (tab)
     {
     case TAB_MODE:

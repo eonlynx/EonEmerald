@@ -36,6 +36,7 @@
 #include "mirage_tower.h"
 #include "palette.h"
 #include "random.h"
+#include "randomizer.h"
 #include "safari_zone.h"
 #include "script.h"
 #include "script_pokemon_util.h"
@@ -2324,7 +2325,13 @@ void CreateNPCTrainerPartyFromTrainer(struct Pokemon *party, const struct Traine
 
     u32 monIndices[monsCount];
     struct TrainerGenerator *trainerGen = AllocZeroed(sizeof(struct TrainerGenerator));
+#if RANDOMIZER_AVAILABLE
+    bool32 randomizeTrainerParty;
+#endif
     MakeTrainerGenerator(trainerGen, trainer);
+#if RANDOMIZER_AVAILABLE
+    randomizeTrainerParty = RandomizerFeatureEnabled(RANDOMIZE_TRAINER_MON);
+#endif
     DoTrainerPartyPool(trainer, monIndices, monsCount, gBattleTypeFlags);
 
     for (i = 0; i < monsCount; i++)
@@ -2335,6 +2342,18 @@ void CreateNPCTrainerPartyFromTrainer(struct Pokemon *party, const struct Traine
 #if B_EON_DYNAMIC_TRAINER_LEVELS
         if (applyDynamicLevels && dynamicLevel > mon.lvl)
             mon.lvl = dynamicLevel;
+#endif
+
+#if RANDOMIZER_AVAILABLE
+        if (randomizeTrainerParty)
+        {
+            u32 j;
+            mon.species = RandomizeTrainerMon(trainerGen->trainerSeed, i, monsCount, mon.species);
+            for (j = 0; j < MAX_MON_MOVES; j++)
+                mon.moves[j] = MOVE_NONE;
+            mon.ability = ABILITY_NONE;
+            mon.gender = TRAINER_MON_RANDOM_GENDER;
+        }
 #endif
 
         GenerateMonFromTrainerMon(&party[i], &mon, trainerGen);

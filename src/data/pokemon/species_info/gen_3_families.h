@@ -519,6 +519,7 @@ const struct SpeciesInfo gSpeciesInfoGen3[] =
         .backAnimId = BACK_ANIM_SHAKE_GLOW_RED,
         .palette = gMonPalette_Blaziken,
         .shinyPalette = gMonShinyPalette_Blaziken,
+        .shinyPaletteModern = gMonShinyPaletteModern_Blaziken,
         .iconSprite = gMonIcon_Blaziken,
         .iconPalIndex = 0,
 #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
@@ -537,7 +538,8 @@ const struct SpeciesInfo gSpeciesInfoGen3[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Blaziken,
-            gShinyOverworldPalette_Blaziken
+            gShinyOverworldPalette_Blaziken,
+            gShinyModernOverworldPalette_Blaziken
         )
         OVERWORLD_FEMALE(
             sPicTable_BlazikenF,
@@ -12337,6 +12339,7 @@ const struct SpeciesInfo gSpeciesInfoGen3[] =
         .backAnimId = BACK_ANIM_V_SHAKE,
         .palette = gMonPalette_Regice,
         .shinyPalette = gMonShinyPalette_Regice,
+        .shinyPaletteModern = gMonShinyPaletteModern_Regice,
         .iconSprite = gMonIcon_Regice,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 2 : 0,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -12349,7 +12352,8 @@ const struct SpeciesInfo gSpeciesInfoGen3[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Regice,
-            gShinyOverworldPalette_Regice
+            gShinyOverworldPalette_Regice,
+            gShinyModernOverworldPalette_Regice
         )
         .isSubLegendary = TRUE,
         .perfectIVCount = LEGENDARY_PERFECT_IV_COUNT,

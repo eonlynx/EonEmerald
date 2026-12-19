@@ -27684,3 +27684,59 @@ const u32 gObjectEventPic_Substitute[] = INCGFX_COMP("graphics/pokemon/question_
     const u32 gMonFrontPic_Egg[] = INCGFX_U32("graphics/pokemon/egg/anim_front.png", ".4bpp.smol");
     const u16 gMonPalette_Egg[] = INCGFX_U16("graphics/pokemon/egg/normal.pal", ".gbapal");
     const u8 gMonIcon_Egg[] = INCGFX_U8("graphics/pokemon/egg/icon.png", ".4bpp");
+
+    // Modern shiny palettes (alternate shiny colors)
+    const u16 gMonShinyPaletteModern_Pikachu[] = INCGFX_U16("graphics/pokemon/pikachu/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Raichu[] = INCGFX_U16("graphics/pokemon/raichu/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Pichu[] = INCGFX_U16("graphics/pokemon/pichu/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Paras[] = INCGFX_U16("graphics/pokemon/paras/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Tentacool[] = INCGFX_U16("graphics/pokemon/tentacool/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Tentacruel[] = INCGFX_U16("graphics/pokemon/tentacruel/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Farfetchd[] = INCGFX_U16("graphics/pokemon/farfetchd/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Haunter[] = INCGFX_U16("graphics/pokemon/haunter/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Gengar[] = INCGFX_U16("graphics/pokemon/gengar/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Marowak[] = INCGFX_U16("graphics/pokemon/marowak/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Lapras[] = INCGFX_U16("graphics/pokemon/lapras/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Vaporeon[] = INCGFX_U16("graphics/pokemon/vaporeon/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Jolteon[] = INCGFX_U16("graphics/pokemon/jolteon/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Flareon[] = INCGFX_U16("graphics/pokemon/flareon/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Zapdos[] = INCGFX_U16("graphics/pokemon/zapdos/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Dragonite[] = INCGFX_U16("graphics/pokemon/dragonite/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Chinchou[] = INCGFX_U16("graphics/pokemon/chinchou/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Lanturn[] = INCGFX_U16("graphics/pokemon/lanturn/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Xatu[] = INCGFX_U16("graphics/pokemon/xatu/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Scyther[] = INCGFX_U16("graphics/pokemon/scyther/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Heracross[] = INCGFX_U16("graphics/pokemon/heracross/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Phanpy[] = INCGFX_U16("graphics/pokemon/phanpy/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Elekid[] = INCGFX_U16("graphics/pokemon/elekid/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Blaziken[] = INCGFX_U16("graphics/pokemon/blaziken/shiny_modern.pal", ".gbapal");
+    const u16 gMonShinyPaletteModern_Regice[] = INCGFX_U16("graphics/pokemon/regice/shiny_modern.pal", ".gbapal");
+#if OW_POKEMON_OBJECT_EVENTS
+#if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+    const u16 gShinyModernOverworldPalette_Pikachu[] = INCGFX_U16("graphics/pokemon/pikachu/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Raichu[] = INCGFX_U16("graphics/pokemon/raichu/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Pichu[] = INCGFX_U16("graphics/pokemon/pichu/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Paras[] = INCGFX_U16("graphics/pokemon/paras/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Tentacool[] = INCGFX_U16("graphics/pokemon/tentacool/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Tentacruel[] = INCGFX_U16("graphics/pokemon/tentacruel/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Farfetchd[] = INCGFX_U16("graphics/pokemon/farfetchd/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Haunter[] = INCGFX_U16("graphics/pokemon/haunter/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Gengar[] = INCGFX_U16("graphics/pokemon/gengar/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Marowak[] = INCGFX_U16("graphics/pokemon/marowak/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Lapras[] = INCGFX_U16("graphics/pokemon/lapras/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Vaporeon[] = INCGFX_U16("graphics/pokemon/vaporeon/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Jolteon[] = INCGFX_U16("graphics/pokemon/jolteon/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Flareon[] = INCGFX_U16("graphics/pokemon/flareon/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Zapdos[] = INCGFX_U16("graphics/pokemon/zapdos/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Dragonite[] = INCGFX_U16("graphics/pokemon/dragonite/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Chinchou[] = INCGFX_U16("graphics/pokemon/chinchou/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Lanturn[] = INCGFX_U16("graphics/pokemon/lanturn/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Xatu[] = INCGFX_U16("graphics/pokemon/xatu/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Scyther[] = INCGFX_U16("graphics/pokemon/scyther/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Heracross[] = INCGFX_U16("graphics/pokemon/heracross/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Phanpy[] = INCGFX_U16("graphics/pokemon/phanpy/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Elekid[] = INCGFX_U16("graphics/pokemon/elekid/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Blaziken[] = INCGFX_U16("graphics/pokemon/blaziken/overworld_shiny_modern.pal", ".gbapal");
+    const u16 gShinyModernOverworldPalette_Regice[] = INCGFX_U16("graphics/pokemon/regice/overworld_shiny_modern.pal", ".gbapal");
+#endif //OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+#endif //OW_POKEMON_OBJECT_EVENTS

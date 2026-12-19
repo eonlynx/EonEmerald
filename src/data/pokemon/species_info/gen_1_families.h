@@ -2843,6 +2843,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_CONCAVE_ARC_SMALL,
         .palette = gMonPalette_Pichu,
         .shinyPalette = gMonShinyPalette_Pichu,
+        .shinyPaletteModern = gMonShinyPaletteModern_Pichu,
         .iconSprite = gMonIcon_Pichu,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 0 : 1,
         .pokemonJumpType = PKMN_JUMP_TYPE_NORMAL,
@@ -2855,7 +2856,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Pichu,
-            gShinyOverworldPalette_Pichu
+            gShinyOverworldPalette_Pichu,
+            gShinyModernOverworldPalette_Pichu
         )
         .levelUpLearnset = sPichuLevelUpLearnset,
         .teachableLearnset = sPichuTeachableLearnset,
@@ -2994,6 +2996,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_FLASH_YELLOW,
         .palette = gMonPalette_Pikachu,
         .shinyPalette = gMonShinyPalette_Pikachu,
+        .shinyPaletteModern = gMonShinyPaletteModern_Pikachu,
         .iconSprite = gMonIcon_Pikachu,
         .iconPalIndex = 2,
 #if P_GENDER_DIFFERENCES && !P_GBA_STYLE_SPECIES_GFX
@@ -3015,7 +3018,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Pikachu,
-            gShinyOverworldPalette_Pikachu
+            gShinyOverworldPalette_Pikachu,
+            gShinyModernOverworldPalette_Pikachu
         )
         OVERWORLD_FEMALE(
             sPicTable_PikachuF,
@@ -4031,6 +4035,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_FLASH_YELLOW,
         .palette = gMonPalette_Pikachu,
         .shinyPalette = gMonShinyPalette_Pikachu,
+        .shinyPaletteModern = gMonShinyPaletteModern_Pikachu,
         .iconSprite = gMonIcon_PikachuStarter,
         .iconPalIndex = 2,
 #if P_GENDER_DIFFERENCES
@@ -4053,7 +4058,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Pikachu,
-            gShinyOverworldPalette_Pikachu
+            gShinyOverworldPalette_Pikachu,
+            gShinyModernOverworldPalette_Pikachu
         )
         .cannotBeTraded = TRUE,
         .perfectIVCount = NUM_STATS,
@@ -4123,6 +4129,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_FLASH_YELLOW,
         .palette = gMonPalette_Raichu,
         .shinyPalette = gMonShinyPalette_Raichu,
+        .shinyPaletteModern = gMonShinyPaletteModern_Raichu,
         .iconSprite = gMonIcon_Raichu,
         .iconPalIndex = 0,
 #if P_GENDER_DIFFERENCES
@@ -4139,7 +4146,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Raichu,
-            gShinyOverworldPalette_Raichu
+            gShinyOverworldPalette_Raichu,
+            gShinyModernOverworldPalette_Raichu
         )
         OVERWORLD_FEMALE(
             sPicTable_RaichuF,
@@ -6643,6 +6651,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_H_SLIDE,
         .palette = gMonPalette_Paras,
         .shinyPalette = gMonShinyPalette_Paras,
+        .shinyPaletteModern = gMonShinyPaletteModern_Paras,
         .iconSprite = gMonIcon_Paras,
         .iconPalIndex = 0,
         .pokemonJumpType = PKMN_JUMP_TYPE_FAST,
@@ -6655,7 +6664,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_BUG,
             sAnimTable_Following,
             gOverworldPalette_Paras,
-            gShinyOverworldPalette_Paras
+            gShinyOverworldPalette_Paras,
+            gShinyModernOverworldPalette_Paras
         )
         .levelUpLearnset = sParasLevelUpLearnset,
         .teachableLearnset = sParasTeachableLearnset,
@@ -9695,6 +9705,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_H_SLIDE,
         .palette = gMonPalette_Tentacool,
         .shinyPalette = gMonShinyPalette_Tentacool,
+        .shinyPaletteModern = gMonShinyPaletteModern_Tentacool,
         .iconSprite = gMonIcon_Tentacool,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 2 : 0,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -9707,7 +9718,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_SPOT,
             sAnimTable_Following,
             gOverworldPalette_Tentacool,
-            gShinyOverworldPalette_Tentacool
+            gShinyOverworldPalette_Tentacool,
+            gShinyModernOverworldPalette_Tentacool
         )
         .levelUpLearnset = sTentacoolLevelUpLearnset,
         .teachableLearnset = sTentacoolTeachableLearnset,
@@ -9767,6 +9779,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_H_SLIDE,
         .palette = gMonPalette_Tentacruel,
         .shinyPalette = gMonShinyPalette_Tentacruel,
+        .shinyPaletteModern = gMonShinyPaletteModern_Tentacruel,
         .iconSprite = gMonIcon_Tentacruel,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 2 : 0,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -9779,7 +9792,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_BUG,
             sAnimTable_Following,
             gOverworldPalette_Tentacruel,
-            gShinyOverworldPalette_Tentacruel
+            gShinyOverworldPalette_Tentacruel,
+            gShinyModernOverworldPalette_Tentacruel
         )
         .levelUpLearnset = sTentacruelLevelUpLearnset,
         .teachableLearnset = sTentacruelTeachableLearnset,
@@ -11313,6 +11327,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_H_SLIDE,
         .palette = gMonPalette_Farfetchd,
         .shinyPalette = gMonShinyPalette_Farfetchd,
+        .shinyPaletteModern = gMonShinyPaletteModern_Farfetchd,
         .iconSprite = gMonIcon_Farfetchd,
         .iconPalIndex = 1,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -11325,7 +11340,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_NONE,
             sAnimTable_Following_Asym,
             gOverworldPalette_Farfetchd,
-            gShinyOverworldPalette_Farfetchd
+            gShinyOverworldPalette_Farfetchd,
+            gShinyModernOverworldPalette_Farfetchd
         )
         .isSkyBattleBanned = B_SKY_BATTLE_STRICT_ELIGIBILITY,
         .levelUpLearnset = sFarfetchdLevelUpLearnset,
@@ -12375,6 +12391,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_H_VIBRATE,
         .palette = gMonPalette_Haunter,
         .shinyPalette = gMonShinyPalette_Haunter,
+        .shinyPaletteModern = gMonShinyPaletteModern_Haunter,
         .iconSprite = gMonIcon_Haunter,
         .iconPalIndex = 2,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -12387,7 +12404,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_NONE,
             sAnimTable_Following,
             gOverworldPalette_Haunter,
-            gShinyOverworldPalette_Haunter
+            gShinyOverworldPalette_Haunter,
+            gShinyModernOverworldPalette_Haunter
         )
         .levelUpLearnset = sHaunterLevelUpLearnset,
         .teachableLearnset = sHaunterTeachableLearnset,
@@ -12460,6 +12478,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHRINK_GROW_VIBRATE,
         .palette = gMonPalette_Gengar,
         .shinyPalette = gMonShinyPalette_Gengar,
+        .shinyPaletteModern = gMonShinyPaletteModern_Gengar,
         .iconSprite = gMonIcon_Gengar,
         .iconPalIndex = 2,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -12472,7 +12491,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Gengar,
-            gShinyOverworldPalette_Gengar
+            gShinyOverworldPalette_Gengar,
+            gShinyModernOverworldPalette_Gengar
         )
         .levelUpLearnset = sGengarLevelUpLearnset,
         .teachableLearnset = sGengarTeachableLearnset,
@@ -13876,6 +13896,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_CONCAVE_ARC_LARGE,
         .palette = gMonPalette_Marowak,
         .shinyPalette = gMonShinyPalette_Marowak,
+        .shinyPaletteModern = gMonShinyPaletteModern_Marowak,
         .iconSprite = gMonIcon_Marowak,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 1 : 2,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -13888,7 +13909,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following_Asym,
             gOverworldPalette_Marowak,
-            gShinyOverworldPalette_Marowak
+            gShinyOverworldPalette_Marowak,
+            gShinyModernOverworldPalette_Marowak
         )
         .levelUpLearnset = sMarowakLevelUpLearnset,
         .teachableLearnset = sMarowakTeachableLearnset,
@@ -16483,6 +16505,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_TRIANGLE_DOWN,
         .palette = gMonPalette_Scyther,
         .shinyPalette = gMonShinyPalette_Scyther,
+        .shinyPaletteModern = gMonShinyPaletteModern_Scyther,
         .iconSprite = gMonIcon_Scyther,
         .iconPalIndex = 1,
 #if P_GENDER_DIFFERENCES
@@ -16499,7 +16522,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Scyther,
-            gShinyOverworldPalette_Scyther
+            gShinyOverworldPalette_Scyther,
+            gShinyModernOverworldPalette_Scyther
         )
         OVERWORLD_FEMALE(
             sPicTable_ScytherF,
@@ -16956,6 +16980,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_H_SHAKE,
         .palette = gMonPalette_Elekid,
         .shinyPalette = gMonShinyPalette_Elekid,
+        .shinyPaletteModern = gMonShinyPaletteModern_Elekid,
         .iconSprite = gMonIcon_Elekid,
         .iconPalIndex = 1,
         .pokemonJumpType = PKMN_JUMP_TYPE_FAST,
@@ -16968,7 +16993,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Elekid,
-            gShinyOverworldPalette_Elekid
+            gShinyOverworldPalette_Elekid,
+            gShinyModernOverworldPalette_Elekid
         )
         .levelUpLearnset = sElekidLevelUpLearnset,
         .teachableLearnset = sElekidTeachableLearnset,
@@ -18093,6 +18119,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_GLOW_BLUE,
         .palette = gMonPalette_Lapras,
         .shinyPalette = gMonShinyPalette_Lapras,
+        .shinyPaletteModern = gMonShinyPaletteModern_Lapras,
         .iconSprite = gMonIcon_Lapras,
         .iconPalIndex = 2,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -18105,7 +18132,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_SLITHER,
             sAnimTable_Following,
             gOverworldPalette_Lapras,
-            gShinyOverworldPalette_Lapras
+            gShinyOverworldPalette_Lapras,
+            gShinyModernOverworldPalette_Lapras
         )
         .levelUpLearnset = sLaprasLevelUpLearnset,
         .teachableLearnset = sLaprasTeachableLearnset,
@@ -18542,6 +18570,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_GLOW_BLUE,
         .palette = gMonPalette_Vaporeon,
         .shinyPalette = gMonShinyPalette_Vaporeon,
+        .shinyPaletteModern = gMonShinyPaletteModern_Vaporeon,
         .iconSprite = gMonIcon_Vaporeon,
         .iconPalIndex = 0,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -18554,7 +18583,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Vaporeon,
-            gShinyOverworldPalette_Vaporeon
+            gShinyOverworldPalette_Vaporeon,
+            gShinyModernOverworldPalette_Vaporeon
         )
         .levelUpLearnset = sVaporeonLevelUpLearnset,
         .teachableLearnset = sVaporeonTeachableLearnset,
@@ -18608,6 +18638,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_FLASH_YELLOW,
         .palette = gMonPalette_Jolteon,
         .shinyPalette = gMonShinyPalette_Jolteon,
+        .shinyPaletteModern = gMonShinyPaletteModern_Jolteon,
         .iconSprite = gMonIcon_Jolteon,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 0 : 2,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -18620,7 +18651,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Jolteon,
-            gShinyOverworldPalette_Jolteon
+            gShinyOverworldPalette_Jolteon,
+            gShinyModernOverworldPalette_Jolteon
         )
         .levelUpLearnset = sJolteonLevelUpLearnset,
         .teachableLearnset = sJolteonTeachableLearnset,
@@ -18674,6 +18706,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_GLOW_RED,
         .palette = gMonPalette_Flareon,
         .shinyPalette = gMonShinyPalette_Flareon,
+        .shinyPaletteModern = gMonShinyPaletteModern_Flareon,
         .iconSprite = gMonIcon_Flareon,
         .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 0 : 3,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -18686,7 +18719,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_FOOT,
             sAnimTable_Following,
             gOverworldPalette_Flareon,
-            gShinyOverworldPalette_Flareon
+            gShinyOverworldPalette_Flareon,
+            gShinyModernOverworldPalette_Flareon
         )
         .levelUpLearnset = sFlareonLevelUpLearnset,
         .teachableLearnset = sFlareonTeachableLearnset,
@@ -20147,6 +20181,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_SHAKE_FLASH_YELLOW,
         .palette = gMonPalette_Zapdos,
         .shinyPalette = gMonShinyPalette_Zapdos,
+        .shinyPaletteModern = gMonShinyPaletteModern_Zapdos,
         .iconSprite = gMonIcon_Zapdos,
         .iconPalIndex = 0,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -20159,7 +20194,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_NONE,
             sAnimTable_Following,
             gOverworldPalette_Zapdos,
-            gShinyOverworldPalette_Zapdos
+            gShinyOverworldPalette_Zapdos,
+            gShinyModernOverworldPalette_Zapdos
         )
         .isSubLegendary = TRUE,
         .perfectIVCount = LEGENDARY_PERFECT_IV_COUNT,
@@ -20613,6 +20649,7 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
         .backAnimId = BACK_ANIM_V_SHAKE,
         .palette = gMonPalette_Dragonite,
         .shinyPalette = gMonShinyPalette_Dragonite,
+        .shinyPaletteModern = gMonShinyPaletteModern_Dragonite,
         .iconSprite = gMonIcon_Dragonite,
         .iconPalIndex = 2,
         .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
@@ -20625,7 +20662,8 @@ const struct SpeciesInfo gSpeciesInfoGen1[] =
             TRACKS_NONE,
             sAnimTable_Following,
             gOverworldPalette_Dragonite,
-            gShinyOverworldPalette_Dragonite
+            gShinyOverworldPalette_Dragonite,
+            gShinyModernOverworldPalette_Dragonite
         )
         .levelUpLearnset = sDragoniteLevelUpLearnset,
         .teachableLearnset = sDragoniteTeachableLearnset,

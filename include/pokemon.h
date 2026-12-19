@@ -443,6 +443,7 @@ struct SpeciesInfo /*0xC4*/
     const u32 *backPic;
     const u16 *palette;
     const u16 *shinyPalette;
+    const u16 *shinyPaletteModern;
     const u8 *iconSprite;
 #if P_GENDER_DIFFERENCES
     const u32 *frontPicFemale;
@@ -516,6 +517,7 @@ struct SpeciesInfo /*0xC4*/
 #if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
     const void *overworldPalette;
     const void *overworldShinyPalette;
+    const void *overworldShinyPaletteModern;
 #if P_GENDER_DIFFERENCES
     const void *overworldPaletteFemale;
     const void *overworldShinyPaletteFemale;
