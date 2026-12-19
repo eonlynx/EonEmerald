@@ -753,7 +753,8 @@ u16 Legacy3_RfuTradeSpeciesToVanilla(u16 eonSpecies)
 
 bool8 Legacy3_IsGcnConnectionBlocked(void)
 {
-    // Eon saves use a non-vanilla layout; GCN programs write that layout directly.
-    // Keep GCN connections blocked until the save-view bridge is implemented.
-    return TRUE;
+    // The GCN save-view bridge exports a vanilla view and a temporary Eon
+    // backup before running multiboot payloads, then merges the result on the
+    // next boot. GCN connectivity is therefore enabled.
+    return FALSE;
 }

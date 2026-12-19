@@ -5,6 +5,8 @@
 #include "gpu_regs.h"
 #include "libgcnmultiboot.h"
 #include "link.h"
+#include "legacy3_link_compat.h"
+#include "legacy3_gcn_bridge.h"
 #include "load_save.h"
 #include "m4a.h"
 #include "main.h"
@@ -950,16 +952,21 @@ bool8 SetUpCopyrightScreenFrlg(void)
         EnableInterrupts(INTR_FLAG_VBLANK);
         SetVBlankCallback(VBlankCB_Copyright);
         SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_BG0_ON);
-        SetSerialCallback(SerialCB_CopyrightScreen);
-        GameCubeMultiBoot_Init(&sGcmb);
+        if (!Legacy3_IsGcnConnectionBlocked())
+        {
+            SetSerialCallback(SerialCB_CopyrightScreen);
+            GameCubeMultiBoot_Init(&sGcmb);
+        }
         // fallthrough
     default:
         UpdatePaletteFade();
         gMain.state++;
-        GameCubeMultiBoot_Main(&sGcmb);
+        if (!Legacy3_IsGcnConnectionBlocked())
+            GameCubeMultiBoot_Main(&sGcmb);
         break;
     case 140:
-        GameCubeMultiBoot_Main(&sGcmb);
+        if (!Legacy3_IsGcnConnectionBlocked())
+            GameCubeMultiBoot_Main(&sGcmb);
         if (sGcmb.gcmb_field_2 != 1)
         {
             BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
@@ -970,16 +977,24 @@ bool8 SetUpCopyrightScreenFrlg(void)
         if (!UpdatePaletteFade())
         {
             gMain.state++;
-            if (sGcmb.gcmb_field_2 != 0)
+            if (sGcmb.gcmb_field_2 != 0 && !Legacy3_IsGcnConnectionBlocked())
             {
                 if (sGcmb.gcmb_field_2 == 2)
                 {
-                    if (*(u32 *)(EWRAM_START + 0xAC) == COLOSSEUM_GAME_CODE)
+                    if (Legacy3GcnBridge_PrepareForGcn())
                     {
-                        CpuCopy16(gMultiBootProgram_PokemonColosseum_Start, (void *)EWRAM_START, 0x28000);
-                        *(u32 *)(EWRAM_START + 0xAC) = COLOSSEUM_GAME_CODE;
+                        if (*(u32 *)(EWRAM_START + 0xAC) == COLOSSEUM_GAME_CODE)
+                        {
+                            CpuCopy16(gMultiBootProgram_PokemonColosseum_Start, (void *)EWRAM_START, 0x28000);
+                            *(u32 *)(EWRAM_START + 0xAC) = COLOSSEUM_GAME_CODE;
+                        }
+                        GameCubeMultiBoot_ExecuteProgram(&sGcmb);
                     }
-                    GameCubeMultiBoot_ExecuteProgram(&sGcmb);
+                    else
+                    {
+                        GameCubeMultiBoot_Quit();
+                        SetSerialCallback(SerialCB);
+                    }
                 }
             }
             else

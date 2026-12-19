@@ -9,6 +9,7 @@
 #include "gpu_regs.h"
 #include "link.h"
 #include "legacy3_link_compat.h"
+#include "legacy3_gcn_bridge.h"
 #include "multiboot_pokemon_colosseum.h"
 #include "load_save.h"
 #include "save.h"
@@ -1120,6 +1121,12 @@ static u8 SetUpCopyrightScreen(void)
 #endif
         if (gMultibootProgramStruct.gcmb_field_2 == 2 && !Legacy3_IsGcnConnectionBlocked())
         {
+            if (!Legacy3GcnBridge_PrepareForGcn())
+            {
+                GameCubeMultiBoot_Quit();
+                SetSerialCallback(SerialCB);
+                return 0;
+            }
             // check the multiboot ROM header game code to see if we already did this
             if (*(u32 *)(EWRAM_START + 0xAC) == COLOSSEUM_GAME_CODE)
             {
@@ -1130,8 +1137,6 @@ static u8 SetUpCopyrightScreen(void)
         }
         else
         {
-            // Do not execute GCN multiboot programs while Eon uses a non-vanilla
-            // save layout; Channel/Colosseum/XD/Box would corrupt or misread it.
             GameCubeMultiBoot_Quit();
             SetSerialCallback(SerialCB);
         }

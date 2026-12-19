@@ -184,7 +184,8 @@ bool8 Legacy3_HasLegacyLinkPartner(void);
 enum Species Legacy3_GetRfuTradeSpeciesEon(const struct RfuGameData *data);
 u16 Legacy3_RfuTradeSpeciesToVanilla(u16 eonSpecies);
 
-// Temporary safety guards until their compatibility phases are implemented.
+// GCN connectivity is enabled by the vanilla-view/backup bridge; kept as a
+// feature check for callers.
 bool8 Legacy3_IsGcnConnectionBlocked(void);
 
 #endif // GUARD_LEGACY3_LINK_COMPAT_H

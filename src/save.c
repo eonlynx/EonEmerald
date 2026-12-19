@@ -14,6 +14,7 @@
 #include "constants/game_stat.h"
 #include "new_game.h"
 #include "vanilla_save_compat.h"
+#include "legacy3_gcn_bridge.h"
 
 static u16 CalculateChecksum(void *, u16);
 static u8 GetVanillaSaveValidStatus(void);
@@ -101,6 +102,7 @@ COMMON_DATA u16 gSaveAttemptStatus = 0;
 
 EWRAM_DATA struct SaveSector gSaveDataBuffer = {0}; // Buffer used for reading/writing sectors
 static bool8 sSaveIsVanillaFormat = FALSE;
+static u8 sPhysicalSaveSlot = 0;
 
 void ClearSaveData(void)
 {
@@ -478,6 +480,12 @@ static u8 TryLoadSaveSlot(u16 sectorId, struct SaveSectorLocation *locations)
 {
     u8 status;
 
+    if (Legacy3GcnBridge_HasPendingBackup())
+    {
+        gSaveWasMigratedFromVanilla = FALSE;
+        return Legacy3GcnBridge_ImportAndMerge();
+    }
+
     gSaveWasMigratedFromVanilla = FALSE;
     gReadWriteSector = &gSaveDataBuffer;
     if (sectorId != FULL_SAVE_SLOT)
@@ -510,7 +518,7 @@ static u8 CopySaveSlotData(u16 sectorId, struct SaveSectorLocation *locations)
 {
     u16 i;
     u16 checksum;
-    u16 slotOffset = NUM_SECTORS_PER_SLOT * (gSaveCounter % NUM_SAVE_SLOTS);
+    u16 slotOffset = NUM_SECTORS_PER_SLOT * sPhysicalSaveSlot;
     u16 id;
 
     for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
@@ -614,12 +622,14 @@ static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
             else
                 gSaveCounter = counter[0];
         }
+        sPhysicalSaveSlot = (counter[0] == gSaveCounter) ? 0 : 1;
         return SAVE_STATUS_OK;
     }
 
     if (status[0] == SAVE_STATUS_OK)
     {
         gSaveCounter = counter[0];
+        sPhysicalSaveSlot = 0;
         if (status[1] == SAVE_STATUS_ERROR)
             return SAVE_STATUS_ERROR;
         return SAVE_STATUS_OK;
@@ -628,6 +638,7 @@ static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
     if (status[1] == SAVE_STATUS_OK)
     {
         gSaveCounter = counter[1];
+        sPhysicalSaveSlot = 1;
         if (status[0] == SAVE_STATUS_ERROR)
             return SAVE_STATUS_ERROR;
         return SAVE_STATUS_OK;
@@ -637,11 +648,13 @@ static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
     {
         gSaveCounter = 0;
         gLastWrittenSector = 0;
+        sPhysicalSaveSlot = 0;
         return SAVE_STATUS_EMPTY;
     }
 
     gSaveCounter = 0;
     gLastWrittenSector = 0;
+    sPhysicalSaveSlot = 0;
     return SAVE_STATUS_CORRUPT;
 }
 
@@ -659,6 +672,7 @@ static u8 GetVanillaSaveValidStatus(void)
     bool8 anyValid = FALSE;
     u32 bestCounter = 0;
     u16 bestRotation = 0;
+    u8 bestSlot = 0;
 
     for (slot = 0; slot < NUM_SAVE_SLOTS; slot++)
     {
@@ -702,6 +716,7 @@ static u8 GetVanillaSaveValidStatus(void)
             anyValid = TRUE;
             bestCounter = ctr;
             bestRotation = rotation;
+            bestSlot = slot;
         }
     }
 
@@ -709,6 +724,7 @@ static u8 GetVanillaSaveValidStatus(void)
     {
         gSaveCounter = bestCounter;
         gLastWrittenSector = bestRotation;
+        sPhysicalSaveSlot = bestSlot;
         return SAVE_STATUS_OK;
     }
 
@@ -731,7 +747,7 @@ static void LoadVanillaSaveSlotData(void)
         {0x3E00, 0x0F80}, {0x4D80, 0x0F80}, {0x5D00, 0x0F80}, {0x6C80, 0x0F80},
         {0x7C00, 0x07D0},
     };
-    u16 slotOffset = NUM_SECTORS_PER_SLOT * (gSaveCounter % NUM_SAVE_SLOTS);
+    u16 slotOffset = NUM_SECTORS_PER_SLOT * sPhysicalSaveSlot;
     u16 i;
 
     for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
@@ -1041,12 +1057,15 @@ u16 GetSaveBlocksPointersBaseOffset(void)
     u16 i, slotOffset;
     struct SaveSector *sector;
 
+    if (Legacy3GcnBridge_HasPendingBackup())
+        return Legacy3GcnBridge_GetPendingTrainerIdSum();
+
     sector = gReadWriteSector = &gSaveDataBuffer;
     if (gFlashMemoryPresent != TRUE)
         return 0;
     UpdateSaveAddresses();
     GetSaveValidStatus(gRamSaveSectorLocations);
-    slotOffset = NUM_SECTORS_PER_SLOT * (gSaveCounter % NUM_SAVE_SLOTS);
+    slotOffset = NUM_SECTORS_PER_SLOT * sPhysicalSaveSlot;
     for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
     {
         ReadFlashSector(i + slotOffset, gReadWriteSector);
