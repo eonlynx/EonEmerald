@@ -73,39 +73,26 @@ static void Task_TimeCapsuleConnect(u8 taskId);
 static void Task_TimeCapsuleExchange(u8 taskId);
 static void Task_TimeCapsuleClose(u8 taskId);
 static void Task_TimeCapsuleWarp(u8 taskId);
-static void Task_TimeCapsuleLink(u8 taskId);
 static void TimeCapsule_OnReturnToField(void);
 
 // The GB link has to be serviced every frame for as long as the session is
 // alive, not only while a particular script step is waiting: Crystal runs its
 // own 0x75/0x76 handshake and its party exchange as soon as it enters the
-// Cable Club room, and both time out after a few seconds.  This task keeps the
-// GBA clocking during the confirmation prompts, the warp and the trade menu.
-static void Task_TimeCapsuleLink(u8 taskId)
+// Cable Club room, and both time out after a few seconds.
+//
+// This is called once per frame from the main loop instead of from a task.
+// Map loads, InitTradeMenu() and CB2_LinkTrade() call ResetTasks(), which
+// repeatedly killed the old Task_TimeCapsuleLink at exactly the moments the
+// GB needed an answer (warp into the trade room, trade animation, evolution,
+// flash save).  Running the pump outside the task system makes those resets
+// structurally harmless; no callback has to remember to recreate a task.
+void TimeCapsule_UpdateLink(void)
 {
-    if (!gTimeCapsuleActive || !GbProtocol_IsActive())
-    {
-        DestroyTask(taskId);
+    if (!gTimeCapsuleActive || !GbProtocol_IsActive()
+     || GbProtocol_IsFinished() || GbProtocol_IsError())
         return;
-    }
 
     GbProtocol_Update();
-
-    if (GbProtocol_IsFinished() || GbProtocol_IsError())
-        DestroyTask(taskId);
-}
-
-// Loading a map (the cable club room is entered with a warp) resets every
-// task, so the link task created before the warp is gone afterwards and a
-// plain "already created" flag would lie forever.  Always look the task up.
-void TimeCapsule_EnsureLinkTask(void)
-{
-    if (!gTimeCapsuleActive || !GbProtocol_IsActive() || GbProtocol_IsFinished()
-     || GbProtocol_IsError())
-        return;
-
-    if (FindTaskIdByFunc(Task_TimeCapsuleLink) == TASK_NONE)
-        CreateTask(Task_TimeCapsuleLink, 80);
 }
 
 // The friend of the other game leaves the trade room together with the
@@ -192,7 +179,7 @@ void TimeCapsule_Confirm(void)
 // is torn down, otherwise it stays waiting in the Cable Club.  The exit byte
 // is the same one the Gen I/II games use to leave a link room (0xF), and the
 // link is kept alive for a moment so the other game can clock it.
-#define TIME_CAPSULE_EXIT_FRAMES 60
+#define TIME_CAPSULE_EXIT_FRAMES 240
 #define TIME_CAPSULE_STATE_EXITING  5
 
 static void RequestLinkExit(u8 taskId)
@@ -228,8 +215,8 @@ static void Task_TimeCapsuleConfirm(u8 taskId)
         return;
     }
 
-    // The GB is answered by Task_TimeCapsuleLink while the player reads the
-    // prompts; this task only drives the message box and the input.
+    // The GB is answered by TimeCapsule_UpdateLink() while the player reads
+    // the prompts; this task only drives the message box and the input.
     if (ProtocolFailed(&result))
     {
         HideFieldMessageBox();
@@ -294,13 +281,18 @@ void TimeCapsule_TryConnect(void)
     gTimeCapsuleActive = TRUE;
     sTradeSeat = TIME_CAPSULE_SEAT_UNKNOWN;
 
+    // A Time Capsule session uses raw GB SIO, not the GBA link state
+    // machine.  Drop any stale GBA link callback/error from a previous
+    // activity so it cannot leak into the trade animation or exit path.
+    ClearLinkCallback_2();
+    gLinkErrorOccurred = FALSE;
+
     // Kanto/Johto species are outside the Hoenn dex; the trade menu refuses
     // them unless the National Dex is enabled.
     if (!IsNationalPokedexEnabled())
         EnableNationalPokedex();
 
     GbProtocol_Init(gTimeCapsuleRoom);
-    TimeCapsule_EnsureLinkTask();
 
     taskId = CreateTask(Task_TimeCapsuleConnect, 80);
     gTasks[taskId].tState = 0;
@@ -423,11 +415,8 @@ void TimeCapsule_CloseLink(void)
     gTasks[taskId].tState = 0;
     gTasks[taskId].tTimer = 0;
 
-    // Leaving the trade center resets every task, so the link task that was
-    // pumping the protocol is gone by the time the NPC asks for the exit
-    // handshake.  Bring it back or the GB never sees the 0x7F.
-    TimeCapsule_EnsureLinkTask();
-
+    // The main loop keeps pumping the protocol, even across the ResetTasks()
+    // that leaves the trade center.
     if (gTimeCapsuleActive)
         GbTrade_RequestExit();
 }
@@ -445,9 +434,11 @@ static void Task_TimeCapsuleClose(u8 taskId)
 
     tTimer++;
 
-    if (GbProtocol_IsFinished() || tTimer > 120)
+    if (GbProtocol_IsFinished() || tTimer > TIME_CAPSULE_EXIT_FRAMES)
     {
         GbProtocol_Shutdown();
+        ClearLinkCallback_2();
+        SetMainCallback1(CB1_Overworld);
         gTimeCapsuleActive = FALSE;
         RemoveTradePartner();
         ScriptContext_Enable();
@@ -541,9 +532,10 @@ static void Task_TimeCapsuleWarp(u8 taskId)
 }
 
 // Runs once the trade center has finished loading.  Entering the room resets
-// every task (ResumeMap -> ResetTasks), which would leave the GB without a
+// every task (ResumeMap -> ResetTasks), which used to leave the GB without a
 // clock while the player walks to the seat and Crystal is already sending its
-// 0x75/0x76 handshake.  Recreate the link task here.
+// 0x75/0x76 handshake.  The protocol is now pumped from the main loop, so the
+// reset cannot drop it; this callback only sets up the room visuals.
 //
 // The friend of the other game is already sitting at the other console, like
 // the Gen I/II trade room does.
@@ -551,5 +543,4 @@ static void TimeCapsule_OnReturnToField(void)
 {
     FieldCB_DefaultWarpExit();
     SetTradePartnerGraphics();
-    TimeCapsule_EnsureLinkTask();
 }

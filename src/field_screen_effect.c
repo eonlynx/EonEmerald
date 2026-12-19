@@ -673,7 +673,14 @@ static void Task_ReturnToWorldFromLinkRoom(u8 taskId)
     case 1:
         if (!PaletteFadeActive() && BGMusicStopped())
         {
-            SetCloseLinkCallback();
+            // The Time Capsule never opens the normal GBA multi-link (it drives
+            // raw GB SIO).  If no GBA remote link is active, installing
+            // LinkCB_ReadyCloseLink only leaves a stale close callback around;
+            // just make sure the callback is clear before loading the map.
+            if (gReceivedRemoteLinkPlayers)
+                SetCloseLinkCallback();
+            else
+                ClearLinkCallback_2();
             tState++;
         }
         break;

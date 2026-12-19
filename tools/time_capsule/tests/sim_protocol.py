@@ -71,11 +71,21 @@ class Gba:
         self.last_arg = None
         self.success_done = False
         self.success_hold = 0
+        self.success_peer_active = False
+        self.success_idle = 0
         self.start_guard = 0
         self.accept_pending = False
         self.peer_confirmed = False
         self.ack_frames = 0
         self.selection_hold = 0
+        self.gen = 2
+        self.exiting = False
+        self.exit_value = 0x7F
+        self.exit_hold_started = False
+        self.exit_peer_active = False
+        self.exit_idle = 0
+        self.exit_frames = 0
+        self.finished = False
 
     def check_if_continue(self, data, sends, recvs, size, new_state, new_send):
         if data == recvs[self.idx]:
@@ -209,6 +219,8 @@ class Gba:
         elif cmd == LINKCMD_START_TRADE:
             self.success_done = False
             self.success_hold = 0
+            self.success_peer_active = False
+            self.success_idle = 0
             self.received_once = False
             self.start_guard = 0
             self.trade_state = 5
@@ -263,12 +275,17 @@ class Gba:
         if data == SEND_NO_INFO:
             return
 
+        if self.success_done and self.trade_state == 5:
+            self.success_peer_active = True
+
         # A 0x75 while the success phase is active is the next
         # CheckLinkTimeout.  Enter the start table, but guard the first 0x00:
         # Crystal's previous acknowledge may still be in flight.
         if self.trade_state == 5 and data == START:
             self.success_done = True
             self.success_hold = 0
+            self.success_peer_active = False
+            self.success_idle = 8
             self.sub = STA
             self.idx = 0
             self.start_guard = 1
@@ -343,8 +360,69 @@ class Gba:
                 else:
                     self.success_done = True
                     self.success_hold = 20
+                    self.success_peer_active = True
+                    self.success_idle = 0
+
+    def success_ready(self):
+        return (self.success_done and self.success_hold == 0
+                and self.success_idle >= 8)
+
+    def success_tick(self):
+        """Success hold: 20-frame minimum plus an 8-frame peer idle window."""
+        if self.success_hold > 0:
+            self.success_hold -= 1
+        if self.success_done and self.trade_state == 5:
+            if self.success_peer_active:
+                self.success_peer_active = False
+                self.success_idle = 0
+            elif self.success_hold == 0 and self.success_idle < 0xFF:
+                self.success_idle += 1
+
+    def request_exit(self, value=None):
+        """GbProtocol_RequestExit: present the Gen I/II room-leave byte."""
+        if value is None:
+            value = 0x6F if self.gen == 1 else 0x7F
+        self.exiting = True
+        self.exit_value = value
+        self.tx = value
+        self.exit_hold_started = False
+        self.exit_peer_active = False
+        self.exit_idle = 0
+        self.exit_frames = 0
+        self.finished = False
+
+    def exit_tick(self):
+        """GbProtocol_Update's GB_STATE_EXIT branch, once per frame."""
+        if not self.exiting:
+            return
+        self.exit_frames += 1
+        idle_limit = 8 if self.gen == 2 else 4
+        if self.exit_frames > 180:
+            self.finished = True
+        elif self.exit_hold_started:
+            if self.exit_peer_active:
+                self.exit_peer_active = False
+                self.exit_idle = 0
+            elif self.exit_idle < 0xFF:
+                self.exit_idle += 1
+                if self.exit_idle >= idle_limit:
+                    self.finished = True
 
     def process(self, data):
+        if self.exiting:
+            # GB_STATE_EXIT: the exit byte stays on the wire.  The first echo
+            # (or a 0x00/0x01/0x02 probe after the grace period) starts the
+            # hold; every non-0xFE byte keeps the peer-active window open.
+            if not self.exit_hold_started:
+                if data == self.exit_value or (
+                        self.exit_frames > 10 and data in (0x00, 0x01, 0x02)):
+                    self.exit_hold_started = True
+                    self.exit_peer_active = True
+                    self.exit_idle = 0
+            elif data != SEND_NO_INFO:
+                self.exit_peer_active = True
+                self.exit_idle = 0
+            return
         if self.sub == ENT:
             if self.established and data == START:
                 # A late room-sync retry returned us to ENT after the GB had
@@ -952,6 +1030,187 @@ def test_cancel_wins():
     return ok
 
 
+def test_exit_handshake():
+    """Exit byte, idle hold, grace period, timeout cap and Gen I."""
+    # Gen II: Crystal sends its own 0x7F and then waits through ten receive
+    # and ten acknowledge frames.  The GBA must keep clocking 0x7F for all of
+    # them instead of shutting the link down on the first echo.
+    gba = Gba()
+    gba.sub = DON
+    gba.request_exit()
+    gb = Gb()
+    gb.action = 0xFF
+    gb.pending = 0x0F
+
+    frames = 0
+    while gb.action == 0xFF and frames < 5:
+        gb.link_transfer()
+        for _ in range(8):
+            gba.process(gb.exchange(gba.tx))
+        gba.exit_tick()
+        frames += 1
+    detected = gb.action == 0x0F
+    hold_started = gba.exit_hold_started and not gba.finished
+
+    for _ in range(10):  # .receive
+        gb.link_transfer()
+        for _ in range(8):
+            gba.process(gb.exchange(gba.tx))
+        gba.exit_tick()
+    for _ in range(10):  # .acknowledge (LinkDataReceived sends 0x00)
+        gb.sb = 0x00
+        for _ in range(8):
+            gba.process(gb.exchange(gba.tx))
+        gba.exit_tick()
+    gb.mode = gb.action
+
+    waited_ok = (gb.mode == 0x0F and not gba.finished
+                 and gba.tx == 0x7F and gba.exit_hold_started)
+
+    # Crystal is done: after a short idle window the GBA tears the link down.
+    # 0xFE is SERIAL_NO_DATA_BYTE, ignored by ProcessByte before EXIT.
+    idle_before = True
+    for _ in range(7):
+        gba.process(SEND_NO_INFO)
+        gba.exit_tick()
+        idle_before = idle_before and not gba.finished
+    gba.process(SEND_NO_INFO)
+    gba.exit_tick()
+    finished_ok = idle_before and gba.finished and gba.tx == 0x7F
+
+    # A slower peer that keeps exchanging bytes (for example a delayed
+    # receive/acknowledge loop) extends the hold past the old fixed 24 frames.
+    slow = Gba()
+    slow.sub = DON
+    slow.request_exit()
+    slow.process(0x7F)
+    slow.exit_tick()
+    for _ in range(29):
+        slow.process(0x00)
+        slow.exit_tick()
+    slow_alive = not slow.finished and slow.tx == 0x7F
+    for _ in range(7):
+        slow.process(SEND_NO_INFO)
+        slow.exit_tick()
+    slow_not_yet = not slow.finished
+    slow.process(SEND_NO_INFO)
+    slow.exit_tick()
+    slow_ok = slow_alive and slow_not_yet and slow.finished
+
+    # Even an endlessly active peer cannot hold the link past the hard cap.
+    chatty = Gba()
+    chatty.sub = DON
+    chatty.request_exit()
+    for frame in range(181):
+        chatty.process(0x00 if frame % 2 else 0x7F)
+        chatty.exit_tick()
+        if frame < 180:
+            assert not chatty.finished
+    cap_ok = chatty.finished and chatty.tx == 0x7F
+
+    # A silent peer (console off / cable pulled) must still finish after the
+    # 180-frame exit timeout without ever starting the hold.
+    silent = Gba()
+    silent.sub = DON
+    silent.request_exit()
+    for _ in range(180):
+        silent.process(SEND_NO_INFO)
+        silent.exit_tick()
+    timeout_before = (not silent.finished and not silent.exit_hold_started
+                      and silent.tx == 0x7F)
+    silent.process(SEND_NO_INFO)
+    silent.exit_tick()
+    timeout_ok = silent.finished and silent.tx == 0x7F
+
+    # A 0x00 during the grace period is part of the previous handshake and
+    # must not start the hold; 0x01/0x02 (room probe) after it must.
+    grace = Gba()
+    grace.sub = DON
+    grace.request_exit()
+    grace.process(0x00)
+    grace_ignored = not grace.exit_hold_started
+    for _ in range(11):
+        grace.process(SEND_NO_INFO)
+        grace.exit_tick()
+    grace.process(0x01)
+    probe_ok = grace.exit_hold_started and not grace.finished
+
+    # Gen I uses 0x6F and a shorter four-frame idle window.
+    gen1 = Gba()
+    gen1.gen = 1
+    gen1.sub = DON
+    gen1.request_exit()
+    gen1_byte_ok = gen1.tx == 0x6F
+    gen1.process(0x6F)
+    gen1.exit_tick()
+    gen1_hold_ok = gen1.exit_hold_started and not gen1.finished
+    for _ in range(3):
+        gen1.process(SEND_NO_INFO)
+        gen1.exit_tick()
+    gen1_not_yet = not gen1.finished and gen1.tx == 0x6F
+    gen1.process(SEND_NO_INFO)
+    gen1.exit_tick()
+    gen1_ok = gen1.finished and gen1.tx == 0x6F
+
+    ok = (detected and hold_started and waited_ok and finished_ok
+          and slow_ok and cap_ok and timeout_before and timeout_ok
+          and grace_ignored and probe_ok and gen1_byte_ok and gen1_hold_ok
+          and gen1_not_yet and gen1_ok)
+    print("exit: detect=%s hold=%s crystal=%s finished=%s slow=%s cap=%s "
+          "timeout=%s grace=%s probe=%s gen1=%s %s" %
+          (detected, hold_started, waited_ok, finished_ok, slow_ok, cap_ok,
+           timeout_ok, grace_ignored, probe_ok,
+           gen1_byte_ok and gen1_hold_ok and gen1_not_yet and gen1_ok,
+           "OK" if ok else "FAIL"))
+    return ok
+
+
+def test_success_hold():
+    """A delayed receive/ack loop keeps success active past 20 frames."""
+    gba = Gba()
+    gba.sub = DON
+    gba.send_trade_command(LINKCMD_START_TRADE, 0)
+    for _ in range(3):
+        gba.process(0x00)
+    gba.process(0x70)
+    gba.process(0x70)
+    detected = gba.success_done and not gba.success_ready()
+
+    # 25 acknowledge frames without a new success byte: the 20-frame minimum
+    # hold expires but the GBA must keep presenting the success byte while
+    # Crystal is still active.
+    for _ in range(25):
+        gba.process(0x00)
+        gba.success_tick()
+    still_active = (not gba.success_ready() and gba.success_hold == 0
+                    and gba.tx == 0x70)
+
+    # Peer goes quiet: 7 idle frames are not enough, the 8th releases it.
+    for _ in range(7):
+        gba.success_tick()
+    almost = not gba.success_ready()
+    gba.success_tick()
+    released = gba.success_ready()
+
+    # A 0x75 from Crystal's next CheckLinkTimeout releases immediately.
+    early = Gba()
+    early.sub = DON
+    early.send_trade_command(LINKCMD_START_TRADE, 0)
+    for _ in range(3):
+        early.process(0x00)
+    early.process(0x70)
+    early.process(0x70)
+    early.process(START)
+    fallback = (early.success_ready() and early.sub == STA
+                and early.tx == START)
+
+    ok = detected and still_active and almost and released and fallback
+    print("success hold: detect=%s active=%s idle=%s release=%s fallback=%s %s" %
+          (detected, still_active, almost, released, fallback,
+           "OK" if ok else "FAIL"))
+    return ok
+
+
 def main():
     ok = test_handshake()
     ok = test_room_sync_retry() and ok
@@ -962,7 +1221,9 @@ def main():
     ok = test_cancel_wins() and ok
     ok = test_trade_orderings() and ok
     ok = test_success_handshake() and ok
+    ok = test_success_hold() and ok
     ok = test_post_trade_reexchange() and ok
+    ok = test_exit_handshake() and ok
     ok = test_chunks() and ok
     if not ok:
         print("PROTOCOL SIMULATION FAILED")

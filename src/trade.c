@@ -903,8 +903,6 @@ static void CB2_ReturnToTradeMenu(void)
             // The summary screen is allowed to replace callback2, but the
             // trade menu still needs its link pump callback.
             gMain.callback1 = CB1_UpdateLink;
-            if (gTimeCapsuleActive)
-                TimeCapsule_EnsureLinkTask();
             SetMainCallback2(CB2_TradeMenu);
         }
         break;
@@ -945,7 +943,10 @@ static void CB_WaitToStartTrade(void)
         }
         else
         {
-            SetCloseLinkCallbackAndType(32);
+            if (!gTimeCapsuleActive)
+                SetCloseLinkCallbackAndType(32);
+            else
+                ClearLinkCallback_2();
             sTradeMenu->callbackId = CB_START_LINK_TRADE;
         }
     }
@@ -984,13 +985,6 @@ static void CB_StartLinkTrade(void)
 
 static void CB2_TradeMenu(void)
 {
-    // The menu can be rebuilt after a summary screen (CB2_ReturnToTradeMenu),
-    // and InitTradeMenu() calls ResetTasks(): that kills the GB link task.
-    // Re-ensure it here, once per menu frame, so no callback transition can
-    // leave Crystal without a clock while the menu waits for input.
-    if (gTimeCapsuleActive)
-        TimeCapsule_EnsureLinkTask();
-
     RunTradeMenuCallback();
     DoQueuedActions();
 
@@ -1092,11 +1086,8 @@ static bool8 BufferTradeParties(void)
 
     if (gTimeCapsuleActive)
     {
-        // The map load that opens the trade center reset every task, so the
-        // link task created during the cable club script is gone.  Recreate it
-        // here; from then on it pumps the link for the whole menu, the trade
-        // animation and the save.
-        TimeCapsule_EnsureLinkTask();
+        // The main loop pumps the GB protocol through the menu, animation,
+        // evolution and save; the parties were already parsed by the protocol.
         if (!GbProtocol_IsReady())
             return FALSE;
         CalculatePlayerPartyCount();
@@ -1877,11 +1868,20 @@ static void CB_ExitCanceledTrade(void)
         // and the player is escorted out of the room, like the vanilla Cable
         // Club does.
         GbTrade_RequestExit();
+        // CB1_UpdateLink is the trade-menu link pump, not the overworld pump.
+        // Leaving it installed after sTradeMenu is freed both dereferences the
+        // freed menu and drives the normal GBA Cable Club link state machine,
+        // which can raise CB2_LinkError instead of returning to the room.
+        ClearLinkCallback_2();
+        gMain.callback1 = NULL;
         Free(sMenuTextTileBuffer);
+        sMenuTextTileBuffer = NULL;
         Free(sTradeMenu);
+        sTradeMenu = NULL;
         FreeAllWindowBuffers();
         gMain.state = 0;
         SetMainCallback2(CB2_ReturnToField);
+        SetMainCallback1(CB1_Overworld);
         ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
         return;
     }
@@ -2985,13 +2985,6 @@ void CB2_LinkTrade(void)
         sTradeAnim = AllocZeroed(sizeof(*sTradeAnim));
         AllocateMonSpritesGfx();
         ResetTasks();
-        if (gTimeCapsuleActive)
-        {
-            // ResetTasks() also killed the GB link task created while the
-            // trade menu was buffering the parties.  The animation, the save
-            // and the post-trade success/re-exchange still need it.
-            TimeCapsule_EnsureLinkTask();
-        }
         ResetSpriteData();
         FreeAllSpritePalettes();
         SetVBlankCallback(VBlankCB_TradeAnim);
@@ -4609,22 +4602,13 @@ static void CB2_AfterTradeEvolution(void)
     // The re-exchange block was built before the local trade evolution.  If
     // the block stream has not started yet, rebuild it from the evolved party.
     if (gTimeCapsuleActive)
-    {
         GbTrade_RebuildOutBuffer();
-        TimeCapsule_EnsureLinkTask();
-    }
     SetMainCallback2(CB2_SaveAndEndTrade);
 }
 
 static void CB2_TryLinkTradeEvolution(void)
 {
     u32 evoTarget;
-
-    // The animation callback may have been the only place that re-created the
-    // task after a ResetTasks().  Keep the GB link alive while we wait for the
-    // success handshake and during the evolution scene.
-    if (gTimeCapsuleActive)
-        TimeCapsule_EnsureLinkTask();
 
     switch (gMain.state)
     {
@@ -4635,8 +4619,8 @@ static void CB2_TryLinkTradeEvolution(void)
     case 3:
         // Match Crystal's order: finish the anti-cloning exchange first,
         // then start the next CheckLinkTimeout/block exchange, and only then
-        // save.  The link task keeps answering while the evolution and the
-        // save run, so Crystal never times out waiting for us.
+        // save.  The main-loop pump keeps answering while the evolution and
+        // the save run, so Crystal never times out waiting for us.
         if (gTimeCapsuleActive && !GbTrade_IsSuccessDone())
             break;
         if (gTimeCapsuleActive)
@@ -4877,7 +4861,6 @@ static void CB2_UpdateLinkTrade(void)
 {
     if (gTimeCapsuleActive)
     {
-        TimeCapsule_EnsureLinkTask();
         // Start the anti-cloning exchange as soon as the animation begins,
         // not when it ends.  Crystal's animation can be shorter than ours: by
         // the time ours finishes, its success exchange has already read our
@@ -4947,12 +4930,6 @@ static void CB2_WaitTradeComplete(void)
 
 static void CB2_SaveAndEndTrade(void)
 {
-    // Keep the protocol pumped during the "communication standby" delay and
-    // the flash save; Crystal is already waiting in CheckLinkTimeout or the
-    // next block exchange.
-    if (gTimeCapsuleActive)
-        TimeCapsule_EnsureLinkTask();
-
     switch (gMain.state)
     {
     case 0:
@@ -5079,10 +5056,9 @@ static void CB2_SaveAndEndTrade(void)
         if (gTimeCapsuleActive)
         {
             // The success handshake and the next CheckLinkTimeout were
-            // already started before the save (CB2_TryLinkTradeEvolution).
-            // Keep the link task alive until the end of the save, then
-            // return to the trade menu; the re-exchange continues there.
-            TimeCapsule_EnsureLinkTask();
+            // already started before the save (CB2_TryLinkTradeEvolution),
+            // and the main loop keeps servicing them during the flash write
+            // and after returning to the trade menu.
             gSoftResetDisabled = FALSE;
             SetMainCallback2(CB2_FreeTradeAnim);
         }

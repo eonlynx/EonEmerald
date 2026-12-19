@@ -23,6 +23,7 @@
 #include "intro.h"
 #include "main.h"
 #include "trainer_hill.h"
+#include "time_capsule.h"
 #include "test_runner.h"
 #include "constants/rgb.h"
 
@@ -140,6 +141,12 @@ void AgbMainLoop(void)
     for (;;)
     {
         ReadKeys();
+
+        // The Time Capsule uses raw GB SIO, not the GBA link state machine.
+        // Pump it once per rendered frame from the main loop so ResetTasks()
+        // during map loads, trade-menu rebuilds and trade animations cannot
+        // drop the GB side without a clock.
+        TimeCapsule_UpdateLink();
 
         if (gSoftResetDisabled == FALSE
          && JOY_HELD_RAW(A_BUTTON)

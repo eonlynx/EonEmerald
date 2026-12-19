@@ -290,9 +290,12 @@ GB's game code (which uses `DelayFrame` between exchanges and has a
 
 Design measures actually used:
 
-- No serial IRQ: `GbLink_Poll` polls `SIO_START` from the task.
-- A dedicated task (`Task_TimeCapsuleLink`) pumps the protocol every frame, so
-  it survives the confirmation prompts, the warp and the trade menu.
+- No serial IRQ: `GbLink_Poll` polls `SIO_START` from the main-loop pump.
+- `TimeCapsule_UpdateLink()` pumps the protocol once per frame from
+  `AgbMainLoop`, outside the task system.  Map loads, `InitTradeMenu()` and
+  `CB2_LinkTrade()` call `ResetTasks()`; the pump no longer depends on a task
+  surviving those resets, so the GB never loses its clock during the warp,
+  animation, evolution or save.
 - The GBA save is performed while the protocol is paused (`0xFE`), so the GB is
   never streamed during flash writes.
 - Lost bytes are retried: `0xFE` is ignored, and the protocol tables keep
@@ -776,10 +779,10 @@ player's confirmation: `TcGetOffer` reports the partner's offer and moves to
 
 The GB is allowed to answer with delay: `0xFE` is ignored by both
 `WaitLinkTransfer` and `CheckLinkTimeout_Gen2`, and the GBA has no timeout
-during discovery, the room handshake or the trade menu.  The GB link task is
-kept alive through the animation and flash save exactly like the normal Cable
-Club keeps its link task alive in `trade.c` (`CB2_LinkTrade` /
-`CB2_SaveAndEndTrade`); the only bounded phase is the streaming block.
+during discovery, the room handshake or the trade menu.  The protocol is
+pumped by the main loop through the animation and flash save instead of by a
+task that `ResetTasks()` could destroy; the only bounded phase is the streaming
+block.
 
 ### 3.10 Post-trade confirmation and anti-cloning
 
@@ -824,21 +827,27 @@ The current flow is:
 - only the **exact** success byte (`0x70|n`) completes the handshake, so the
   stale `0x72` from the confirmation exchange is ignored;
 - after the second sighting the protocol keeps presenting the success byte for
-  `GB_SUCCESS_HOLD_FRAMES` (20) frames, which covers Crystal's ten receive and
-  ten acknowledge frames and prevents a `0x75` from overwriting its
-  `wOtherPlayerLinkAction`;
+  at least `GB_SUCCESS_HOLD_FRAMES` (20) frames, and only releases
+  `GbTrade_IsSuccessDone()` once the peer has also been quiet for
+  `GB_SUCCESS_IDLE_FRAMES` (8) frames.  Crystal's ten receive and ten
+  acknowledge frames keep the peer-active flag set, so a delayed loop is not
+  cut off (which used to let a `0x75` overwrite its
+  `wOtherPlayerLinkAction`, important for Mew/Celebi); if Crystal's next
+  `0x75` arrives early, the fallback releases immediately with the guarded
+  start table;
 - `CB2_TryLinkTradeEvolution` waits for `GbTrade_IsSuccessDone()`, starts the
   re-exchange (`GbTrade_StartReexchange`) before the GBA save, then evolves and
-  saves while the link task keeps answering.
+  saves while the main-loop pump keeps answering.
 
 `GbProtocol_StartSuccess()` is idempotent: `CB2_UpdateLinkTrade` also calls it
 at the start of the animation as a defensive ensure, but it must not reset an
 already-completed handshake.
 
-The GB link task must stay alive through the animation, the evolution and the
-save.  `CB2_UpdateLinkTrade`, `CB2_TryLinkTradeEvolution` and
-`CB2_SaveAndEndTrade` call `TimeCapsule_EnsureLinkTask()`, because
-`CB2_LinkTrade()`/`ResetTasks()` and the menu rebuilds destroy it.
+The protocol pump lives in `AgbMainLoop` (`TimeCapsule_UpdateLink()`), so the
+animation, evolution and save are serviced regardless of how many times
+`ResetTasks()` runs.  The old `Task_TimeCapsuleLink`/`EnsureLinkTask` scheme
+was removed: forgetting one ensure call in a callback was enough to starve
+Crystal during a transition.
 
 #### Gen I
 
@@ -883,7 +892,18 @@ covers the stale-ack case.
 - Gen I: `0x6F`; when both send it, it exits.
 
 The GBA waits for the echo and then stops the GB session
-(`GbLink_Shutdown`), returning to the map with the normal warp.
+(`GbLink_Shutdown`), returning to the map with the normal warp.  It must not
+shut the SIO down on the first echo: Crystal's `WaitLinkTransfer` runs ten
+receive frames followed by ten acknowledge frames (each with `DelayFrame` and
+`LinkTransfer`/`LinkDataReceived`) after it sees the exit byte, and it reports
+a broken link if the GBA stops clocking in the middle of them.  `GB_STATE_EXIT`
+therefore starts a hold on the first echo: every non-`0xFE` byte from the
+peer resets an idle window (`GB_EXIT_IDLE_FRAMES_GEN2`, 8 frames; Gen I uses 4)
+and `GbLink_Shutdown` runs only after the peer has been quiet for that whole
+window.  The exit byte stays on the wire during the hold, the hold extends for
+as long as Crystal keeps exchanging bytes (so a delayed or slower receive/
+acknowledge loop is not cut off), and `GB_EXIT_TIMEOUT` (180 frames from the
+request) is a hard cap for a peer that never goes quiet.
 
 `0x7F` can arrive while the GBA trade menu is idle (`TC_TRADE_NO_INFO`), not
 only during a selection.  It is therefore handled at the top of
@@ -891,10 +911,11 @@ only during a selection.  It is therefore handled at the top of
 `sPeerExited`, enters `GB_STATE_EXIT` and closes the menu.  If Crystal has
 already gone back to the Cable Club receptionist, it starts probing with
 `0x00`/`0x01`/`0x02` instead of echoing `0x7F`; `GB_STATE_EXIT` treats those
-bytes (after a short grace period) and the exit timeout
-(`GB_EXIT_TIMEOUT`, 60 frames) as a completed session, so the GBA does not sit
-on “waiting for your friend to finish”.  The post-trade standby is 60 frames
-and the save screen timers are shortened accordingly.
+bytes after a short grace period, starts the same hold, and the exit timeout
+(`GB_EXIT_TIMEOUT`, 180 frames) bounds a peer that has gone silent, so the GBA
+does not sit on "waiting for your friend to finish" or report an error while
+Crystal is still finishing the exit exchange.  `TIME_CAPSULE_EXIT_FRAMES`
+(240) is the outer guard for the tasks that wait for `GbProtocol_IsFinished()`.
 
 ### 3.13 Timeouts
 
@@ -909,8 +930,8 @@ counters in its link routines:
 | Room sync / `EnterTimeCapsule` | `Serial_ExchangeByte` byte timeout | none (the GB retries) |
 | `Serial_ExchangeBytes` block stream | `SERIAL_LINK_BYTE_TIMEOUT = 0x5000` loop iterations | `GB_LINK_ALIVE_TIMEOUT` (3600 frames) |
 | `WaitLinkTransfer` in the trade menu | 0 frames (waits forever) | none (`TC_START_DON` has no timer) |
-| GB save after the trade | — | `GB_SUCCESS_TIMEOUT` (3600 frames) |
-| Exit echo | — | `GB_EXIT_TIMEOUT` (180 frames) |
+| GB save after the trade | - | `GB_SUCCESS_TIMEOUT` (3600 frames) |
+| Exit exchange (receive + acknowledge frames) | - | `GB_EXIT_TIMEOUT` (180 frames hard cap) or an idle window of `GB_EXIT_IDLE_FRAMES_GEN2` (8) / `GB_EXIT_IDLE_FRAMES_GEN1` (4) frames after peer activity starts |
 
 The GBA guards are liveness checks (console off, cable pulled), not protocol
 timers.  Poke Transporter GB uses 2048 transfers for discovery and 180 for the
@@ -1407,7 +1428,8 @@ dedicated warp:
 the tilesets and the tilemap of the new map are never loaded and the trade room
 shows random tiles. `CB2_LoadMap` runs the full map load (`CB2_DoChangeMap` ->
 `CB2_LoadMap2` -> `DoMapLoadLoop` -> `LoadMapInStepsLocal`) and still runs
-`gFieldCallback`, so the link task can be recreated there.
+`gFieldCallback`; the main-loop protocol pump keeps running independently of
+the `ResetTasks()` performed during the map load.
 
 ### 6.6 Sitting down at the trade console
 
@@ -1506,8 +1528,8 @@ void GbTrade_RequestExit(void);
   animation, matching GSC's order.
 - `GbTrade_IsSuccessDone` is polled before evolving/saving.
 - `GbTrade_StartReexchange` starts `CheckLinkTimeout_Gen2` and rebuilds the next
-  party block **before** the GBA flash save; the link task keeps servicing it
-  while the save runs.
+  party block **before** the GBA flash save; the main-loop pump keeps servicing
+  it while the save runs.
 
 Concrete points touched in `src/trade.c`:
 
@@ -1520,7 +1542,7 @@ Concrete points touched in `src/trade.c`:
 | `Leader_ReadLinkBuffer` | Unchanged: the adapter fills `gBlockRecvBuffer[1]` with `LINKCMD_*`. |
 | `CB2_UpdateLinkTrade` | In GB mode, start the success exchange immediately after `TradeMons()`. |
 | `CB2_TryLinkTradeEvolution` | In GB mode, wait for `GbTrade_IsSuccessDone()`, then start the re-exchange before the evolution/save. |
-| `CB2_SaveAndEndTrade` | In GB mode, keep the link task alive during the flash save; the success/re-exchange were already started. |
+| `CB2_SaveAndEndTrade` | In GB mode, rely on the main-loop pump during the flash save; the success/re-exchange were already started. |
 | `CB2_FreeTradeAnim` | Returns to the normal trade menu; the re-exchange completes there or during the save. |
 
 
@@ -1642,8 +1664,8 @@ Required order to keep GSC's post-trade `CheckLinkTimeout_Gen2` alive:
 8. **success exchange immediately after the animation**, before the GBA save;
 9. start the re-exchange (`CheckLinkTimeout_Gen2` + next party block) **before**
    the evolution/save;
-10. evolve and save while the link task answers `0x75`/`0x76` and streams the
-    next block;
+10. evolve and save while the main-loop pump answers `0x75`/`0x76` and streams
+    the next block;
 11. return to the menu.
 
 GSC saves and then immediately starts the next `CheckLinkTimeout_Gen2`.
@@ -1773,7 +1795,14 @@ including the acknowledge frames and the busy wait) and the three
 
 - `wOtherPlayerLinkMode == 5` after check 5;
 - `wOtherPlayerLinkMode == 6` after check 6 (the 0x00 -> 0x76 timing);
-- the 1041 payload bytes of the three chunks arrive exactly.
+- the 1041 payload bytes of the three chunks arrive exactly;
+- the exit handshake: the exit byte is held while Crystal sends its ten
+  receive and ten acknowledge frames, a slower peer keeps the idle window
+  alive past the old fixed 24 frames, the grace period ignores stale `0x00`
+  bytes, the 180 frame hard cap still releases silent and endlessly active
+  peers, and Gen I uses `0x6F` with the short idle window;
+- the success hold: a delayed peer keeps the success phase alive after the
+  20-frame minimum, and an early `0x75` fallback releases immediately.
 
 The script exits with a non-zero code on failure, so it can be wired into CI.
 

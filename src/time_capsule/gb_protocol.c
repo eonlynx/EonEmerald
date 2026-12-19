@@ -105,12 +105,24 @@ enum
 
 #define GB_BULK_TIMEOUT       3600
 #define GB_SUCCESS_TIMEOUT    3600
-#define GB_EXIT_TIMEOUT       60
+// Crystal waits up to ~50 frames in its "WAITING..!" prompt before it starts
+// WaitLinkTransfer, then runs 10 receive and 10 acknowledge frames.  Keep the
+// exit exchange alive while the peer is still exchanging bytes, and only tear
+// the link down after it has been quiet for a few frames.  GB_EXIT_TIMEOUT is
+// the hard cap for a peer that has gone silent or keeps probing forever.
+#define GB_EXIT_TIMEOUT       180
+#define GB_EXIT_IDLE_FRAMES_GEN2 8
+#define GB_EXIT_IDLE_FRAMES_GEN1 4
 // Crystal's success WaitLinkTransfer does ten receive frames and ten
 // acknowledge frames after it detects our byte.  Keep presenting the success
 // byte for that long before starting the next CheckLinkTimeout, otherwise a
 // 0x75 can overwrite its wOtherPlayerLinkAction (important for Mew/Celebi).
+// The receive/acknowledge loop must also finish before we switch, so after the
+// minimum hold the peer must stay quiet for GB_SUCCESS_IDLE_FRAMES frames; the
+// old fixed 20-frame countdown had no margin if Crystal detected our byte a
+// frame late.
 #define GB_SUCCESS_HOLD_FRAMES 20
+#define GB_SUCCESS_IDLE_FRAMES 8
 // Non-0xFE bytes Crystal may send while it is still acknowledging the
 // selection.  24 covers ten receive + ten acknowledge frames plus margin.
 #define GB_SELECT_ACK_TIMEOUT 24
@@ -236,6 +248,8 @@ static EWRAM_DATA u8 sSuccessValue; // anti-cloning nybble, not the full byte
 static EWRAM_DATA bool8 sSuccessPrepared;
 static EWRAM_DATA bool8 sSuccessDone;
 static EWRAM_DATA u8 sSuccessHoldFrames;
+static EWRAM_DATA bool8 sSuccessPeerActive;
+static EWRAM_DATA u8 sSuccessIdleFrames;
 static EWRAM_DATA bool8 sReexchangeStarted;
 // When the 0x75 that starts the next CheckLinkTimeout arrives while the
 // success phase was still active, Crystal's previous 0x00 acknowledge may
@@ -244,8 +258,13 @@ static EWRAM_DATA bool8 sReexchangeStarted;
 static EWRAM_DATA u8 sStartReexchangeGuard;
 static EWRAM_DATA u16 sSuccessWaitFrames;
 static EWRAM_DATA u8 sExitValue;
+static EWRAM_DATA bool8 sExitHoldStarted;
+static EWRAM_DATA bool8 sExitPeerActive;
+static EWRAM_DATA u8 sExitIdleFrames;
 
 static void SetError(u8 error);
+static void BeginExit(u8 exitValue);
+static void FinishExit(void);
 static bool8 TcParseReceivedBlock(void);
 static void TcComputeSuccessValue(void);
 
@@ -604,10 +623,7 @@ static void TcGetOffer(u8 data)
                     sTradeArg = 0;
                     sHasTradeCmd = TRUE;
                     sLastPeerAction = data;
-                    sExitValue = data;
-                    sTxByte = data;
-                    sState = GB_STATE_EXIT;
-                    sFrameCounter = 0;
+                    BeginExit(data);
                     return;
                 }
                 TcReportTradeCommand(data, LINKCMD_READY_TO_TRADE, data - base);
@@ -686,6 +702,8 @@ static void TcGetSuccess(u8 data)
         {
             sSuccessDone = TRUE;
             sSuccessHoldFrames = 0;
+            sSuccessPeerActive = FALSE;
+            sSuccessIdleFrames = GB_SUCCESS_IDLE_FRAMES;
             sReexchangeStarted = FALSE;
         }
         return;
@@ -709,6 +727,8 @@ static void TcGetSuccess(u8 data)
             // are over; wOtherPlayerLinkAction would be overwritten.
             sSuccessDone = TRUE;
             sSuccessHoldFrames = GB_SUCCESS_HOLD_FRAMES;
+            sSuccessPeerActive = TRUE;
+            sSuccessIdleFrames = 0;
 #if TIME_CAPSULE_DEBUG_LOG
             DebugPrintfLevel(MGBA_LOG_DEBUG, "TC post: success seen value=%u hold=%u",
                              sSuccessValue, sSuccessHoldFrames);
@@ -764,10 +784,7 @@ static void TcProcessTradeMenu(u8 data)
     if (data == base + CANCEL_VALUE)
     {
         sPeerExited = TRUE;
-        sExitValue = data;
-        sTxByte = data;
-        sState = GB_STATE_EXIT;
-        sFrameCounter = 0;
+        BeginExit(data);
         return;
     }
 
@@ -781,6 +798,8 @@ static void TcProcessTradeMenu(u8 data)
     {
         sSuccessDone = TRUE;
         sSuccessHoldFrames = 0;
+        sSuccessPeerActive = FALSE;
+        sSuccessIdleFrames = GB_SUCCESS_IDLE_FRAMES;
         sReexchangeStarted = TRUE;
         sStartState = TC_START_STA;
         sBufferCounter = 0;
@@ -963,10 +982,7 @@ static void TcProcessIdle(u8 data)
     if (data == END_TRADE_BYTE_GEN2)
     {
         sPeerExited = TRUE;
-        sExitValue = data;
-        sTxByte = data;
-        sState = GB_STATE_EXIT;
-        sFrameCounter = 0;
+        BeginExit(data);
         return;
     }
 
@@ -1300,6 +1316,32 @@ static void SetError(u8 error)
     sFrameCounter = 0;
 }
 
+static void BeginExit(u8 exitValue)
+{
+    sExitValue = exitValue;
+    sTxByte = exitValue;
+    sState = GB_STATE_EXIT;
+    sFrameCounter = 0;
+    sExitHoldStarted = FALSE;
+    sExitPeerActive = FALSE;
+    sExitIdleFrames = 0;
+}
+
+static void NoteExitPeerActivity(void)
+{
+    sExitHoldStarted = TRUE;
+    sExitPeerActive = TRUE;
+    sExitIdleFrames = 0;
+}
+
+static void FinishExit(void)
+{
+    sFinished = TRUE;
+    sExitPeerActive = FALSE;
+    GbLink_Shutdown();
+    sState = GB_STATE_DONE;
+}
+
 static void ProcessByteInner(u8 byte)
 {
     switch (sState)
@@ -1402,11 +1444,16 @@ static void ProcessByteInner(u8 byte)
         {
             // The peer echoed our exit byte, acknowledged it with 0x00, or
             // has already gone back to the Cable Club receptionist and is
-            // probing with 0x01/0x02.  Any of these means the link session is
-            // over; do not wait for a 0x7F that will never arrive.
-            sFinished = TRUE;
-            GbLink_Shutdown();
-            sState = GB_STATE_DONE;
+            // probing with 0x01/0x02.  Keep clocking while it keeps sending
+            // bytes so its receive and acknowledge frames finish cleanly.
+            NoteExitPeerActivity();
+        }
+        else if (sExitHoldStarted)
+        {
+            // Any other byte from the peer also proves it is still clocking
+            // the link; reset the idle window before tearing it down.
+            sExitPeerActive = TRUE;
+            sExitIdleFrames = 0;
         }
         break;
 
@@ -1441,6 +1488,10 @@ static void ProcessByte(u8 byte)
 #endif
 
     sNoDataFrames = 0;
+    if (sSuccessDone && sState == GB_STATE_GEN2
+     && sStartState == TC_START_DON
+     && sTradingState == TC_TRADE_HAVE_SUCCESS)
+        sSuccessPeerActive = TRUE;
     ProcessByteInner(byte);
 
 #if TIME_CAPSULE_DEBUG_LOG
@@ -1545,7 +1596,12 @@ void GbProtocol_Init(u8 room)
     sNoDataFrames = 0;
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
+    sSuccessPeerActive = FALSE;
+    sSuccessIdleFrames = 0;
     sStartReexchangeGuard = 0;
+    sExitHoldStarted = FALSE;
+    sExitPeerActive = FALSE;
+    sExitIdleFrames = 0;
     sSuccessValue = 0;
     sSuccessPrepared = FALSE;
     sTradingState = TC_TRADE_NO_INFO;
@@ -1613,6 +1669,8 @@ void GbProtocol_Update(void)
         {
             sSuccessDone = TRUE;
             sSuccessHoldFrames = 0;
+            sSuccessPeerActive = FALSE;
+            sSuccessIdleFrames = GB_SUCCESS_IDLE_FRAMES;
             sReexchangeStarted = FALSE;
         }
     }
@@ -1670,6 +1728,20 @@ void GbProtocol_Update(void)
         sTxByte = (sState == GB_STATE_BULK) ? NextTxByteGen1() : sTxByte;
     }
 
+    if (sState == GB_STATE_GEN2 && sStartState == TC_START_DON
+     && sTradingState == TC_TRADE_HAVE_SUCCESS && sSuccessDone)
+    {
+        if (sSuccessPeerActive)
+        {
+            sSuccessPeerActive = FALSE;
+            sSuccessIdleFrames = 0;
+        }
+        else if (sSuccessHoldFrames == 0 && sSuccessIdleFrames < 0xFF)
+        {
+            sSuccessIdleFrames++;
+        }
+    }
+
     switch (sState)
     {
     case GB_STATE_CONNECT:
@@ -1678,9 +1750,23 @@ void GbProtocol_Update(void)
     case GB_STATE_EXIT:
         if (sFrameCounter > GB_EXIT_TIMEOUT)
         {
-            sFinished = TRUE;
-            GbLink_Shutdown();
-            sState = GB_STATE_DONE;
+            FinishExit();
+        }
+        else if (sExitHoldStarted)
+        {
+            if (sExitPeerActive)
+            {
+                sExitPeerActive = FALSE;
+                sExitIdleFrames = 0;
+            }
+            else if (sExitIdleFrames < 0xFF)
+            {
+                sExitIdleFrames++;
+                if (sExitIdleFrames >= ((sGen == TIME_CAPSULE_GEN_2)
+                                        ? GB_EXIT_IDLE_FRAMES_GEN2
+                                        : GB_EXIT_IDLE_FRAMES_GEN1))
+                    FinishExit();
+            }
         }
         break;
 
@@ -1840,9 +1926,7 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sSelectionHoldFrames = 0;
         TcClearConfirmOut();
         sTradingState = TC_TRADE_HAVE_OFFER;
-        sExitValue = base + CANCEL_VALUE;
-        sState = GB_STATE_EXIT;
-        sFrameCounter = 0;
+        BeginExit(base + CANCEL_VALUE);
         break;
 
     case LINKCMD_START_TRADE:
@@ -1923,6 +2007,8 @@ void GbProtocol_StartSuccess(void)
 
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
+    sSuccessPeerActive = FALSE;
+    sSuccessIdleFrames = 0;
     sReexchangeStarted = FALSE;
     sStartReexchangeGuard = 0;
     sSuccessWaitFrames = 0;
@@ -1942,7 +2028,8 @@ void GbProtocol_StartSuccess(void)
 
 bool8 GbProtocol_IsSuccessDone(void)
 {
-    return sSuccessDone && sSuccessHoldFrames == 0;
+    return sSuccessDone && sSuccessHoldFrames == 0
+        && sSuccessIdleFrames >= GB_SUCCESS_IDLE_FRAMES;
 }
 
 void GbProtocol_StartReexchange(void)
@@ -1960,6 +2047,9 @@ void GbProtocol_StartReexchange(void)
         sBufferCounter = 0;
         sPartyReady = FALSE;
         sSuccessDone = FALSE;
+        sSuccessHoldFrames = 0;
+        sSuccessPeerActive = FALSE;
+        sSuccessIdleFrames = 0;
         sSuccessPrepared = FALSE;
         sReceivedOnce = FALSE;
         sLastPeerAction = 0xFF;
@@ -1995,6 +2085,8 @@ void GbProtocol_StartReexchange(void)
     sPartyReady = FALSE;
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
+    sSuccessPeerActive = FALSE;
+    sSuccessIdleFrames = 0;
     sSuccessPrepared = FALSE;
     sReceivedOnce = FALSE;
     sLastPeerAction = 0xFF;
@@ -2038,10 +2130,10 @@ void GbProtocol_RequestExit(void)
 {
     u8 base = TradeBase();
 
-    sExitValue = base + CANCEL_VALUE;
-    sTxByte = sExitValue;
-    sState = GB_STATE_EXIT;
-    sFrameCounter = 0;
+    if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_EXIT)
+        return;
+
+    BeginExit(base + CANCEL_VALUE);
 }
 
 

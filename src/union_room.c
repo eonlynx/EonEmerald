@@ -294,6 +294,9 @@ static bool32 IsRfuLegacyBlockedActivity(u32 activity)
     case ACTIVITY_BATTLE_TOWER_OPEN:
     case ACTIVITY_RECORD_CORNER:
     case ACTIVITY_BERRY_BLENDER:
+    case ACTIVITY_POKEMON_JUMP:
+    case ACTIVITY_BERRY_CRUSH:
+    case ACTIVITY_BERRY_PICK:
     case ACTIVITY_CONTEST_COOL:
     case ACTIVITY_CONTEST_BEAUTY:
     case ACTIVITY_CONTEST_CUTE:
@@ -744,7 +747,9 @@ static void Task_TryBecomeLinkLeader(u8 taskId)
         }
         else if (IsRfuLegacyBlockedActivity(gPlayerCurrActivity) && LeaderHasLegacyBlockedPartner(data))
         {
-            // Battles, Record Mixing, contests and Berry Blender are blocked until their legacy phases.
+            // Battles, Record Mixing, contests, Berry Blender and the wireless
+            // minigames carry Gen 3 species/berry data or vanilla-only link
+            // packets; they are blocked until their legacy phases.
             gSpecialVar_Result = LINKUP_INCOMPATIBLE;
             data->state = LL_STATE_SHUTDOWN_AND_FAIL;
         }
@@ -1136,7 +1141,8 @@ static void Task_TryJoinLinkGroup(u8 taskId)
             if (IsRfuLegacyBlockedActivity(gPlayerCurrActivity)
              && !Legacy3_IsEonRfuGameData(&data->playerList->players[data->leaderId].rfu.data))
             {
-                // Battles, Record Mixing, contests and Berry Blender are blocked until their legacy phases.
+                // Battles, Record Mixing, contests, Berry Blender and the
+                // wireless minigames are blocked until their legacy phases.
                 gSpecialVar_Result = LINKUP_INCOMPATIBLE;
                 data->state = LG_STATE_CANCEL_CHOOSE_LEADER;
                 return;
