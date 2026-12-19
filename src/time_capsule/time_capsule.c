@@ -1,5 +1,6 @@
 #include "global.h"
 #include "time_capsule.h"
+#include "time_capsule/tc_log.h"
 #include "time_capsule/gb_protocol.h"
 #include "time_capsule/gb_convert.h"
 #include "time_capsule/gb_trade_link.h"
@@ -64,6 +65,9 @@ static EWRAM_DATA u8 sTradeSeat;
 bool8 gTimeCapsuleActive;
 u8 gTimeCapsuleGeneration;
 u8 gTimeCapsuleRoom;
+u32 gTcLogFrame;
+
+#define TC_FRAME_NOW() (gTcLogFrame)
 
 #define tState data[0]
 #define tTimer data[1]
@@ -91,6 +95,7 @@ static void SetPartyCheckMessage(u8 result, u16 arg1, u16 arg2);
 // structurally harmless; no callback has to remember to recreate a task.
 void TimeCapsule_UpdateLink(void)
 {
+    gTcLogFrame++;
     if (!gTimeCapsuleActive || !GbProtocol_IsActive()
      || GbProtocol_IsFinished() || GbProtocol_IsError())
         return;
@@ -125,6 +130,7 @@ static void FacePlayerAtTradeConsole(u8 seat)
 // (link still up) keeps the GB link alive for the next step.
 static void FinishSession(u8 taskId, u8 result)
 {
+    TC_LOGI("SESSION finish result=%u active=%u", result, gTimeCapsuleActive);
     gSpecialVar_Result = result;
 
     // A cable pull / GB power-off at any point shows the same black
@@ -187,6 +193,7 @@ void TimeCapsule_Confirm(void)
 
 static void RequestLinkExit(u8 taskId)
 {
+    TC_LOGI("EXIT request by player");
     GbTrade_RequestExit();
     gTasks[taskId].tTimer = 0;
     gTasks[taskId].tState = TIME_CAPSULE_STATE_EXITING;
@@ -198,6 +205,7 @@ static bool8 WaitForLinkExit(u8 taskId)
 {
     if (GbProtocol_IsFinished() || ++gTasks[taskId].tTimer > TIME_CAPSULE_EXIT_FRAMES)
     {
+        TC_LOGI("EXIT wait done fin=%u t=%u", GbProtocol_IsFinished(), gTasks[taskId].tTimer);
         GbProtocol_Shutdown();
         gTimeCapsuleActive = FALSE;
         return TRUE;
@@ -235,17 +243,22 @@ static void Task_TimeCapsuleConfirm(u8 taskId)
     switch (tState)
     {
     case 0:
+        TC_LOGI("CONFIRM prompt ready-players");
         ShowFieldAutoScrollMessage(gText_ConfirmLinkWhenPlayersReady);
         tTimer = 0;
         tState++;
         break;
     case 1:
         if (++tTimer > 30)
+        {
+            TC_LOGI("CONFIRM prompt1 wait done");
             tState++;
+        }
         break;
     case 2:
         if (JOY_NEW(A_BUTTON))
         {
+            TC_LOGI("CONFIRM A -> prompt2");
             PlaySE(SE_SELECT);
             HideFieldMessageBox();
             // You + the other game = 2 players.
@@ -256,23 +269,29 @@ static void Task_TimeCapsuleConfirm(u8 taskId)
         }
         else if (JOY_NEW(B_BUTTON))
         {
+            TC_LOGI("CONFIRM B cancel");
             HideFieldMessageBox();
             RequestLinkExit(taskId);
         }
         break;
     case 3:
         if (++tTimer > 30)
+        {
+            TC_LOGI("CONFIRM prompt2 wait done");
             tState++;
+        }
         break;
     case 4:
         if (JOY_NEW(A_BUTTON))
         {
+            TC_LOGI("CONFIRM accepted");
             PlaySE(SE_SELECT);
             HideFieldMessageBox();
             FinishSession(taskId, TIME_CAPSULE_CONFIRMED);
         }
         else if (JOY_NEW(B_BUTTON))
         {
+            TC_LOGI("CONFIRM B cancel");
             HideFieldMessageBox();
             RequestLinkExit(taskId);
         }
@@ -284,6 +303,7 @@ void TimeCapsule_TryConnect(void)
 {
     u8 taskId;
 
+    TC_LOGI("TRYCONNECT room=%u", gSpecialVar_0x8005);
     gTimeCapsuleRoom = gSpecialVar_0x8005;
     gTimeCapsuleGeneration = TIME_CAPSULE_GEN_NONE;
     gTimeCapsuleActive = TRUE;
@@ -325,6 +345,7 @@ static void Task_TimeCapsuleConnect(u8 taskId)
     if (GbProtocol_IsLinkEstablished())
     {
         gTimeCapsuleGeneration = GbProtocol_GetGeneration();
+        TC_LOGI("CONNECT established gen=%u", gTimeCapsuleGeneration);
         FinishSession(taskId, TIME_CAPSULE_LINK_ESTABLISHED);
         return;
     }
@@ -342,6 +363,7 @@ static void Task_TimeCapsuleConnect(u8 taskId)
 
     if (JOY_NEW(B_BUTTON))
     {
+        TC_LOGI("CONNECT B cancel");
         RequestLinkExit(taskId);
         return;
     }
@@ -356,6 +378,8 @@ static void Task_TimeCapsuleConnect(u8 taskId)
 void TimeCapsule_StartExchange(void)
 {
     u8 taskId = CreateTask(Task_TimeCapsuleExchange, 80);
+
+    TC_LOGI("EXCHANGE wait start");
 
     // The chair the player took is passed in VAR_0x8005, like the vanilla
     // PlayerEnteredTradeSeat does.  It is remembered, because the player can
@@ -385,6 +409,7 @@ static void Task_TimeCapsuleExchange(u8 taskId)
     {
         HideFieldMessageBox();
         gTimeCapsuleGeneration = GbProtocol_GetGeneration();
+        TC_LOGI("EXCHANGE ready gen=%u", gTimeCapsuleGeneration);
         FinishSession(taskId, TIME_CAPSULE_OK);
         return;
     }
@@ -406,6 +431,7 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         // The other game left the trade room: the player is escorted out of
         // the room, like the vanilla Cable Club does when the link is
         // terminated.
+        TC_LOGI("EXCHANGE peer left");
         HideFieldMessageBox();
         DestroyTask(taskId);
         ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
@@ -416,6 +442,7 @@ static void Task_TimeCapsuleExchange(u8 taskId)
     {
         // The vanilla Cable Club asks for a confirmation before the link is
         // terminated.
+        TC_LOGI("EXCHANGE B cancel confirm");
         HideFieldMessageBox();
         DestroyTask(taskId);
         ScriptContext_SetupScript(TimeCapsule_EventScript_ConfirmLeaveLinkRoom);
@@ -426,6 +453,7 @@ void TimeCapsule_CloseLink(void)
 {
     u8 taskId;
 
+    TC_LOGI("CLOSE requested active=%u", gTimeCapsuleActive);
     // Always defer to a task.  If we called ScriptContext_Enable() directly
     // here, the waitstate that follows the `special` command would stop the
     // script again and the NPC would appear frozen at the next message.
@@ -454,6 +482,7 @@ static void Task_TimeCapsuleClose(u8 taskId)
 
     if (GbProtocol_IsFinished() || tTimer > TIME_CAPSULE_EXIT_FRAMES)
     {
+        TC_LOGI("CLOSE done fin=%u timer=%u", GbProtocol_IsFinished(), tTimer);
         GbProtocol_Shutdown();
         ClearLinkCallback_2();
         SetMainCallback1(CB1_Overworld);
@@ -507,8 +536,7 @@ void TimeCapsule_CheckPartyPreflight(void)
     SetPartyCheckMessage(result, arg1, arg2);
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC preflight: result=%u mon=%u move=%u",
-                     result, arg1, arg2);
+    TC_LOGI("PREFLIGHT result=%u mon=%u move=%u", result, arg1, arg2);
 #endif
 }
 
@@ -522,8 +550,7 @@ void TimeCapsule_CheckParty(void)
     SetPartyCheckMessage(result, arg1, arg2);
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC party: result=%u mon=%u move=%u",
-                     result, arg1, arg2);
+    TC_LOGI("PARTY result=%u mon=%u move=%u", result, arg1, arg2);
 #endif
 }
 
@@ -550,6 +577,7 @@ static void SetTradePartnerGraphics(void)
 
 void TimeCapsule_DoWarp(void)
 {
+    TC_LOGI("WARP start");
     LockPlayerFieldControls();
     TryFadeOutOldMapMusic();
     WarpFadeOutScreen();
@@ -572,6 +600,7 @@ static void Task_TimeCapsuleWarp(u8 taskId)
             tState++;
         break;
     case 2:
+        TC_LOGI("WARP load trade center");
         // The state has to be set before the map is loaded: the trade center's
         // on-warp-into-map table uses it to show the friend of the Time Capsule,
         // and the Cable Club's on-frame script (which reads it too) cannot run
@@ -599,6 +628,7 @@ static void Task_TimeCapsuleWarp(u8 taskId)
 // the Gen I/II trade room does.
 static void TimeCapsule_OnReturnToField(void)
 {
+    TC_LOGI("WARP field loaded");
     FieldCB_DefaultWarpExit();
     SetTradePartnerGraphics();
 }

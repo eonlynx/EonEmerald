@@ -43,6 +43,7 @@
 #include "time_capsule.h"
 #include "time_capsule/gb_protocol.h"
 #include "time_capsule/gb_trade_link.h"
+#include "time_capsule/tc_log.h"
 #include "trainer_card.h"
 #include "constants/flags.h"
 #include "trade.h"
@@ -576,6 +577,7 @@ static void CB2_CreateTradeMenu(void)
     case 6:
         if (BufferTradeParties())
         {
+            TC_LOGI("MENU parties ready player=%u partner=%u", gPartiesCount[B_TRAINER_PLAYER], gPartiesCount[B_TRAINER_OPPONENT_A]);
             SaveTradeGiftRibbons();
             gMain.state++;
         }
@@ -900,6 +902,7 @@ static void CB2_ReturnToTradeMenu(void)
     case 22:
         if (!gPaletteFade.active)
         {
+            TC_LOGI("MENU open active=%u", gTimeCapsuleActive);
             // The summary screen is allowed to replace callback2, but the
             // trade menu still needs its link pump callback.
             gMain.callback1 = CB1_UpdateLink;
@@ -937,6 +940,7 @@ static void CB_WaitToStartTrade(void)
         gSelectedTradeMonPositions[TRADE_PLAYER] = sTradeMenu->cursorPosition;
         gSelectedTradeMonPositions[TRADE_PARTNER] = sTradeMenu->partnerCursorPosition;
 
+        TC_LOGI("MENU start trade playerSlot=%u partnerSlot=%u", gSelectedTradeMonPositions[TRADE_PLAYER], gSelectedTradeMonPositions[TRADE_PARTNER]);
         if (gWirelessCommType)
         {
             sTradeMenu->callbackId = CB_WAIT_TO_START_RFU_TRADE;
@@ -1443,6 +1447,7 @@ static void CB1_UpdateLink(void)
         // menu has to be closed.
         if (GbProtocol_IsExiting() || GbProtocol_PeerLeft())
         {
+            TC_LOGI("MENU exit trigger exiting=%u peerleft=%u", GbProtocol_IsExiting(), GbProtocol_PeerLeft());
             sTradeMenu->callbackId = CB_INIT_EXIT_CANCELED_TRADE;
             return;
         }
@@ -1451,6 +1456,7 @@ static void CB1_UpdateLink(void)
         // completed.  Do not leave the menu waiting forever on "standby".
         if (GbProtocol_IsError() || GbProtocol_IsFinished())
         {
+            TC_LOGI("MENU error/finish trigger err=%u fin=%u res=%u", GbProtocol_IsError(), GbProtocol_IsFinished(), GbProtocol_GetResult());
             sTradeMenu->callbackId = CB_INIT_EXIT_CANCELED_TRADE;
             return;
         }
@@ -1515,6 +1521,7 @@ static void TradeMenuMoveCursor(u8 *cursorPosition, u8 direction)
 
 static void SetReadyToTrade(void)
 {
+    TC_LOGI("MENU player offer slot=%u", sTradeMenu->cursorPosition);
     PrintTradeMessage(MSG_STANDBY);
     sTradeMenu->callbackId = CB_IDLE;
 
@@ -1863,6 +1870,7 @@ static void CB_ExitCanceledTrade(void)
 {
     if (gTimeCapsuleActive)
     {
+        TC_LOGI("MENU exit canceled trade");
         // The link is terminated: the other game left the room or the player
         // asked for it.  The other game is told with the Gen I/II exit byte
         // and the player is escorted out of the room, like the vanilla Cable
@@ -2977,6 +2985,7 @@ void CB2_LinkTrade(void)
     switch (gMain.state)
     {
     case 0:
+        TC_LOGI("ANIM start active=%u", gTimeCapsuleActive);
         if (!gReceivedRemoteLinkPlayers && !gTimeCapsuleActive)
         {
             gLinkType = LINKTYPE_TRADE_DISCONNECTED;
@@ -4601,6 +4610,7 @@ static void CB2_AfterTradeEvolution(void)
 {
     // The re-exchange block was built before the local trade evolution.  If
     // the block stream has not started yet, rebuild it from the evolved party.
+    TC_LOGI("EVO finished active=%u", gTimeCapsuleActive);
     if (gTimeCapsuleActive)
         GbTrade_RebuildOutBuffer();
     SetMainCallback2(CB2_SaveAndEndTrade);
@@ -4613,6 +4623,7 @@ static void CB2_TryLinkTradeEvolution(void)
     switch (gMain.state)
     {
     case 0:
+        TC_LOGI("EVO entry active=%u", gTimeCapsuleActive);
         gMain.state = gTimeCapsuleActive ? 3 : 4;
         gSoftResetDisabled = TRUE;
         break;
@@ -4625,6 +4636,7 @@ static void CB2_TryLinkTradeEvolution(void)
             break;
         if (gTimeCapsuleActive)
         {
+            TC_LOGI("EVO success done -> start reexchange");
             FlagSet(FLAG_ACH_TIME_CAPSULE_TRADED);
             GbTrade_StartReexchange();
         }
@@ -4633,6 +4645,7 @@ static void CB2_TryLinkTradeEvolution(void)
     case 4:
         gCB2_AfterEvolution = gTimeCapsuleActive ? CB2_AfterTradeEvolution : CB2_SaveAndEndTrade;
         evoTarget = GetEvolutionTargetSpecies(&gParties[B_TRAINER_PLAYER][gSelectedTradeMonPositions[TRADE_PLAYER]], EVO_MODE_TRADE, ITEM_NONE, &gParties[B_TRAINER_OPPONENT_A][gSelectedTradeMonPositions[TRADE_PARTNER] % PARTY_SIZE], NULL, CHECK_EVO);
+        TC_LOGI("EVO check target=%u", evoTarget);
         if (evoTarget != SPECIES_NONE)
         {
             GetEvolutionTargetSpecies(&gParties[B_TRAINER_PLAYER][gSelectedTradeMonPositions[TRADE_PLAYER]], EVO_MODE_TRADE, ITEM_NONE, &gParties[B_TRAINER_OPPONENT_A][gSelectedTradeMonPositions[TRADE_PARTNER]  % PARTY_SIZE], NULL, DO_EVO);
@@ -4872,6 +4885,7 @@ static void CB2_UpdateLinkTrade(void)
 
     if (DoTradeAnim() == TRUE)
     {
+        TC_LOGI("ANIM done active=%u", gTimeCapsuleActive);
         DestroySprite(&gSprites[sTradeAnim->monSpriteIds[TRADE_PLAYER]]);
         FreeSpriteOamMatrix(&gSprites[sTradeAnim->monSpriteIds[TRADE_PARTNER]]);
         TradeMons(gSelectedTradeMonPositions[TRADE_PLAYER], gSelectedTradeMonPositions[TRADE_PARTNER] % PARTY_SIZE);
@@ -4933,6 +4947,7 @@ static void CB2_SaveAndEndTrade(void)
     switch (gMain.state)
     {
     case 0:
+        TC_LOGI("SAVE state0 standby timer=%u", sTradeAnim->timer);
         gMain.state++;
         StringExpandPlaceholders(gStringVar4, gText_CommunicationStandby5);
         DrawTextOnTradeWindow(0, gStringVar4, 0);
@@ -4949,18 +4964,26 @@ static void CB2_SaveAndEndTrade(void)
             sTradeAnim->timer = 0;
         }
         if (_IsLinkTaskFinished())
+        {
+            TC_LOGI("SAVE standby done timer=%u", sTradeAnim->timer);
             gMain.state = 2;
+        }
         break;
     case 101:
         if (_IsLinkTaskFinished())
+        {
+            TC_LOGI("SAVE standby done(101)");
             gMain.state = 2;
+        }
         break;
     case 2:
+        TC_LOGI("SAVE start");
         gMain.state = 50;
         StringExpandPlaceholders(gStringVar4, gText_SavingDontTurnOffPower);
         DrawTextOnTradeWindow(0, gStringVar4, 0);
         break;
     case 50:
+        TC_LOGI("SAVE init");
         if (!InUnionRoom())
             IncrementGameStat(GAME_STAT_POKEMON_TRADES);
         if (gWirelessCommType)
@@ -4978,6 +5001,7 @@ static void CB2_SaveAndEndTrade(void)
     case 52:
         if (LinkFullSave_WriteSector())
         {
+            TC_LOGI("SAVE sectors done");
             ClearContinueGameWarpStatus2();
             gMain.state = 4;
         }
@@ -4989,6 +5013,7 @@ static void CB2_SaveAndEndTrade(void)
         }
         break;
     case 4:
+        TC_LOGI("SAVE replace last sector");
         LinkFullSave_ReplaceLastSector();
         gMain.state = 40;
         sTradeAnim->timer = 0;
@@ -4996,6 +5021,7 @@ static void CB2_SaveAndEndTrade(void)
     case 40:
         if (++sTradeAnim->timer > 30)
         {
+            TC_LOGI("SAVE delay done");
             if (GetMultiplayerId() == 0)
                 sTradeAnim->timer = Random() % 30;
             else
@@ -5017,6 +5043,7 @@ static void CB2_SaveAndEndTrade(void)
     case 42:
         if (_IsLinkTaskFinished())
         {
+            TC_LOGI("SAVE signature");
             LinkFullSave_SetLastSectorSignature();
             gMain.state = 5;
         }
@@ -5024,6 +5051,7 @@ static void CB2_SaveAndEndTrade(void)
     case 5:
         if (++sTradeAnim->timer > 30)
         {
+            TC_LOGI("SAVE post-delay done");
             gMain.state++;
             SetTradeLinkStandbyCallback(2);
         }
@@ -5031,6 +5059,7 @@ static void CB2_SaveAndEndTrade(void)
     case 6:
         if (_IsLinkTaskFinished())
         {
+            TC_LOGI("SAVE fade start");
             BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
             gMain.state ++;
         }
@@ -5038,6 +5067,7 @@ static void CB2_SaveAndEndTrade(void)
     case 7:
         if (!gPaletteFade.active)
         {
+            TC_LOGI("SAVE fade done");
             FadeOutBGM(3);
             gMain.state++;
         }
@@ -5045,6 +5075,7 @@ static void CB2_SaveAndEndTrade(void)
     case 8:
         if (IsBGMStopped() == TRUE)
         {
+            TC_LOGI("SAVE bgm stopped");
             if (gWirelessCommType && gMain.savedCallback == CB2_StartCreateTradeMenu)
                 SetTradeLinkStandbyCallback(3);
             else
@@ -5055,6 +5086,7 @@ static void CB2_SaveAndEndTrade(void)
     case 9:
         if (gTimeCapsuleActive)
         {
+            TC_LOGI("SAVE done -> trade menu");
             // The success handshake and the next CheckLinkTimeout were
             // already started before the save (CB2_TryLinkTradeEvolution),
             // and the main loop keeps servicing them during the flash write
@@ -5098,6 +5130,8 @@ static void CB2_FreeTradeAnim(void)
         FREE_AND_SET_NULL(sTradeAnim);
         if (gWirelessCommType)
             DestroyWirelessStatusIndicatorSprite();
+        if (gTimeCapsuleActive)
+            TC_LOGI("FREETRADE -> savedCallback");
         SetMainCallback2(gMain.savedCallback);
     }
     RunTasks();

@@ -1854,10 +1854,57 @@ The script exits with a non-zero code on failure, so it can be wired into CI.
 
 ### 8.4 Traces and debugging
 
-- Add an optional log (`TIME_CAPSULE_DEBUG_LOG`) that writes TX/RX bytes into a
-  buffer and shows them on screen or via `mgba_printf`.
-- Keep traces of good sessions for regression tests.
-- Measure VBlank time during the session to confirm no bytes are lost.
+`TIME_CAPSULE_DEBUG_LOG` (TRUE by default in development builds, FALSE under
+`make release`/`NDEBUG`) emits a complete trace through mGBA's debug register at
+`MGBA_LOG_ERROR`, so it is captured even if the emulator log filter hides
+info/debug messages.  Every line starts with `TC f=<frame>`; `f` is
+`gTcLogFrame`, incremented once per rendered frame by
+`TimeCapsule_UpdateLink()`.  Capture the mGBA log and filter for `TC `.
+
+Frame trace line (one line per frame with activity, or every 60 idle frames):
+
+```
+TC f=1234 F56 S4/6/0 idx42 tx3[75 FE FE ] rx3[75 75 75 ] x0 e0 no0 sh0 p00 g0
+```
+
+- `F`: protocol `sFrameCounter`; `S`: `state/startState/tradingState`;
+  `idx`: `sBufferCounter`.
+- `tx[n][..]` / `rx[m][..]`: every byte actually clocked on the cable in that
+  frame (`FE` bytes are included so retries/gaps are visible).
+- `x`: why the 14-exchange burst stopped: `0` full burst, `1` GB not ready
+  (`GbLink_WaitPeerReady` timeout), `2` reply timeout, `3` deferred party
+  validation, `4` protocol deactivated mid-burst.
+- `e`: `sResult` error code; `no`: `sNoDataFrames`; `sh`: success hold
+  countdown; `p`: `partyCheckPending` / `postTradeReexchange`; `g`:
+  `linkEstablished`.
+
+Milestone lines use the same `TC f=...` frame stamp so delays can be measured
+directly by subtracting consecutive frame numbers:
+
+- `TRYCONNECT`, `PREFLIGHT`, `INIT`, `LINK init`, `DETECT gen2 byte=61`,
+  `ROOM gen1 byte=D4`, `PEND gen=2`, `BUILD OK gen=2 room=1 party=444`,
+  `PARSE count=...`, `REEX start`, `REEX done` / `BULK ready`.
+- UI/menu: `CONNECT established`, `CONFIRM ...`, `WARP start`,
+  `WARP field loaded`, `EXCHANGE wait start`, `EXCHANGE ready`,
+  `MENU parties ready`, `MENU open`, `MENU player offer slot=...`,
+  `MENU start trade playerSlot=... partnerSlot=...`.
+- Trade/post-trade: `ANIM start`, `SUCC start`, `SUCC saw`, `SUCC hold expired`,
+  `SUCC 0x75 fallback`, `ANIM done`, `EVO entry`, `EVO success done ->
+  start reexchange`, `EVO check target=...`, `EVO finished`,
+  `SAVE state0 standby`, `SAVE standby done`, `SAVE start`, `SAVE init`,
+  `SAVE sectors done`, `SAVE replace last sector`, `SAVE delay done`,
+  `SAVE signature`, `SAVE post-delay done`, `SAVE fade start/done`,
+  `SAVE bgm stopped`, `SAVE done -> trade menu`, `FREETRADE`.
+- Errors/exit: `ERR code=...`, `EXITREQ`, `EXIT begin`, `EXIT finish`,
+  `CLOSE requested`, `CLOSE done`, `MENU error/finish trigger`,
+  `MENU exit trigger`, `MENU exit canceled trade`.
+
+Compare the `tx` stream with Crystal's `home/serial.asm` (`WaitLinkTransfer`,
+`LinkTransfer`) and `engine/link/link.asm` (`CheckLinkTimeout_Gen2` actions 5
+and 6 and the post-save `Gen2ToGen2LinkComms` sequence), and with
+`Pokemon-Gen3-to-Gen-X/source/communicator.c` / `Poke_Transporter_GB` for the
+master table.  Keep traces of good sessions for regression tests and measure
+VBlank time during the session to confirm no bytes are lost.
 
 ---
 

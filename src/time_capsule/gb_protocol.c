@@ -1,4 +1,4 @@
-﻿#include "global.h"
+#include "global.h"
 #include "config/time_capsule.h"
 #include "time_capsule.h"
 #include "time_capsule/gb_protocol.h"
@@ -7,10 +7,7 @@
 #include "link.h"
 #include "trade.h"
 #include "pokemon.h"
-
-#if TIME_CAPSULE_DEBUG_LOG
-#include "gba/isagbprint.h"
-#endif
+#include "time_capsule/tc_log.h"
 
 // Gen I/II link state machine.
 //
@@ -268,6 +265,22 @@ static void FinishExit(void);
 static bool8 TcParseReceivedBlock(void);
 static void TcComputeSuccessValue(void);
 
+#if TIME_CAPSULE_DEBUG_LOG
+static void TcFormatBytes(char *dst, const u8 *bytes, u8 count)
+{
+    static const char sHex[] = "0123456789ABCDEF";
+    u8 i;
+
+    for (i = 0; i < count; i++)
+    {
+        *dst++ = sHex[bytes[i] >> 4];
+        *dst++ = sHex[bytes[i] & 0xF];
+        *dst++ = ' ';
+    }
+    *dst = '\0';
+}
+#endif
+
 static u8 TradeBase(void)
 {
     return (sGen == TIME_CAPSULE_GEN_1) ? 0x60 : 0x70;
@@ -396,12 +409,16 @@ static bool8 TcBuildOutBuffer(void)
 
     // BuildTradeBlock validates the party before touching the destination, so
     // a failure leaves the previous block/out buffer intact for re-exchanges.
-    if (GbConvert_BuildTradeBlock(sGen, sRoom, sBlock) == 0)
-        return FALSE;
+        if (GbConvert_BuildTradeBlock(sGen, sRoom, sBlock) == 0)
+        {
+            TC_LOGI("BUILD FAIL gen=%u room=%u", sGen, sRoom);
+            return FALSE;
+        }
 
     memcpy(sOut, sBlock + GB_RN_PREAMBLE_SIZE, GB_RN_RANDOM_SIZE);
     memcpy(sOut + GB_RN_RANDOM_SIZE, sBlock + partyOffset, partySize);
     memcpy(sOut + GB_RN_RANDOM_SIZE + partySize, sBlock + patchOffset, sSizes[2]);
+    TC_LOGI("BUILD OK gen=%u room=%u party=%u", sGen, sRoom, partySize);
     return TRUE;
 }
 
@@ -440,7 +457,7 @@ static bool8 TcParseReceivedBlock(void)
     ok = GbConvert_ParseTradeBlock(sGen, sRoom, sBulk, size);
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC bulk: parse=%u size=%u", ok, size);
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC bulk: parse=%u size=%u", ok, size);
 #endif
 
     if (!ok)
@@ -462,7 +479,7 @@ static bool8 TcParseReceivedBlock(void)
     sSynTransmitted = 0;
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC bulk: ready");
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC bulk: ready");
 #endif
 
     return TRUE;
@@ -559,7 +576,7 @@ static u8 TcCommunicateBuffer(u8 data)
             sSizesIndex++;
             TcResetTransferBetweenSync();
 #if TIME_CAPSULE_DEBUG_LOG
-            DebugPrintfLevel(MGBA_LOG_DEBUG, "TC chunk done: next=%u base=%u rx=%02X syn=%u/%u",
+            DebugPrintfLevel(MGBA_LOG_ERROR, "TC chunk done: next=%u base=%u rx=%02X syn=%u/%u",
                              sSizesIndex, sBasePos, data, sSynTransmitted, sSynRequired);
 #endif
 
@@ -599,7 +616,7 @@ static void TcReportTradeCommand(u8 byte, u16 cmd, u16 arg)
     sHasTradeCmd = TRUE;
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC peer: %02X cmd=%u arg=%u", byte, cmd, arg);
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC peer: %02X cmd=%u arg=%u", byte, cmd, arg);
 #endif
 }
 
@@ -731,7 +748,7 @@ static void TcGetSuccess(u8 data)
             sSuccessDone = TRUE;
             sSuccessHoldFrames = GB_SUCCESS_HOLD_FRAMES;
 #if TIME_CAPSULE_DEBUG_LOG
-            DebugPrintfLevel(MGBA_LOG_DEBUG, "TC post: success seen value=%u hold=%u",
+            DebugPrintfLevel(MGBA_LOG_ERROR, "TC post: success seen value=%u hold=%u",
                              sSuccessValue, sSuccessHoldFrames);
 #endif
         }
@@ -806,7 +823,7 @@ static void TcProcessTradeMenu(u8 data)
         sTradingState = TC_TRADE_NO_INFO;
         sTxByte = START_TRADE_BYTE_GEN2;
 #if TIME_CAPSULE_DEBUG_LOG
-        DebugPrintfLevel(MGBA_LOG_DEBUG, "TC post: 0x75 in success -> guarded start table");
+        DebugPrintfLevel(MGBA_LOG_ERROR, "TC post: 0x75 in success -> guarded start table");
 #endif
         return;
     }
@@ -1249,7 +1266,7 @@ static bool8 ParseBulk(void)
     bool8 ok = GbConvert_ParseTradeBlock(sGen, sRoom, sBulk, sBulkCount);
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC bulk: parse=%u size=%u", ok, sBulkCount);
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC bulk: parse=%u size=%u", ok, sBulkCount);
 #endif
 
     sTxByte = 0xFE;
@@ -1312,6 +1329,7 @@ static void ProcessBulkByte(u8 byte)
 
 static void SetError(u8 error)
 {
+    TC_LOGI("ERR code=%u st=%u/%u/%u fc=%u", error, sState, sStartState, sTradingState, sFrameCounter);
     sResult = error;
     sState = GB_STATE_ERROR;
     sFrameCounter = 0;
@@ -1321,6 +1339,7 @@ static void SetError(u8 error)
 
 static void BeginExit(u8 exitValue)
 {
+    TC_LOGI("EXIT begin val=%02X gen=%u st=%u/%u/%u", exitValue, sGen, sState, sStartState, sTradingState);
     sExitValue = exitValue;
     sTxByte = exitValue;
     sState = GB_STATE_EXIT;
@@ -1339,6 +1358,7 @@ static void NoteExitPeerActivity(void)
 
 static void FinishExit(void)
 {
+    TC_LOGI("EXIT finish fc=%u", sFrameCounter);
     sFinished = TRUE;
     sExitPeerActive = FALSE;
     GbLink_Shutdown();
@@ -1353,6 +1373,7 @@ static void ProcessByteInner(u8 byte)
         // Gen I markers first: they never run the Gen II handshake.
         if (byte == 0x60)
         {
+            TC_LOGI("DETECT gen1 byte=%02X", byte);
             sGen = TIME_CAPSULE_GEN_1;
             sResult = TIME_CAPSULE_OK;
             SetTx(0x60);
@@ -1362,6 +1383,7 @@ static void ProcessByteInner(u8 byte)
         }
         else if (byte == 0xD4 || byte == 0xD5)
         {
+            TC_LOGI("DETECT gen1 room byte=%02X", byte);
             sGen = TIME_CAPSULE_GEN_1;
             sResult = TIME_CAPSULE_OK;
             SetTx(byte);
@@ -1380,6 +1402,7 @@ static void ProcessByteInner(u8 byte)
         {
             // First unambiguous Gen II byte.  From now on the reference
             // state machine drives the link.
+            TC_LOGI("DETECT gen2 byte=%02X", byte);
             sGen = TIME_CAPSULE_GEN_2;
             sResult = TIME_CAPSULE_OK;
             sState = GB_STATE_GEN2;
@@ -1483,7 +1506,7 @@ static void ProcessByte(u8 byte)
         static u16 logCount;
         if (logCount < 256 || (++logCount & 0x7) == 0)
         {
-            DebugPrintfLevel(MGBA_LOG_DEBUG,
+            DebugPrintfLevel(MGBA_LOG_ERROR,
                              "TC data: rx=%02X state=%u sub=%u bc=%u tx=%02X",
                              byte, sState, sStartState, sBufferCounter, sTxByte);
             logCount++;
@@ -1497,7 +1520,7 @@ static void ProcessByte(u8 byte)
 #if TIME_CAPSULE_DEBUG_LOG
     if (sState != oldState || sStartState != oldSub
      || ((sStartState == TC_START_ENT || sStartState == TC_START_STA) && sBufferCounter != oldBc))
-        DebugPrintfLevel(MGBA_LOG_DEBUG, "TC rx=%02X state %u->%u sub %u->%u idx %u tx=%02X",
+        DebugPrintfLevel(MGBA_LOG_ERROR, "TC rx=%02X state %u->%u sub %u->%u idx %u tx=%02X",
                          byte, oldState, sState, oldSub, sStartState, sBufferCounter, sTxByte);
 #endif
 }
@@ -1573,6 +1596,7 @@ static void CheckPeerIsAlive(void)
 
 void GbProtocol_Init(u8 room)
 {
+    TC_LOGI("INIT room=%u", room);
     GbProtocol_Shutdown();
 
     sState = GB_STATE_CONNECT;
@@ -1630,7 +1654,7 @@ void GbProtocol_Init(u8 room)
     GbLink_Init();
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC build: posttrade-2 %s %s", __DATE__, __TIME__);
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC build: posttrade-2 %s %s", __DATE__, __TIME__);
 #endif
 
     // Ask the GB to use the external clock, so the GBA stays the clock
@@ -1640,6 +1664,8 @@ void GbProtocol_Init(u8 room)
 
 void GbProtocol_Shutdown(void)
 {
+    if (sActive)
+        TC_LOGI("SHUT st=%u/%u/%u res=%u fin=%u", sState, sStartState, sTradingState, sResult, sFinished);
     GbLink_Shutdown();
     sActive = FALSE;
     sPartyCheckPending = FALSE;
@@ -1653,6 +1679,15 @@ void GbProtocol_Update(void)
 {
     u8 i;
     u8 rx;
+#if TIME_CAPSULE_DEBUG_LOG
+    u8 traceTx[GB_LINK_BYTES_FRAME];
+    u8 traceRx[GB_LINK_BYTES_FRAME];
+    u8 traceTxCount = 0;
+    u8 traceRxCount = 0;
+    u8 traceStop = 0;
+    char traceTxStr[GB_LINK_BYTES_FRAME * 3 + 1];
+    char traceRxStr[GB_LINK_BYTES_FRAME * 3 + 1];
+#endif
 
     if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
         return;
@@ -1668,12 +1703,14 @@ void GbProtocol_Update(void)
         u8 result;
 
         sPartyCheckPending = FALSE;
+        TC_LOGI("PEND gen=%u", sGen);
         TcSetSizes();
         if (sGen == TIME_CAPSULE_GEN_2)
         {
             if (!TcBuildOutBuffer())
             {
                 result = GbConvert_CheckParty(sGen, &arg1, &arg2);
+                TC_LOGI("PEND FAIL res=%u mon=%u mv=%u", result, arg1, arg2);
                 SetError(result != TIME_CAPSULE_OK ? result : TIME_CAPSULE_ERR_SPECIES);
                 return;
             }
@@ -1683,6 +1720,7 @@ void GbProtocol_Update(void)
             result = GbConvert_CheckParty(sGen, &arg1, &arg2);
             if (result != TIME_CAPSULE_OK)
             {
+                TC_LOGI("PEND FAIL res=%u mon=%u mv=%u", result, arg1, arg2);
                 SetError(result);
                 return;
             }
@@ -1704,7 +1742,11 @@ void GbProtocol_Update(void)
     // Hold the success byte for the rest of Crystal's receive/acknowledge
     // frames before the caller starts the next CheckLinkTimeout.
     if (sSuccessHoldFrames)
+    {
         sSuccessHoldFrames--;
+        if (sSuccessHoldFrames == 0)
+            TC_LOGI("SUCC hold expired");
+    }
 
     // The trade is complete when the GB starts its next CheckLinkTimeout.
     // If it never comes back (for example the player turned the GB off right
@@ -1732,7 +1774,7 @@ void GbProtocol_Update(void)
     if ((sFrameCounter % 60) == 0)
     {
         GbLink_LogDebug();
-        DebugPrintfLevel(MGBA_LOG_DEBUG, "TC proto: state=%u gen=%u sub=%u trade=%u tx=%02X bc=%u sz=%u sel=%u conf=%u/%u",
+        DebugPrintfLevel(MGBA_LOG_ERROR, "TC proto: state=%u gen=%u sub=%u trade=%u tx=%02X bc=%u sz=%u sel=%u conf=%u/%u",
                          sState, sGen, sStartState, sTradingState, sTxByte,
                          sBufferCounter,
                          (sSizesIndex < TC_MAX_CHUNKS) ? sSizes[sSizesIndex] : 0,
@@ -1749,7 +1791,12 @@ void GbProtocol_Update(void)
     for (i = 0; i < GB_LINK_BYTES_FRAME; i++)
     {
         if (!sActive)
-            return;
+        {
+#if TIME_CAPSULE_DEBUG_LOG
+            traceStop = 4;
+#endif
+            break;
+        }
 
         if (!GbLink_IsBusy())
         {
@@ -1758,7 +1805,12 @@ void GbProtocol_Update(void)
             // serial interrupt has stored the previous byte, so clocking
             // blindly would let us run many bytes ahead and lose the answer.
             if (!GbLink_WaitPeerReady(GB_LINK_READY_LINES))
+            {
+#if TIME_CAPSULE_DEBUG_LOG
+                traceStop = 1;
+#endif
                 break;
+            }
 
             // Re-derive the trade-menu byte from the current phase on every
             // transfer.  This is what prevents a stale selection/accept byte
@@ -1767,10 +1819,23 @@ void GbProtocol_Update(void)
 
             GbLink_WaitLines(GB_LINK_PACE_LINES);
             GbLink_Start(sTxByte);
+#if TIME_CAPSULE_DEBUG_LOG
+            if (traceTxCount < ARRAY_COUNT(traceTx))
+                traceTx[traceTxCount++] = sTxByte;
+#endif
         }
 
         if (!WaitReply(&rx))
+        {
+#if TIME_CAPSULE_DEBUG_LOG
+            traceStop = 2;
+#endif
             break;
+        }
+#if TIME_CAPSULE_DEBUG_LOG
+        if (traceRxCount < ARRAY_COUNT(traceRx))
+            traceRx[traceRxCount++] = rx;
+#endif
 
         ProcessByte(rx);
         sTxByte = (sState == GB_STATE_BULK) ? NextTxByteGen1() : sTxByte;
@@ -1778,7 +1843,12 @@ void GbProtocol_Update(void)
         // Do not clock further bytes until the deferred party validation and
         // block build have run at the next frame boundary.
         if (sPartyCheckPending)
+        {
+#if TIME_CAPSULE_DEBUG_LOG
+            traceStop = 3;
+#endif
             break;
+        }
     }
 
     switch (sState)
@@ -1821,6 +1891,21 @@ void GbProtocol_Update(void)
     default:
         break;
     }
+
+#if TIME_CAPSULE_DEBUG_LOG
+    if (traceTxCount != 0 || traceRxCount != 0 || traceStop != 0
+     || (sFrameCounter % 60) == 0)
+    {
+        TcFormatBytes(traceTxStr, traceTx, traceTxCount);
+        TcFormatBytes(traceRxStr, traceRx, traceRxCount);
+        TC_LOGI("F%u S%u/%u/%u idx%u tx%u[%s] rx%u[%s] x%u e%u no%u sh%u p%u%u g%u",
+                sFrameCounter, sState, sStartState, sTradingState,
+                sBufferCounter, traceTxCount, traceTxStr,
+                traceRxCount, traceRxStr, traceStop, sResult,
+                sNoDataFrames, sSuccessHoldFrames, sPartyCheckPending,
+                sPostTradeReexchange, sLinkEstablished);
+    }
+#endif
 }
 
 bool8 GbProtocol_IsActive(void)
@@ -1893,7 +1978,7 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
     u8 base = TradeBase();
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC trade: cmd=%u arg=%u state=%u", cmd, arg, sTradingState);
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC trade: cmd=%u arg=%u state=%u", cmd, arg, sTradingState);
 #endif
 
     switch (cmd)
@@ -1996,7 +2081,7 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
     sTxByte = TcTradeTxByte();
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC trade: -> state=%u tx=%02X acceptPending=%u peerConfirmed=%u",
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC trade: -> state=%u tx=%02X acceptPending=%u peerConfirmed=%u",
                      sTradingState, sTxByte, sAcceptPending, sPeerConfirmed);
 #endif
 }
@@ -2044,6 +2129,7 @@ void GbProtocol_StartSuccess(void)
         return;
     }
 
+    TC_LOGI("SUCC start value=%u gen=%u st=%u/%u/%u", sSuccessValue, sGen, sState, sStartState, sTradingState);
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
     sReexchangeStarted = FALSE;
@@ -2059,7 +2145,7 @@ void GbProtocol_StartSuccess(void)
     sSynTransmitted = 0;
     sTxByte = base | sSuccessValue;
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC post: success start value=%u tx=%02X", sSuccessValue, sTxByte);
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC post: success start value=%u tx=%02X", sSuccessValue, sTxByte);
 #endif
 }
 
@@ -2072,6 +2158,7 @@ void GbProtocol_StartReexchange(void)
 {
     if (!sActive || sState == GB_STATE_DONE)
         return;
+    TC_LOGI("REEX start gen=%u guard=%u st=%u/%u/%u", sGen, sStartReexchangeGuard, sState, sStartState, sTradingState);
     if (sGen == TIME_CAPSULE_GEN_1)
     {
         // gen1_to_gen1 has no CheckLinkTimeout: after saving, the GB jumps
@@ -2135,7 +2222,7 @@ void GbProtocol_StartReexchange(void)
     sReexchangeStarted = FALSE;
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC post: reexchange start guard=%u tx=%02X",
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC post: reexchange start guard=%u tx=%02X",
                      sStartReexchangeGuard, sTxByte);
 #endif
 
@@ -2164,8 +2251,12 @@ void GbProtocol_RequestExit(void)
     u8 base = TradeBase();
 
     if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_EXIT)
+    {
+        TC_LOGI("EXITREQ ignored active=%u st=%u", sActive, sState);
         return;
+    }
 
+    TC_LOGI("EXITREQ st=%u/%u/%u", sState, sStartState, sTradingState);
     BeginExit(base + CANCEL_VALUE);
 }
 

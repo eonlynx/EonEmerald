@@ -2,6 +2,7 @@
 #include "time_capsule.h"
 #include "time_capsule/gb_convert.h"
 #include "time_capsule/gb_mon.h"
+#include "time_capsule/tc_log.h"
 #include "pokemon.h"
 #include "link.h"
 #include "main.h"
@@ -341,9 +342,9 @@ bool8 GbConvert_ParseTradeBlock(u8 gen, u8 room, const u8 *in, u16 size)
         return FALSE;
 
 #if TIME_CAPSULE_DEBUG_LOG
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC parse: count=%u sp=%u,%u,%u data=%02X,%02X,%02X",
-                     count, partyCopy[12], partyCopy[13], partyCopy[14],
-                     partyCopy[21], partyCopy[22], partyCopy[23]);
+    TC_LOGI("PARSE count=%u sp=%u,%u,%u data=%02X,%02X,%02X",
+            count, partyCopy[12], partyCopy[13], partyCopy[14],
+            partyCopy[21], partyCopy[22], partyCopy[23]);
 #endif
 
     // Trainer name for the trade UI.
@@ -387,9 +388,9 @@ bool8 GbConvert_ParseTradeBlock(u8 gen, u8 room, const u8 *in, u16 size)
         if (!ok)
         {
 #if TIME_CAPSULE_DEBUG_LOG
-            DebugPrintfLevel(MGBA_LOG_DEBUG, "TC parse: mon%u sp=%u lvl=%u mv=%u,%u,%u,%u failed",
-                             i, speciesIndex, monData[31], monData[2], monData[3],
-                             monData[4], monData[5]);
+            TC_LOGI("PARSE FAIL mon=%u sp=%u lvl=%u mv=%u,%u,%u,%u",
+                    i, speciesIndex, monData[31], monData[2], monData[3],
+                    monData[4], monData[5]);
 #endif
             return FALSE;
         }

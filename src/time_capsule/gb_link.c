@@ -1,6 +1,7 @@
 #include "global.h"
 #include "config/time_capsule.h"
 #include "time_capsule/gb_link.h"
+#include "time_capsule/tc_log.h"
 
 #if TIME_CAPSULE_DEBUG_LOG
 #include "gba/isagbprint.h"
@@ -40,6 +41,7 @@ void GbLink_Init(void)
     sPending = FALSE;
     sLastTx = 0x01;
 
+    TC_LOGI("LINK init");
     REG_RCNT = 0;
     // Normal 8-bit mode, internal clock, no interrupt (the start bit is polled).
     REG_SIOCNT = SIO_8BIT_MODE | GB_SIO_INTERNAL_CLOCK;
@@ -48,7 +50,7 @@ void GbLink_Init(void)
 #if TIME_CAPSULE_DEBUG_LOG
     sDbgExchanges = 0;
     sDbgLastRx = 0;
-    DebugPrintfLevel(MGBA_LOG_DEBUG, "TC init: siocnt=%04X rcnt=%04X",
+    DebugPrintfLevel(MGBA_LOG_ERROR, "TC init: siocnt=%04X rcnt=%04X",
                      REG_SIOCNT, REG_RCNT);
 #endif
 }
@@ -58,6 +60,7 @@ void GbLink_Shutdown(void)
     if (!sActive)
         return;
 
+    TC_LOGI("LINK shutdown");
     REG_SIOCNT = 0;
     REG_RCNT = 0;
     sActive = FALSE;
@@ -133,7 +136,7 @@ void GbLink_WaitLines(u16 lines)
 #if TIME_CAPSULE_DEBUG_LOG
 void GbLink_LogDebug(void)
 {
-    DebugPrintfLevel(MGBA_LOG_DEBUG,
+    DebugPrintfLevel(MGBA_LOG_ERROR,
         "TC link: x=%lu tx=%02X rx=%02X siocnt=%04X",
         sDbgExchanges, sLastTx, sDbgLastRx, REG_SIOCNT);
 }
