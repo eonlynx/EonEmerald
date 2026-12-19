@@ -14,6 +14,7 @@ enum Legacy3CheckResult
     LEGACY3_CHECK_ERR_SPECIES,
     LEGACY3_CHECK_ERR_MOVE,
     LEGACY3_CHECK_ERR_ITEM,
+    LEGACY3_CHECK_ERR_BALL,
 };
 
 // Vanilla Gen 3 (pret/pokeemerald) party Pokemon wire layout.
@@ -118,6 +119,23 @@ struct Legacy3Pokemon
     u16 spDefense;
 };
 
+// Vanilla Gen 3 (pret/pokeemerald) Mail wire layout. Both Eon and vanilla
+// use 36-byte records (34 bytes of fields + APCS trailing padding); only
+// the species/item IDs differ.
+struct __attribute__((aligned(4))) Legacy3Mail
+{
+    u16 words[MAIL_WORDS_COUNT];
+    u8 playerName[PLAYER_NAME_LENGTH + 1];
+    u8 trainerId[TRAINER_ID_LENGTH];
+    u16 species;
+    u16 itemId;
+};
+
+#define LEGACY3_MAIL_SIZE 36
+#define LEGACY3_MAIL_BLOCK_SIZE (PARTY_SIZE * LEGACY3_MAIL_SIZE)
+#define LEGACY3_MAIL_BLOCK_TRANSFER_SIZE (LEGACY3_MAIL_BLOCK_SIZE + 4)
+#define LEGACY3_GIFT_RIBBONS_COUNT 11
+
 // ID conversion between Eon's internal enums and vanilla Gen 3 IDs.
 u16 Legacy3SpeciesToVanilla(u16 eonSpecies);
 u16 Legacy3SpeciesFromVanilla(u16 vanillaSpecies);
@@ -133,6 +151,30 @@ bool8 Legacy3BoxMon_ToVanilla(const struct BoxPokemon *src, struct Legacy3BoxPok
 bool8 Legacy3BoxMon_FromVanilla(const struct Legacy3BoxPokemon *src, struct BoxPokemon *dst);
 bool8 Legacy3Mon_ToVanilla(const struct Pokemon *src, struct Legacy3Pokemon *dst);
 bool8 Legacy3Mon_FromVanilla(const struct Legacy3Pokemon *src, struct Pokemon *dst);
+
+// Trade buffers. Native Eon links copy the raw Eon structures; legacy links
+// use the vanilla layouts/conversions above.
+void Legacy3_BufferPartyMons(u8 *dst, const struct Pokemon *src, u32 count, bool32 legacyPartner);
+void Legacy3_UnbufferPartyMons(struct Pokemon *dst, const u8 *src, u32 count, bool32 legacyPartner);
+bool8 Legacy3Mail_ToVanilla(const struct Mail *src, struct Legacy3Mail *dst);
+void Legacy3Mail_FromVanilla(const struct Legacy3Mail *src, struct Mail *dst);
+void Legacy3_MailBlockToVanilla(u8 *dst, const struct Mail *src);
+void Legacy3_MailBlockFromVanilla(struct Mail *dst, const u8 *src);
+void Legacy3_GiftRibbonsToVanilla(u8 *dst, const u8 *src);
+void Legacy3_GiftRibbonsFromVanilla(u8 *dst, const u8 *src);
+
+// Mystery Gift conversions. Layouts are identical between Eon and vanilla;
+// only species/berry IDs need mapping. The helpers convert in place.
+u8 Legacy3BerryToVanilla(u8 eonBerry);
+u8 Legacy3BerryFromVanilla(u8 vanillaBerry);
+void Legacy3WonderCardToVanilla(struct WonderCard *card);
+void Legacy3WonderCardFromVanilla(struct WonderCard *card);
+void Legacy3WonderCardMetadataToVanilla(struct WonderCardMetadata *metadata);
+void Legacy3WonderCardMetadataFromVanilla(struct WonderCardMetadata *metadata);
+void Legacy3WonderNewsMetadataToVanilla(struct WonderNewsMetadata *metadata);
+void Legacy3WonderNewsMetadataFromVanilla(struct WonderNewsMetadata *metadata);
+void Legacy3StampToVanilla(u16 *stamp);
+void Legacy3StampFromVanilla(u16 *stamp);
 
 // Eon capability marker and peer detection.
 bool8 Legacy3_IsEonLinkPlayer(const struct LinkPlayer *player);

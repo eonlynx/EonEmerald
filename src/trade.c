@@ -102,6 +102,10 @@ enum {
     MSG_MON_CANT_BE_TRADED,
     MSG_EGG_CANT_BE_TRADED,
     MSG_FRIENDS_MON_CANT_BE_TRADED,
+    MSG_LEGACY_SPECIES_CANT_BE_TRADED,
+    MSG_LEGACY_MOVE_CANT_BE_TRADED,
+    MSG_LEGACY_ITEM_CANT_BE_TRADED,
+    MSG_LEGACY_BALL_CANT_BE_TRADED,
 };
 
 // IDs for QueueAction
@@ -115,6 +119,10 @@ enum {
     QUEUE_MON_CANT_BE_TRADED,
     QUEUE_EGG_CANT_BE_TRADED,
     QUEUE_FRIENDS_MON_CANT_BE_TRADED,
+    QUEUE_LEGACY_SPECIES_CANT_BE_TRADED,
+    QUEUE_LEGACY_MOVE_CANT_BE_TRADED,
+    QUEUE_LEGACY_ITEM_CANT_BE_TRADED,
+    QUEUE_LEGACY_BALL_CANT_BE_TRADED,
 };
 
 #define QUEUE_DELAY_MSG   3
@@ -1080,6 +1088,7 @@ static bool8 BufferTradeParties(void)
     u8 id = GetMultiplayerId();
     int i;
     struct Pokemon *mon;
+    bool32 legacyPartner;
 
     if (gTimeCapsuleActive)
     {
@@ -1094,11 +1103,13 @@ static bool8 BufferTradeParties(void)
         return TRUE;
     }
 
+    legacyPartner = Legacy3_HasLegacyLinkPartner();
+
     switch (sTradeMenu->bufferPartyState)
     {
     case 0:
         // The parties are sent in pairs rather than all at once
-        Trade_Memcpy(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][0], 2 * sizeof(struct Pokemon));
+        Legacy3_BufferPartyMons(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][0], 2, legacyPartner);
         sTradeMenu->bufferPartyState++;
         sTradeMenu->timer = 0;
         break;
@@ -1124,13 +1135,13 @@ static bool8 BufferTradeParties(void)
     case 4:
         if (_GetBlockReceivedStatus() == 3)
         {
-            Trade_Memcpy(&gParties[B_TRAINER_OPPONENT_A][0], gBlockRecvBuffer[id ^ 1], 2 * sizeof(struct Pokemon));
+            Legacy3_UnbufferPartyMons(&gParties[B_TRAINER_OPPONENT_A][0], (const u8 *)gBlockRecvBuffer[id ^ 1], 2, legacyPartner);
             TradeResetReceivedFlags();
             sTradeMenu->bufferPartyState++;
         }
         break;
     case 5:
-        Trade_Memcpy(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][2], 2 * sizeof(struct Pokemon));
+        Legacy3_BufferPartyMons(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][2], 2, legacyPartner);
         sTradeMenu->bufferPartyState++;
         break;
     case 7:
@@ -1141,13 +1152,13 @@ static bool8 BufferTradeParties(void)
     case 8:
         if (_GetBlockReceivedStatus() == 3)
         {
-            Trade_Memcpy(&gParties[B_TRAINER_OPPONENT_A][2], gBlockRecvBuffer[id ^ 1],  2 * sizeof(struct Pokemon));
+            Legacy3_UnbufferPartyMons(&gParties[B_TRAINER_OPPONENT_A][2], (const u8 *)gBlockRecvBuffer[id ^ 1], 2, legacyPartner);
             TradeResetReceivedFlags();
             sTradeMenu->bufferPartyState++;
         }
         break;
     case 9:
-        Trade_Memcpy(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][4], 2 * sizeof(struct Pokemon));
+        Legacy3_BufferPartyMons(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][4], 2, legacyPartner);
         sTradeMenu->bufferPartyState++;
         break;
     case 11:
@@ -1158,13 +1169,16 @@ static bool8 BufferTradeParties(void)
     case 12:
         if (_GetBlockReceivedStatus() == 3)
         {
-            Trade_Memcpy(&gParties[B_TRAINER_OPPONENT_A][4], gBlockRecvBuffer[id ^ 1], 2 * sizeof(struct Pokemon));
+            Legacy3_UnbufferPartyMons(&gParties[B_TRAINER_OPPONENT_A][4], (const u8 *)gBlockRecvBuffer[id ^ 1], 2, legacyPartner);
             TradeResetReceivedFlags();
             sTradeMenu->bufferPartyState++;
         }
         break;
     case 13:
-        Trade_Memcpy(gBlockSendBuffer, gSaveBlock1Ptr->mail, PARTY_SIZE * sizeof(struct Mail) + 4);
+        if (legacyPartner)
+            Legacy3_MailBlockToVanilla(gBlockSendBuffer, gSaveBlock1Ptr->mail);
+        else
+            Trade_Memcpy(gBlockSendBuffer, gSaveBlock1Ptr->mail, PARTY_SIZE * sizeof(struct Mail) + 4);
         sTradeMenu->bufferPartyState++;
         break;
     case 15:
@@ -1175,13 +1189,19 @@ static bool8 BufferTradeParties(void)
     case 16:
         if (_GetBlockReceivedStatus() == 3)
         {
-            Trade_Memcpy(gTradeMail, gBlockRecvBuffer[id ^ 1], PARTY_SIZE * sizeof(struct Mail));
+            if (legacyPartner)
+                Legacy3_MailBlockFromVanilla(gTradeMail, (const u8 *)gBlockRecvBuffer[id ^ 1]);
+            else
+                Trade_Memcpy(gTradeMail, gBlockRecvBuffer[id ^ 1], PARTY_SIZE * sizeof(struct Mail));
             TradeResetReceivedFlags();
             sTradeMenu->bufferPartyState++;
         }
         break;
     case 17:
-        Trade_Memcpy(gBlockSendBuffer, gSaveBlock1Ptr->giftRibbons, sizeof(sTradeMenu->giftRibbons));
+        if (legacyPartner)
+            Legacy3_GiftRibbonsToVanilla(gBlockSendBuffer, gSaveBlock1Ptr->giftRibbons);
+        else
+            Trade_Memcpy(gBlockSendBuffer, gSaveBlock1Ptr->giftRibbons, sizeof(sTradeMenu->giftRibbons));
         sTradeMenu->bufferPartyState++;
         break;
     case 19:
@@ -1192,7 +1212,10 @@ static bool8 BufferTradeParties(void)
     case 20:
         if (_GetBlockReceivedStatus() == 3)
         {
-            Trade_Memcpy(sTradeMenu->giftRibbons, gBlockRecvBuffer[id ^ 1], sizeof(sTradeMenu->giftRibbons));
+            if (legacyPartner)
+                Legacy3_GiftRibbonsFromVanilla(sTradeMenu->giftRibbons, (const u8 *)gBlockRecvBuffer[id ^ 1]);
+            else
+                Trade_Memcpy(sTradeMenu->giftRibbons, gBlockRecvBuffer[id ^ 1], sizeof(sTradeMenu->giftRibbons));
             TradeResetReceivedFlags();
             sTradeMenu->bufferPartyState++;
         }
@@ -1612,6 +1635,22 @@ static void CB_ProcessSelectedMonInput(void)
         case CANT_TRADE_EGG_YET:
         case CANT_TRADE_PARTNER_EGG_YET:
             QueueAction(QUEUE_DELAY_MSG, QUEUE_EGG_CANT_BE_TRADED);
+            sTradeMenu->callbackId = CB_HANDLE_TRADE_CANCELED;
+            break;
+        case CANT_TRADE_LEGACY_SPECIES:
+            QueueAction(QUEUE_DELAY_MSG, QUEUE_LEGACY_SPECIES_CANT_BE_TRADED);
+            sTradeMenu->callbackId = CB_HANDLE_TRADE_CANCELED;
+            break;
+        case CANT_TRADE_LEGACY_MOVE:
+            QueueAction(QUEUE_DELAY_MSG, QUEUE_LEGACY_MOVE_CANT_BE_TRADED);
+            sTradeMenu->callbackId = CB_HANDLE_TRADE_CANCELED;
+            break;
+        case CANT_TRADE_LEGACY_ITEM:
+            QueueAction(QUEUE_DELAY_MSG, QUEUE_LEGACY_ITEM_CANT_BE_TRADED);
+            sTradeMenu->callbackId = CB_HANDLE_TRADE_CANCELED;
+            break;
+        case CANT_TRADE_LEGACY_BALL:
+            QueueAction(QUEUE_DELAY_MSG, QUEUE_LEGACY_BALL_CANT_BE_TRADED);
             sTradeMenu->callbackId = CB_HANDLE_TRADE_CANCELED;
             break;
         }
@@ -2310,6 +2349,18 @@ static void DoQueuedActions(void)
                 case QUEUE_FRIENDS_MON_CANT_BE_TRADED:
                     PrintTradeMessage(MSG_FRIENDS_MON_CANT_BE_TRADED);
                     break;
+                case QUEUE_LEGACY_SPECIES_CANT_BE_TRADED:
+                    PrintTradeMessage(MSG_LEGACY_SPECIES_CANT_BE_TRADED);
+                    break;
+                case QUEUE_LEGACY_MOVE_CANT_BE_TRADED:
+                    PrintTradeMessage(MSG_LEGACY_MOVE_CANT_BE_TRADED);
+                    break;
+                case QUEUE_LEGACY_ITEM_CANT_BE_TRADED:
+                    PrintTradeMessage(MSG_LEGACY_ITEM_CANT_BE_TRADED);
+                    break;
+                case QUEUE_LEGACY_BALL_CANT_BE_TRADED:
+                    PrintTradeMessage(MSG_LEGACY_BALL_CANT_BE_TRADED);
+                    break;
                 }
                 sTradeMenu->queuedActions[i].active = FALSE;
             }
@@ -2527,6 +2578,26 @@ static enum CanTradeMon CanTradeSelectedMon(struct Pokemon *playerParty, int par
     // Can't trade specific species
     if (gSpeciesInfo[species[monIdx]].cannotBeTraded)
         return CANT_TRADE_INVALID_MON;
+
+    // The partner's game uses the vanilla Gen 3 layouts and ID tables.
+    if (!gTimeCapsuleActive && Legacy3_HasLegacyLinkPartner())
+    {
+        u16 arg1 = 0, arg2 = 0;
+
+        switch (Legacy3_CheckMon(&playerParty[monIdx], &arg1, &arg2))
+        {
+        case LEGACY3_CHECK_OK:
+            break;
+        case LEGACY3_CHECK_ERR_SPECIES:
+            return CANT_TRADE_LEGACY_SPECIES;
+        case LEGACY3_CHECK_ERR_MOVE:
+            return CANT_TRADE_LEGACY_MOVE;
+        case LEGACY3_CHECK_ERR_ITEM:
+            return CANT_TRADE_LEGACY_ITEM;
+        case LEGACY3_CHECK_ERR_BALL:
+            return CANT_TRADE_LEGACY_BALL;
+        }
+    }
 
     // Make Eggs not count for numMonsLeft
     for (i = 0; i < partyCount; i++)

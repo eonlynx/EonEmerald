@@ -270,6 +270,7 @@ CableClub_EventScript_TryEnterColosseum_Frlg::
 	goto_if_eq VAR_RESULT, LINKUP_WRONG_NUM_PLAYERS, CableClub_EventScript_AbortLinkIncorrectNumberOfBattlers_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_AbortLink_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_CONNECTION_ERROR, CableClub_EventScript_AbortLinkConnectionError_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	end
 
 CableClub_EventScript_EnterColosseum_Frlg::
@@ -449,6 +450,12 @@ CableClub_EventScript_AbortLinkDifferentSelections_Frlg::
 CableClub_EventScript_AbortLink_Frlg::
 	special CloseLink
 	msgbox CableClub_Text_PleaseVisitAgain_Frlg
+	release
+	end
+
+CableClub_EventScript_AbortLinkIncompatible_Frlg::
+	special CloseLink
+	msgbox CableClub_Text_LinkFeatureNotCompatible
 	release
 	end
 
@@ -914,6 +921,7 @@ CableClub_EventScript_TryLeadGroup2Players_Frlg::
 	call CableClub_EventScript_TryBecomeLinkLeader_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, CableClub_EventScript_EnterWirelessLinkRoom_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_ChooseLinkLeaderFrom2_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, CableClub_EventScript_TryLeadGroup2Players_Frlg
 	release
 	return
@@ -922,6 +930,7 @@ CableClub_EventScript_TryJoinGroup2Players_Frlg::
 	call CableClub_EventScript_TryJoinLinkGroup_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, CableClub_EventScript_EnterWirelessLinkRoom_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_ChooseLinkLeaderFrom2_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, CableClub_EventScript_TryJoinGroup2Players_Frlg
 	release
 	return
@@ -943,6 +952,7 @@ CableClub_EventScript_TryLeadGroup4Players_Frlg::
 	call CableClub_EventScript_TryBecomeLinkLeader_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, CableClub_EventScript_EnterWirelessLinkRoom_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_ChooseLinkLeaderFrom4_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, CableClub_EventScript_TryLeadGroup4Players_Frlg
 	release
 	return
@@ -951,6 +961,7 @@ CableClub_EventScript_TryJoinGroup4Players_Frlg::
 	call CableClub_EventScript_TryJoinLinkGroup_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, CableClub_EventScript_EnterWirelessLinkRoom_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_ChooseLinkLeaderFrom4_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, CableClub_EventScript_TryJoinGroup4Players_Frlg
 	release
 	return
@@ -972,6 +983,7 @@ CableClub_EventScript_TryLeadGroupXPlayers_Frlg::
 	call CableClub_EventScript_TryBecomeLinkLeader_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, CableClub_EventScript_EnterWirelessLinkRoom_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_ChooseLinkLeader_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, CableClub_EventScript_TryLeadGroupXPlayers_Frlg
 	release
 	return
@@ -980,6 +992,7 @@ CableClub_EventScript_TryJoinGroupXPlayers_Frlg::
 	call CableClub_EventScript_TryJoinLinkGroup_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, CableClub_EventScript_EnterWirelessLinkRoom_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, CableClub_EventScript_ChooseLinkLeader_Frlg
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, CableClub_EventScript_AbortLinkIncompatible_Frlg
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, CableClub_EventScript_TryJoinGroupXPlayers_Frlg
 	release
 	return

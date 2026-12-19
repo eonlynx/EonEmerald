@@ -283,7 +283,7 @@ static void ItemPrintFunc_EmptyList(u8, u32, u8);
 
 #include "data/union_room.h"
 
-static bool32 IsRfuBattleActivity(u32 activity)
+static bool32 IsRfuLegacyBlockedActivity(u32 activity)
 {
     switch (activity)
     {
@@ -292,13 +292,20 @@ static bool32 IsRfuBattleActivity(u32 activity)
     case ACTIVITY_BATTLE_MULTI:
     case ACTIVITY_BATTLE_TOWER:
     case ACTIVITY_BATTLE_TOWER_OPEN:
+    case ACTIVITY_RECORD_CORNER:
+    case ACTIVITY_BERRY_BLENDER:
+    case ACTIVITY_CONTEST_COOL:
+    case ACTIVITY_CONTEST_BEAUTY:
+    case ACTIVITY_CONTEST_CUTE:
+    case ACTIVITY_CONTEST_SMART:
+    case ACTIVITY_CONTEST_TOUGH:
         return TRUE;
     default:
         return FALSE;
     }
 }
 
-static bool32 LeaderHasLegacyBattlePartner(struct WirelessLink_Leader *data)
+static bool32 LeaderHasLegacyBlockedPartner(struct WirelessLink_Leader *data)
 {
     s32 i;
 
@@ -722,7 +729,8 @@ static void Task_TryBecomeLinkLeader(u8 taskId)
     case LL_STATE_FAILED:
         ScriptContext_Enable();
         DestroyTask(taskId);
-        gSpecialVar_Result = LINKUP_FAILED;
+        if (gSpecialVar_Result != LINKUP_INCOMPATIBLE)
+            gSpecialVar_Result = LINKUP_FAILED;
         break;
     case LL_STATE_RETRY:
         ScriptContext_Enable();
@@ -734,9 +742,10 @@ static void Task_TryBecomeLinkLeader(u8 taskId)
         {
             data->state = LL_STATE_MEMBER_DISCONNECTED;
         }
-        else if (IsRfuBattleActivity(gPlayerCurrActivity) && LeaderHasLegacyBattlePartner(data))
+        else if (IsRfuLegacyBlockedActivity(gPlayerCurrActivity) && LeaderHasLegacyBlockedPartner(data))
         {
-            // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+            // Battles, Record Mixing, contests and Berry Blender are blocked until their legacy phases.
+            gSpecialVar_Result = LINKUP_INCOMPATIBLE;
             data->state = LL_STATE_SHUTDOWN_AND_FAIL;
         }
         else
@@ -1124,10 +1133,11 @@ static void Task_TryJoinLinkGroup(u8 taskId)
         if (gReceivedRemoteLinkPlayers)
         {
             gPlayerCurrActivity = data->playerList->players[data->leaderId].rfu.data.activity;
-            if (IsRfuBattleActivity(gPlayerCurrActivity)
+            if (IsRfuLegacyBlockedActivity(gPlayerCurrActivity)
              && !Legacy3_IsEonRfuGameData(&data->playerList->players[data->leaderId].rfu.data))
             {
-                // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+                // Battles, Record Mixing, contests and Berry Blender are blocked until their legacy phases.
+                gSpecialVar_Result = LINKUP_INCOMPATIBLE;
                 data->state = LG_STATE_CANCEL_CHOOSE_LEADER;
                 return;
             }
@@ -1271,7 +1281,8 @@ static void Task_TryJoinLinkGroup(u8 taskId)
         break;
     case LG_STATE_CANCELED:
         DestroyWirelessStatusIndicatorSprite();
-        gSpecialVar_Result = LINKUP_FAILED;
+        if (gSpecialVar_Result != LINKUP_INCOMPATIBLE)
+            gSpecialVar_Result = LINKUP_FAILED;
         data->state = LG_STATE_SHUTDOWN;
         break;
     case LG_STATE_RETRY_CONNECTION:
@@ -1518,31 +1529,55 @@ u8 CreateTask_CreateTradeMenu(void)
 static void Task_StartUnionRoomTrade(u8 taskId)
 {
     u32 monId = GetPartyPositionOfRegisteredMon(&sUnionRoomTrade, GetMultiplayerId());
+    bool32 legacyPartner = Legacy3_HasLegacyLinkPartner();
 
     switch (gTasks[taskId].data[0])
     {
     case 0:
         gTasks[taskId].data[0]++;
-        SendBlock(0, &gParties[B_TRAINER_PLAYER][monId], sizeof(struct Pokemon));
+        if (legacyPartner)
+        {
+            Legacy3_BufferPartyMons(gBlockSendBuffer, &gParties[B_TRAINER_PLAYER][monId], 1, TRUE);
+            SendBlock(0, gBlockSendBuffer, sizeof(struct Legacy3Pokemon));
+        }
+        else
+        {
+            SendBlock(0, &gParties[B_TRAINER_PLAYER][monId], sizeof(struct Pokemon));
+        }
         break;
     case 1:
         if (GetBlockReceivedStatus() == 3)
         {
-            gParties[B_TRAINER_OPPONENT_A][0] = *(struct Pokemon *)(gBlockRecvBuffer[GetMultiplayerId() ^ 1]);
+            if (legacyPartner)
+                Legacy3_UnbufferPartyMons(&gParties[B_TRAINER_OPPONENT_A][0], (const u8 *)gBlockRecvBuffer[GetMultiplayerId() ^ 1], 1, TRUE);
+            else
+                gParties[B_TRAINER_OPPONENT_A][0] = *(struct Pokemon *)(gBlockRecvBuffer[GetMultiplayerId() ^ 1]);
             IncrementGameStat(GAME_STAT_NUM_UNION_ROOM_BATTLES);
             ResetBlockReceivedFlags();
             gTasks[taskId].data[0]++;
         }
         break;
     case 2:
-        memcpy(gBlockSendBuffer, gSaveBlock1Ptr->mail, sizeof(struct Mail) * PARTY_SIZE + 4);
-        if (SendBlock(0, gBlockSendBuffer, sizeof(struct Mail) * PARTY_SIZE + 4))
-            gTasks[taskId].data[0]++;
+        if (legacyPartner)
+        {
+            Legacy3_MailBlockToVanilla(gBlockSendBuffer, gSaveBlock1Ptr->mail);
+            if (SendBlock(0, gBlockSendBuffer, LEGACY3_MAIL_BLOCK_TRANSFER_SIZE))
+                gTasks[taskId].data[0]++;
+        }
+        else
+        {
+            memcpy(gBlockSendBuffer, gSaveBlock1Ptr->mail, sizeof(struct Mail) * PARTY_SIZE + 4);
+            if (SendBlock(0, gBlockSendBuffer, sizeof(struct Mail) * PARTY_SIZE + 4))
+                gTasks[taskId].data[0]++;
+        }
         break;
     case 3:
         if (GetBlockReceivedStatus() == 3)
         {
-            memcpy(gTradeMail, gBlockRecvBuffer[GetMultiplayerId() ^ 1], sizeof(struct Mail) * PARTY_SIZE);
+            if (legacyPartner)
+                Legacy3_MailBlockFromVanilla(gTradeMail, (const u8 *)gBlockRecvBuffer[GetMultiplayerId() ^ 1]);
+            else
+                memcpy(gTradeMail, gBlockRecvBuffer[GetMultiplayerId() ^ 1], sizeof(struct Mail) * PARTY_SIZE);
             ResetBlockReceivedFlags();
             gSelectedTradeMonPositions[TRADE_PLAYER] = monId;
             gSelectedTradeMonPositions[TRADE_PARTNER] = PARTY_SIZE;
@@ -2775,7 +2810,7 @@ static void Task_RunUnionRoom(u8 taskId)
                     gPlayerCurrActivity = input;
                     sPlayerActivityGroupSize = (u32)input >> 8; // Extract capacity from sInviteToActivityMenuItems
                     if (gPlayerCurrActivity == (ACTIVITY_BATTLE_SINGLE | IN_UNION_ROOM)
-                     && !Legacy3_IsEonRfuGameData(&uroom->playerList->players[taskData[1]].rfu.data))
+                     && Legacy3_HasLegacyLinkPartner())
                     {
                         // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
                         ScheduleFieldMessageWithFollowupState(UR_STATE_DO_SOMETHING_PROMPT, sText_BattleNotCompatible);
@@ -2814,7 +2849,10 @@ static void Task_RunUnionRoom(u8 taskId)
         break;
     case UR_STATE_SEND_TRADE_REQUST:
         uroom->playerSendBuffer[0] = ACTIVITY_TRADE | IN_UNION_ROOM;
-        uroom->playerSendBuffer[1] = sUnionRoomTrade.species;
+        if (Legacy3_HasLegacyLinkPartner())
+            uroom->playerSendBuffer[1] = Legacy3_RfuTradeSpeciesToVanilla(sUnionRoomTrade.species);
+        else
+            uroom->playerSendBuffer[1] = (u16)sUnionRoomTrade.species;
         uroom->playerSendBuffer[2] = sUnionRoomTrade.level;
         Rfu_SendPacket(uroom->playerSendBuffer);
         uroom->state = UR_STATE_WAIT_FOR_RESPONSE_TO_REQUEST;
@@ -2988,7 +3026,7 @@ static void Task_RunUnionRoom(u8 taskId)
         break;
     case UR_STATE_HANDLE_ACTIVITY_REQUEST:
         if (gPlayerCurrActivity == (ACTIVITY_BATTLE_SINGLE | IN_UNION_ROOM)
-         && !Legacy3_IsEonRfuGameData(&uroom->playerList->players[taskData[1]].rfu.data))
+         && Legacy3_HasLegacyLinkPartner())
         {
             // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
             uroom->playerSendBuffer[0] = ACTIVITY_DECLINE | IN_UNION_ROOM;
@@ -2996,6 +3034,37 @@ static void Task_RunUnionRoom(u8 taskId)
             uroom->state = UR_STATE_DECLINE_ACTIVITY_REQUEST;
             StringCopy(gStringVar4, sText_BattleNotCompatible);
             break;
+        }
+        if (gPlayerCurrActivity == (ACTIVITY_TRADE | IN_UNION_ROOM)
+         && Legacy3_HasLegacyLinkPartner())
+        {
+            u32 registeredMonId = GetPartyPositionOfRegisteredMon(&sUnionRoomTrade, 0);
+            const u8 *errorMsg = NULL;
+
+            switch (Legacy3_CheckMon(&gParties[B_TRAINER_PLAYER][registeredMonId], NULL, NULL))
+            {
+            case LEGACY3_CHECK_ERR_SPECIES:
+                errorMsg = gText_LegacySpeciesCantBeTraded;
+                break;
+            case LEGACY3_CHECK_ERR_MOVE:
+                errorMsg = gText_LegacyMoveCantBeTraded;
+                break;
+            case LEGACY3_CHECK_ERR_ITEM:
+                errorMsg = gText_LegacyItemCantBeTraded;
+                break;
+            case LEGACY3_CHECK_ERR_BALL:
+                errorMsg = gText_LegacyBallCantBeTraded;
+                break;
+            }
+
+            if (errorMsg != NULL)
+            {
+                uroom->playerSendBuffer[0] = ACTIVITY_DECLINE | IN_UNION_ROOM;
+                Rfu_SendPacket(uroom->playerSendBuffer);
+                uroom->state = UR_STATE_DECLINE_ACTIVITY_REQUEST;
+                StringCopy(gStringVar4, errorMsg);
+                break;
+            }
         }
         switch (UnionRoomHandleYesNo(&uroom->textState, FALSE))
         {
@@ -4310,6 +4379,7 @@ static s32 GetChatLeaderActionRequestMessage(u8 *dst, u32 gender, u16 *activityD
 {
     s32 result = 0;
     enum Species species = SPECIES_NONE;
+    enum Species offeredSpecies;
     s32 i;
 
     switch (activityData[0])
@@ -4329,9 +4399,13 @@ static s32 GetChatLeaderActionRequestMessage(u8 *dst, u32 gender, u16 *activityD
         {
             if (gRfuLinkStatus->partner[i].serialNo == RFU_SERIAL_GAME)
             {
+                if (Legacy3_HasLegacyLinkPartner())
+                    offeredSpecies = (enum Species)Legacy3SpeciesFromVanilla(activityData[1]);
+                else
+                    offeredSpecies = (enum Species)activityData[1];
                 ConvertIntToDecimalStringN(uroom->activityRequestStrbufs[2], activityData[2], STR_CONV_MODE_LEFT_ALIGN, 3);
-                StringCopy(uroom->activityRequestStrbufs[3], GetSpeciesName(activityData[1]));
-                species = activityData[1];
+                StringCopy(uroom->activityRequestStrbufs[3], GetSpeciesName(offeredSpecies));
+                species = offeredSpecies;
                 break;
             }
         }

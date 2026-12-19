@@ -31,7 +31,11 @@ enum CanTradeMon
     CANT_TRADE_NATIONAL,
     CANT_TRADE_EGG_YET,
     CANT_TRADE_INVALID_MON,
-    CANT_TRADE_PARTNER_EGG_YET
+    CANT_TRADE_PARTNER_EGG_YET,
+    CANT_TRADE_LEGACY_SPECIES,
+    CANT_TRADE_LEGACY_MOVE,
+    CANT_TRADE_LEGACY_ITEM,
+    CANT_TRADE_LEGACY_BALL
 };
 
 // Return values for CheckValidityOfTradeMons
@@ -55,6 +59,10 @@ enum CanTradeMon
 #define UR_TRADE_MSG_PARTNER_CANT_ACCEPT_MON      7
 #define UR_TRADE_MSG_CANT_TRADE_WITH_PARTNER_1    8
 #define UR_TRADE_MSG_CANT_TRADE_WITH_PARTNER_2    9
+#define UR_TRADE_MSG_LEGACY_SPECIES               10
+#define UR_TRADE_MSG_LEGACY_MOVE                  11
+#define UR_TRADE_MSG_LEGACY_ITEM                  12
+#define UR_TRADE_MSG_LEGACY_BALL                  13
 
 // Return values for CanRegisterMonForTradingBoard
 #define CAN_REGISTER_MON      0

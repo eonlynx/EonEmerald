@@ -380,7 +380,11 @@ static const u8 *const sMessages[] =
     [MSG_FRIEND_WANTS_TO_TRADE]      = sText_YourFriendWantsToTrade,
     [MSG_MON_CANT_BE_TRADED]         = gText_PkmnCantBeTradedNow,
     [MSG_EGG_CANT_BE_TRADED]         = gText_EggCantBeTradedNow,
-    [MSG_FRIENDS_MON_CANT_BE_TRADED] = gText_OtherTrainersPkmnCantBeTraded
+    [MSG_FRIENDS_MON_CANT_BE_TRADED] = gText_OtherTrainersPkmnCantBeTraded,
+    [MSG_LEGACY_SPECIES_CANT_BE_TRADED] = gText_LegacySpeciesCantBeTraded,
+    [MSG_LEGACY_MOVE_CANT_BE_TRADED] = gText_LegacyMoveCantBeTraded,
+    [MSG_LEGACY_ITEM_CANT_BE_TRADED] = gText_LegacyItemCantBeTraded,
+    [MSG_LEGACY_BALL_CANT_BE_TRADED] = gText_LegacyBallCantBeTraded
 };
 
 static const u8 sTradeTextColors[] =

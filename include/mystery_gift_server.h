@@ -90,6 +90,7 @@ struct MysteryGiftServer
     const void *clientScript;
     u32 clientScriptSize;
     u32 stamp;
+    u32 stampForSend;
     struct MysteryGiftLink link;
 };
 

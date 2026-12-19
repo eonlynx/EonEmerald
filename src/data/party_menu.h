@@ -893,6 +893,10 @@ static const u8 *const sUnionRoomTradeMessages[] =
     [UR_TRADE_MSG_PARTNER_CANT_ACCEPT_MON - 1]     = gText_OtherTrainerCantAcceptPkmn,
     [UR_TRADE_MSG_CANT_TRADE_WITH_PARTNER_1 - 1]   = gText_CantTradeWithTrainer,
     [UR_TRADE_MSG_CANT_TRADE_WITH_PARTNER_2 - 1]   = gText_CantTradeWithTrainer,
+    [UR_TRADE_MSG_LEGACY_SPECIES - 1]              = gText_LegacySpeciesCantBeTraded,
+    [UR_TRADE_MSG_LEGACY_MOVE - 1]                 = gText_LegacyMoveCantBeTraded,
+    [UR_TRADE_MSG_LEGACY_ITEM - 1]                 = gText_LegacyItemCantBeTraded,
+    [UR_TRADE_MSG_LEGACY_BALL - 1]                 = gText_LegacyBallCantBeTraded,
 };
 
 static const u32 sHeldItemGfx[] = INCGFX_U32("graphics/party_menu/hold_icons.png", ".4bpp");

@@ -569,6 +569,7 @@ BerryBlender_EventScript_TryDoLinkBlender:
 	goto_if_eq VAR_RESULT, LINKUP_DIFF_SELECTIONS, BerryBlender_EventScript_CloseLinkDifferentSelections
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, BerryBlender_EventScript_CloseLink
 	goto_if_eq VAR_RESULT, LINKUP_CONNECTION_ERROR, BerryBlender_EventScript_LinkError
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, BerryBlender_EventScript_CloseLinkIncompatible
 	end
 
 BerryBlender_EventScript_TwoPlayerLink:
@@ -629,6 +630,12 @@ BerryBlender_EventScript_CloseLink:
 	releaseall
 	end
 
+BerryBlender_EventScript_CloseLinkIncompatible:
+	special CloseLink
+	msgbox CableClub_Text_LinkFeatureNotCompatible, MSGBOX_DEFAULT
+	releaseall
+	end
+
 BerryBlender_EventScript_LinkError:
 	special CloseLink
 	msgbox Text_LinkErrorPleaseReset, MSGBOX_DEFAULT
@@ -672,6 +679,7 @@ BerryBlender_EventScript_TryLeadGroup:
 	call BerryBlender_EventScript_TryBecomeLinkLeader
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, BerryBlender_EventScript_LinkLeaderDecided
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, BerryBlender_EventScript_DecideLinkLeader
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, BerryBlender_EventScript_CloseLinkIncompatible
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, BerryBlender_EventScript_TryLeadGroup
 	release
 	end
@@ -680,6 +688,7 @@ BerryBlender_EventScript_TryJoinGroup:
 	call BerryBlender_EventScript_TryJoinLinkGroup
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, BerryBlender_EventScript_LinkLeaderDecided
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, BerryBlender_EventScript_DecideLinkLeader
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, BerryBlender_EventScript_CloseLinkIncompatible
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, BerryBlender_EventScript_TryJoinGroup
 	release
 	end

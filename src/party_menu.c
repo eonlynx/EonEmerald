@@ -38,6 +38,7 @@
 #include "caps.h"
 #include "link.h"
 #include "link_rfu.h"
+#include "legacy3_link_compat.h"
 #include "mail.h"
 #include "main.h"
 #include "menu.h"
@@ -4209,6 +4210,25 @@ static void CursorCb_Trade1(u8 taskId)
     enum Species species = GetMonData(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId], MON_DATA_SPECIES);
     u8 isModernFatefulEncounter = GetMonData(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId], MON_DATA_MODERN_FATEFUL_ENCOUNTER);
     u32 stringId = GetUnionRoomTradeMessageId(*(struct RfuGameCompatibilityData *)GetHostRfuGameData(), gRfuPartnerCompatibilityData, species2, gUnionRoomOfferedSpecies, gUnionRoomRequestedMonType, species, isModernFatefulEncounter);
+
+    if (stringId == UR_TRADE_MSG_NONE && !Legacy3_IsEonRfuCompatibility(&gRfuPartnerCompatibilityData))
+    {
+        switch (Legacy3_CheckMon(&gParties[B_TRAINER_PLAYER][gPartyMenu.slotId], NULL, NULL))
+        {
+        case LEGACY3_CHECK_ERR_SPECIES:
+            stringId = UR_TRADE_MSG_LEGACY_SPECIES;
+            break;
+        case LEGACY3_CHECK_ERR_MOVE:
+            stringId = UR_TRADE_MSG_LEGACY_MOVE;
+            break;
+        case LEGACY3_CHECK_ERR_ITEM:
+            stringId = UR_TRADE_MSG_LEGACY_ITEM;
+            break;
+        case LEGACY3_CHECK_ERR_BALL:
+            stringId = UR_TRADE_MSG_LEGACY_BALL;
+            break;
+        }
+    }
 
     if (stringId != UR_TRADE_MSG_NONE)
     {

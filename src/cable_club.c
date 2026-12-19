@@ -468,7 +468,7 @@ bool32 AreBattleTowerLinkSpeciesSame(enum Species *speciesList1, enum Species *s
     return haveSameSpecies;
 }
 
-static bool32 IsLegacyBattleLinkType(u16 linkType)
+static bool32 IsLegacyBlockedLinkType(u16 linkType)
 {
     switch (linkType)
     {
@@ -478,6 +478,12 @@ static bool32 IsLegacyBattleLinkType(u16 linkType)
     case LINKTYPE_BATTLE_TOWER_50:
     case LINKTYPE_BATTLE_TOWER_OPEN:
     case LINKTYPE_BATTLE_TOWER:
+    case LINKTYPE_RECORD_MIX_BEFORE:
+    case LINKTYPE_RECORD_MIX_AFTER:
+    case LINKTYPE_BERRY_BLENDER_SETUP:
+    case LINKTYPE_BERRY_BLENDER:
+    case LINKTYPE_CONTEST_GMODE:
+    case LINKTYPE_CONTEST_EMODE:
         return TRUE;
     default:
         return FALSE;
@@ -488,11 +494,12 @@ static void FinishLinkup(u16 *linkupStatus, u32 taskId)
 {
     struct TrainerCard *trainerCards = gTrainerCards;
 
-    // Link battles against non-Eon (vanilla Emerald) partners are blocked for now.
+    // Link battles, Record Mixing, contests and Berry Blender are blocked
+    // against non-Eon (vanilla Emerald) partners until their legacy phases.
     if (*linkupStatus == LINKUP_SUCCESS
-     && IsLegacyBattleLinkType(gLinkType)
+     && IsLegacyBlockedLinkType(gLinkType)
      && Legacy3_HasLegacyLinkPartner())
-        *linkupStatus = LINKUP_FAILED;
+        *linkupStatus = LINKUP_INCOMPATIBLE;
 
     if (*linkupStatus == LINKUP_SUCCESS)
     {

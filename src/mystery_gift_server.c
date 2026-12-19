@@ -1,6 +1,7 @@
 #include "global.h"
 #include "malloc.h"
 #include "script.h"
+#include "legacy3_link_compat.h"
 #include "mystery_gift.h"
 #include "mystery_gift_server.h"
 #include "mystery_gift_link.h"
@@ -152,6 +153,8 @@ static u32 Server_Run(struct MysteryGiftServer *svr)
         AGB_ASSERT(cmd->parameter == 0);
         AGB_ASSERT(cmd->ptr == NULL);
         memcpy(svr->linkGameData, svr->recvBuffer, sizeof(*svr->linkGameData));
+        if (Legacy3_HasLegacyLinkPartner())
+            Legacy3WonderCardMetadataFromVanilla(&svr->linkGameData->cardMetadata);
         break;
     case SVR_CHECK_GAME_DATA_CARD:
         AGB_ASSERT(cmd->parameter == 0);
@@ -203,11 +206,31 @@ static u32 Server_Run(struct MysteryGiftServer *svr)
         break;
     case SVR_LOAD_CARD:
         AGB_ASSERT(cmd->parameter == 0);
-        MysteryGiftServer_InitSend(svr, MG_LINKID_CARD, MysteryGiftServer_GetSendData(cmd->ptr, svr->card), sizeof(*svr->card));
+        if (cmd->ptr != NULL && Legacy3_HasLegacyLinkPartner())
+        {
+            memcpy(svr->card, cmd->ptr, sizeof(*svr->card));
+            Legacy3WonderCardToVanilla(svr->card);
+            ptr = svr->card;
+        }
+        else
+        {
+            ptr = MysteryGiftServer_GetSendData(cmd->ptr, svr->card);
+        }
+        MysteryGiftServer_InitSend(svr, MG_LINKID_CARD, ptr, sizeof(*svr->card));
         break;
     case SVR_LOAD_STAMP:
         AGB_ASSERT(cmd->parameter == 0);
-        MysteryGiftServer_InitSend(svr, MG_LINKID_STAMP, MysteryGiftServer_GetSendData(cmd->ptr, &svr->stamp), sizeof(svr->stamp));
+        if (Legacy3_HasLegacyLinkPartner())
+        {
+            svr->stampForSend = *(const u32 *)MysteryGiftServer_GetSendData(cmd->ptr, &svr->stamp);
+            Legacy3StampToVanilla((u16 *)&svr->stampForSend);
+            ptr = &svr->stampForSend;
+        }
+        else
+        {
+            ptr = MysteryGiftServer_GetSendData(cmd->ptr, &svr->stamp);
+        }
+        MysteryGiftServer_InitSend(svr, MG_LINKID_STAMP, ptr, sizeof(svr->stamp));
         break;
     case SVR_LOAD_RAM_SCRIPT:
         if (cmd->ptr == NULL)
@@ -234,6 +257,8 @@ static u32 Server_Run(struct MysteryGiftServer *svr)
     case SVR_COPY_CARD:
         AGB_ASSERT(cmd->parameter == 0);
         memcpy(svr->card, cmd->ptr, sizeof(*svr->card));
+        if (Legacy3_HasLegacyLinkPartner())
+            Legacy3WonderCardToVanilla(svr->card);
         break;
     case SVR_COPY_NEWS:
         AGB_ASSERT(cmd->parameter == 0);
@@ -255,6 +280,8 @@ static u32 Server_Run(struct MysteryGiftServer *svr)
         AGB_ASSERT(cmd->parameter == 0 && cmd->ptr == NULL);
         memcpy(svr->card, GetSavedWonderCard(), sizeof(*svr->card));
         DisableWonderCardSending(svr->card);
+        if (Legacy3_HasLegacyLinkPartner())
+            Legacy3WonderCardToVanilla(svr->card);
         break;
     case SVR_COPY_SAVED_NEWS:
         AGB_ASSERT(cmd->parameter == 0 && cmd->ptr == NULL);

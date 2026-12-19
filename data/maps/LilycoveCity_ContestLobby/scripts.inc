@@ -747,6 +747,7 @@ LilycoveCity_ContestLobby_EventScript_TrySetUpLinkContest::
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, LilycoveCity_ContestLobby_EventScript_CancelLinkContest
 	goto_if_eq VAR_RESULT, LINKUP_CONNECTION_ERROR, LilycoveCity_ContestLobby_EventScript_CancelLinkError
 	goto_if_eq VAR_RESULT, LINKUP_FAILED_CONTEST_GMODE, LilycoveCity_ContestLobby_EventScript_CancelLinkModeDifference
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, LilycoveCity_ContestLobby_EventScript_CancelLinkIncompatible
 	messageinstant LilycoveCity_ContestLobby_Text_Transmitting
 	contestlinktransfer
 	switch VAR_0x8004
@@ -781,6 +782,12 @@ LilycoveCity_ContestLobby_EventScript_CancelLinkModeDifference::
 LilycoveCity_ContestLobby_EventScript_CancelLinkError::
 	special CloseLink
 	msgbox Text_LinkErrorPleaseReset, MSGBOX_DEFAULT
+	release
+	end
+
+LilycoveCity_ContestLobby_EventScript_CancelLinkIncompatible::
+	special CloseLink
+	msgbox CableClub_Text_LinkFeatureNotCompatible, MSGBOX_DEFAULT
 	release
 	end
 
@@ -854,6 +861,7 @@ LilycoveCity_ContestLobby_EventScript_TryLeadGroup::
 	call LilycoveCity_ContestLobby_EventScript_TryBecomeLinkLeader
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, LilycoveCity_ContestLobby_EventScript_LinkLeaderDecided
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, LilycoveCity_ContestLobby_EventScript_DecideLinkLeader
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, LilycoveCity_ContestLobby_EventScript_CancelLinkIncompatible
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, LilycoveCity_ContestLobby_EventScript_TryLeadGroup
 	release
 	end
@@ -862,6 +870,7 @@ LilycoveCity_ContestLobby_EventScript_TryJoinGroup::
 	call LilycoveCity_ContestLobby_EventScript_TryJoinLinkGroup
 	goto_if_eq VAR_RESULT, LINKUP_SUCCESS, LilycoveCity_ContestLobby_EventScript_LinkLeaderDecided
 	goto_if_eq VAR_RESULT, LINKUP_FAILED, LilycoveCity_ContestLobby_EventScript_DecideLinkLeader
+	goto_if_eq VAR_RESULT, LINKUP_INCOMPATIBLE, LilycoveCity_ContestLobby_EventScript_CancelLinkIncompatible
 	goto_if_eq VAR_RESULT, LINKUP_RETRY_ROLE_ASSIGN, LilycoveCity_ContestLobby_EventScript_TryJoinGroup
 	release
 	end

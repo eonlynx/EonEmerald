@@ -229,3 +229,20 @@ static const u16 sEonMoveToVanilla[935] = {
     0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
 };
 
+
+#define LEGACY3_EON_BERRY_COUNT 68
+#define LEGACY3_VANILLA_BERRY_COUNT 44
+
+static const u8 sEonBerryToVanilla[68] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    32, 33, 34, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 36, 37, 38, 39, 40, 41, 42, 43, 0, 0, 0,
+    0, 0, 0, 0,
+};
+
+static const u8 sVanillaBerryToEon[44] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    32, 33, 34, 35, 53, 54, 55, 56, 57, 58, 59, 60,
+};

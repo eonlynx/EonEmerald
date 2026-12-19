@@ -1,6 +1,7 @@
 #include "global.h"
 #include "save.h"
 #include "load_save.h"
+#include "legacy3_link_compat.h"
 #include "vanilla_save_compat.h"
 #include "constants/flags.h"
 
@@ -471,7 +472,8 @@ static void ConvertSaveBlock1(struct SaveBlock2 *sb2, struct SaveBlock1 *sb1)
     }
     sb1->recordMixingGift.data.itemId = (enum Item)MapItem(sb1->recordMixingGift.data.itemId);
     sb1->mysteryGift.card.iconSpecies = (enum Species)MapSpecies(sb1->mysteryGift.card.iconSpecies);
-    sb1->mysteryGift.cardMetadata.iconSpecies = (enum Species)MapSpecies(sb1->mysteryGift.cardMetadata.iconSpecies);
+    Legacy3WonderCardMetadataFromVanilla(&sb1->mysteryGift.cardMetadata);
+    sb1->mysteryGift.newsMetadata.berry = Legacy3BerryFromVanilla(sb1->mysteryGift.newsMetadata.berry);
 
     // TV content stores many species/move/item IDs in union variants; clear it safely.
     memset(sb1->tvShows, 0, sizeof(sb1->tvShows));

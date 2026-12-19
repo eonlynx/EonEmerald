@@ -9,6 +9,13 @@ STATIC_ASSERT(sizeof(struct Legacy3Pokemon) == 0x64, Legacy3PokemonSize);
 STATIC_ASSERT(sizeof(union Legacy3Substruct) == 0x0C, Legacy3SubstructSize);
 STATIC_ASSERT(sizeof(struct Legacy3BoxPokemon) == sizeof(struct BoxPokemon), Legacy3BoxPokemonMatchesEonSize);
 STATIC_ASSERT(sizeof(struct Legacy3Pokemon) == sizeof(struct Pokemon), Legacy3PokemonMatchesEonSize);
+STATIC_ASSERT(sizeof(struct Legacy3Mail) == LEGACY3_MAIL_SIZE, Legacy3MailSize);
+STATIC_ASSERT(offsetof(struct Legacy3Mail, species) == 0x1E, Legacy3MailSpeciesOffset);
+STATIC_ASSERT(offsetof(struct Legacy3Mail, itemId) == 0x20, Legacy3MailItemOffset);
+STATIC_ASSERT(offsetof(struct WonderCard, iconSpecies) == 2, Legacy3WonderCardIconOffset);
+STATIC_ASSERT(offsetof(struct WonderCardMetadata, iconSpecies) == 6, Legacy3WonderCardMetadataIconOffset);
+STATIC_ASSERT(sizeof(struct WonderCardMetadata) == 36, Legacy3WonderCardMetadataSize);
+STATIC_ASSERT(NUM_GIFT_RIBBONS <= LEGACY3_GIFT_RIBBONS_COUNT, Legacy3GiftRibbonCount);
 
 // Same storage order as GetSubstruct in src/pokemon.c and vanilla Gen 3.
 static const u8 sLegacy3SubstructOrder[4][24] =
@@ -162,7 +169,7 @@ u8 Legacy3_CheckMon(const struct Pokemon *mon, u16 *arg1, u16 *arg2)
     {
         if (arg1 != NULL)
             *arg1 = s0->pokeball;
-        return LEGACY3_CHECK_ERR_ITEM;
+        return LEGACY3_CHECK_ERR_BALL;
     }
 
     if (Legacy3MoveToVanilla(s1->move1) == LEGACY3_INVALID_ID)
@@ -440,8 +447,32 @@ bool8 Legacy3BoxMon_FromVanilla(const struct Legacy3BoxPokemon *src, struct BoxP
     return TRUE;
 }
 
+static bool8 EonBoxMon_IsEmpty(const struct BoxPokemon *src)
+{
+    struct BoxPokemon box = *src;
+
+    DecryptEonBox(&box);
+    return GetEonSub0(&box)->species == SPECIES_NONE;
+}
+
+static bool8 VanillaBoxMon_IsEmpty(const struct Legacy3BoxPokemon *src)
+{
+    struct Legacy3BoxPokemon v = *src;
+    const struct Legacy3Substruct0 *v0;
+
+    EncryptVanillaBox(&v); // decrypt secure data
+    v0 = &v.secure.substructs[sLegacy3SubstructOrder[SUBSTRUCT_TYPE_0][v.personality % 24]].s0;
+    return v0->species == 0;
+}
+
 bool8 Legacy3Mon_ToVanilla(const struct Pokemon *src, struct Legacy3Pokemon *dst)
 {
+    if (EonBoxMon_IsEmpty(&src->box))
+    {
+        memset(dst, 0, sizeof(*dst));
+        return TRUE;
+    }
+
     if (!Legacy3BoxMon_ToVanilla(&src->box, &dst->box))
         return FALSE;
 
@@ -463,6 +494,12 @@ bool8 Legacy3Mon_FromVanilla(const struct Legacy3Pokemon *src, struct Pokemon *d
     u32 status;
     u16 hp;
 
+    if (VanillaBoxMon_IsEmpty(&src->box))
+    {
+        memset(dst, 0, sizeof(*dst));
+        return TRUE;
+    }
+
     if (!Legacy3BoxMon_FromVanilla(&src->box, &dst->box))
         return FALSE;
 
@@ -483,6 +520,189 @@ bool8 Legacy3Mon_FromVanilla(const struct Legacy3Pokemon *src, struct Pokemon *d
     SetMonData(dst, MON_DATA_STATUS, &status);
     SetMonData(dst, MON_DATA_HP, &hp);
     return TRUE;
+}
+
+void Legacy3_BufferPartyMons(u8 *dst, const struct Pokemon *src, u32 count, bool32 legacyPartner)
+{
+    u32 i;
+
+    if (!legacyPartner)
+    {
+        memcpy(dst, src, count * sizeof(struct Pokemon));
+        return;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        struct Legacy3Pokemon vanillaMon;
+
+        if (!Legacy3Mon_ToVanilla(&src[i], &vanillaMon))
+            memset(&vanillaMon, 0, sizeof(vanillaMon));
+        memcpy(dst + i * sizeof(vanillaMon), &vanillaMon, sizeof(vanillaMon));
+    }
+}
+
+void Legacy3_UnbufferPartyMons(struct Pokemon *dst, const u8 *src, u32 count, bool32 legacyPartner)
+{
+    u32 i;
+
+    if (!legacyPartner)
+    {
+        memcpy(dst, src, count * sizeof(struct Pokemon));
+        return;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        struct Legacy3Pokemon vanillaMon;
+
+        memcpy(&vanillaMon, src + i * sizeof(vanillaMon), sizeof(vanillaMon));
+        if (!Legacy3Mon_FromVanilla(&vanillaMon, &dst[i]))
+            memset(&dst[i], 0, sizeof(struct Pokemon));
+    }
+}
+
+bool8 Legacy3Mail_ToVanilla(const struct Mail *src, struct Legacy3Mail *dst)
+{
+    u16 species = Legacy3SpeciesToVanilla(src->species);
+    u16 itemId = Legacy3ItemToVanilla(src->itemId);
+
+    memset(dst, 0, sizeof(*dst));
+    if (species == LEGACY3_INVALID_ID || itemId == LEGACY3_INVALID_ID)
+        return FALSE;
+
+    memcpy(dst->words, src->words, sizeof(dst->words));
+    memcpy(dst->playerName, src->playerName, sizeof(dst->playerName));
+    memcpy(dst->trainerId, src->trainerId, sizeof(dst->trainerId));
+    dst->species = species;
+    dst->itemId = itemId;
+    return TRUE;
+}
+
+void Legacy3Mail_FromVanilla(const struct Legacy3Mail *src, struct Mail *dst)
+{
+    memset(dst, 0, sizeof(*dst));
+    memcpy(dst->words, src->words, sizeof(dst->words));
+    memcpy(dst->playerName, src->playerName, sizeof(dst->playerName));
+    memcpy(dst->trainerId, src->trainerId, sizeof(dst->trainerId));
+    dst->species = (enum Species)Legacy3SpeciesFromVanilla(src->species);
+    dst->itemId = (enum Item)Legacy3ItemFromVanilla(src->itemId);
+}
+
+void Legacy3_MailBlockToVanilla(u8 *dst, const struct Mail *src)
+{
+    u32 i;
+
+    memset(dst, 0, LEGACY3_MAIL_BLOCK_TRANSFER_SIZE);
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Legacy3Mail vanillaMail;
+
+        Legacy3Mail_ToVanilla(&src[i], &vanillaMail);
+        memcpy(dst + i * sizeof(vanillaMail), &vanillaMail, sizeof(vanillaMail));
+    }
+}
+
+void Legacy3_MailBlockFromVanilla(struct Mail *dst, const u8 *src)
+{
+    u32 i;
+
+    for (i = 0; i < PARTY_SIZE; i++)
+    {
+        struct Legacy3Mail vanillaMail;
+
+        memcpy(&vanillaMail, src + i * sizeof(vanillaMail), sizeof(vanillaMail));
+        Legacy3Mail_FromVanilla(&vanillaMail, &dst[i]);
+    }
+}
+
+void Legacy3_GiftRibbonsToVanilla(u8 *dst, const u8 *src)
+{
+    memset(dst, 0, LEGACY3_GIFT_RIBBONS_COUNT);
+    memcpy(dst, src, NUM_GIFT_RIBBONS);
+}
+
+void Legacy3_GiftRibbonsFromVanilla(u8 *dst, const u8 *src)
+{
+    memcpy(dst, src, NUM_GIFT_RIBBONS);
+}
+
+u8 Legacy3BerryToVanilla(u8 eonBerry)
+{
+    if (eonBerry < ARRAY_COUNT(sEonBerryToVanilla))
+        return sEonBerryToVanilla[eonBerry];
+    return 0;
+}
+
+u8 Legacy3BerryFromVanilla(u8 vanillaBerry)
+{
+    if (vanillaBerry < ARRAY_COUNT(sVanillaBerryToEon))
+        return sVanillaBerryToEon[vanillaBerry];
+    return 0;
+}
+
+static enum Species Legacy3SafeSpeciesToVanilla(enum Species species)
+{
+    u16 vanilla = Legacy3SpeciesToVanilla(species);
+
+    if (vanilla == LEGACY3_INVALID_ID)
+        return SPECIES_NONE;
+    return (enum Species)vanilla;
+}
+
+static u16 Legacy3SafeSpeciesFromVanilla(u16 vanillaSpecies)
+{
+    return Legacy3SpeciesFromVanilla(vanillaSpecies);
+}
+
+void Legacy3WonderCardToVanilla(struct WonderCard *card)
+{
+    card->iconSpecies = Legacy3SafeSpeciesToVanilla(card->iconSpecies);
+}
+
+void Legacy3WonderCardFromVanilla(struct WonderCard *card)
+{
+    card->iconSpecies = (enum Species)Legacy3SafeSpeciesFromVanilla(card->iconSpecies);
+}
+
+void Legacy3WonderCardMetadataToVanilla(struct WonderCardMetadata *metadata)
+{
+    s32 i;
+
+    metadata->iconSpecies = Legacy3SafeSpeciesToVanilla(metadata->iconSpecies);
+    for (i = 0; i < MAX_STAMP_CARD_STAMPS; i++)
+        metadata->stampData[0][i] = Legacy3SafeSpeciesToVanilla(metadata->stampData[0][i]);
+}
+
+void Legacy3WonderCardMetadataFromVanilla(struct WonderCardMetadata *metadata)
+{
+    s32 i;
+
+    metadata->iconSpecies = (enum Species)Legacy3SafeSpeciesFromVanilla(metadata->iconSpecies);
+    for (i = 0; i < MAX_STAMP_CARD_STAMPS; i++)
+        metadata->stampData[0][i] = Legacy3SafeSpeciesFromVanilla(metadata->stampData[0][i]);
+}
+
+void Legacy3WonderNewsMetadataToVanilla(struct WonderNewsMetadata *metadata)
+{
+    metadata->berry = Legacy3BerryToVanilla(metadata->berry);
+}
+
+void Legacy3WonderNewsMetadataFromVanilla(struct WonderNewsMetadata *metadata)
+{
+    metadata->berry = Legacy3BerryFromVanilla(metadata->berry);
+}
+
+void Legacy3StampToVanilla(u16 *stamp)
+{
+    stamp[0] = Legacy3SpeciesToVanilla(stamp[0]);
+    if (stamp[0] == LEGACY3_INVALID_ID)
+        stamp[0] = 0;
+}
+
+void Legacy3StampFromVanilla(u16 *stamp)
+{
+    stamp[0] = Legacy3SpeciesFromVanilla(stamp[0]);
 }
 
 bool8 Legacy3_IsEonLinkPlayer(const struct LinkPlayer *player)

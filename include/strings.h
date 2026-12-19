@@ -1382,6 +1382,10 @@ extern const u8 gText_ThatIsntAnEgg[];
 extern const u8 gText_OtherTrainersPkmnCantBeTraded[];
 extern const u8 gText_OtherTrainerCantAcceptPkmn[];
 extern const u8 gText_CantTradeWithTrainer[];
+extern const u8 gText_LegacySpeciesCantBeTraded[];
+extern const u8 gText_LegacyMoveCantBeTraded[];
+extern const u8 gText_LegacyItemCantBeTraded[];
+extern const u8 gText_LegacyBallCantBeTraded[];
 
 // trade
 extern const u8 gText_XWillBeSentToY[];

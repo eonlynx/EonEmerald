@@ -4,6 +4,7 @@
 #include "overworld.h"
 #include "script.h"
 #include "battle_special.h"
+#include "legacy3_link_compat.h"
 #include "mystery_gift.h"
 #include "mystery_event_script.h"
 #include "mystery_gift_client.h"
@@ -199,6 +200,8 @@ static u32 Client_Run(struct MysteryGiftClient *client)
         return CLI_RET_ASK_TOSS;
     case CLI_LOAD_GAME_DATA:
         MysteryGift_LoadLinkGameData(client->sendBuffer, client->isWonderNews);
+        if (Legacy3_HasLegacyLinkPartner())
+            Legacy3WonderCardMetadataToVanilla(&((struct MysteryGiftLinkGameData *)client->sendBuffer)->cardMetadata);
         MysteryGiftLink_InitSend(&client->link, MG_LINKID_GAME_DATA, client->sendBuffer, sizeof(struct MysteryGiftLinkGameData));
         break;
     case CLI_LOAD_TOSS_RESPONSE:
@@ -206,6 +209,8 @@ static u32 Client_Run(struct MysteryGiftClient *client)
         MysteryGiftClient_InitSendWord(client, MG_LINKID_RESPONSE, client->param);
         break;
     case CLI_SAVE_CARD:
+        if (Legacy3_HasLegacyLinkPartner())
+            Legacy3WonderCardFromVanilla((struct WonderCard *)client->recvBuffer);
         SaveWonderCard(client->recvBuffer);
         break;
     case CLI_SAVE_NEWS:
@@ -226,6 +231,8 @@ static u32 Client_Run(struct MysteryGiftClient *client)
         client->funcState = 0;
         break;
     case CLI_SAVE_STAMP:
+        if (Legacy3_HasLegacyLinkPartner())
+            Legacy3StampFromVanilla((u16 *)client->recvBuffer);
         MysteryGift_TrySaveStamp(client->recvBuffer);
         break;
     case CLI_SAVE_RAM_SCRIPT:

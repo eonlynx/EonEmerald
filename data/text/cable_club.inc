@@ -161,6 +161,11 @@ RecordCorner_Text_PlayerSentOverOneX:
 	.string "{STR_VAR_1} sent over one\n"
 	.string "{STR_VAR_2}.$"
 
+CableClub_Text_LinkFeatureNotCompatible:
+	.string "This feature can't be used with\n"
+	.string "the other TRAINER's game\n"
+	.string "right now.$"
+
 CableClub_Text_CantMixWithJapaneseGame:
 	.string "Sorry, there is a transmission error.\p"
 	.string "You may not mix records with  \n"
