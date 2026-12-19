@@ -21,12 +21,12 @@
     },
     {
       "map": "MAP_MAUVILLE_CITY",
-      "offset": 0,
+      "offset": 4,
       "direction": "left"
     },
     {
       "map": "MAP_ROUTE123",
-      "offset": 0,
+      "offset": 4,
       "direction": "right"
     }
   ],
