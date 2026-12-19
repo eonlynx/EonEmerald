@@ -1025,8 +1025,10 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
 {
     u8 count, i;
 
-    *arg1 = 0;
-    *arg2 = 0;
+    if (arg1 != NULL)
+        *arg1 = 0;
+    if (arg2 != NULL)
+        *arg2 = 0;
     CalculatePlayerPartyCount();
     count = gPartiesCount[B_TRAINER_PLAYER];
 
@@ -1042,7 +1044,8 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
         if (species == SPECIES_NONE)
             continue;
 
-        *arg1 = species; // set before any early reject so the message names the mon
+        if (arg1 != NULL)
+            *arg1 = species; // set before any early reject so the message names the mon
 
         // Regional/alternative forms have no Gen I/II equivalent; only the
         // default form of each species can be traded.
@@ -1082,7 +1085,7 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
             // target generation.  Only reject the PokÃ©mon when none of its
             // moves can be represented, otherwise the trade would fail for a
             // single Hoenn move.
-            if (*arg2 == 0)
+            if (arg2 != NULL && *arg2 == 0)
                 *arg2 = move;
         }
 

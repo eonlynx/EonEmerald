@@ -142,12 +142,6 @@ void AgbMainLoop(void)
     {
         ReadKeys();
 
-        // The Time Capsule uses raw GB SIO, not the GBA link state machine.
-        // Pump it once per rendered frame from the main loop so ResetTasks()
-        // during map loads, trade-menu rebuilds and trade animations cannot
-        // drop the GB side without a clock.
-        TimeCapsule_UpdateLink();
-
         if (gSoftResetDisabled == FALSE
          && JOY_HELD_RAW(A_BUTTON)
          && JOY_HELD_RAW(B_START_SELECT) == B_START_SELECT)
@@ -180,6 +174,16 @@ void AgbMainLoop(void)
 
         PlayTimeCounter_Update();
         MapMusicMain();
+
+        // The Time Capsule uses raw GB SIO, not the GBA link state machine.
+        // Pump it once per rendered frame from the main loop (after the game
+        // callbacks) so ResetTasks() during map loads, trade-menu rebuilds and
+        // trade animations cannot drop the GB side without a clock.  Running
+        // after the callbacks also leaves the link-bridge/core time to arm the
+        // GB outgoing byte before the GBA samples SI, instead of missing the
+        // ready window at the very start of the frame.
+        TimeCapsule_UpdateLink();
+
         WaitForVBlank();
     }
 }

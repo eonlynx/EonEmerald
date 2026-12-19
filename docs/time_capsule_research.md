@@ -827,14 +827,14 @@ The current flow is:
 - only the **exact** success byte (`0x70|n`) completes the handshake, so the
   stale `0x72` from the confirmation exchange is ignored;
 - after the second sighting the protocol keeps presenting the success byte for
-  at least `GB_SUCCESS_HOLD_FRAMES` (20) frames, and only releases
-  `GbTrade_IsSuccessDone()` once the peer has also been quiet for
-  `GB_SUCCESS_IDLE_FRAMES` (8) frames.  Crystal's ten receive and ten
-  acknowledge frames keep the peer-active flag set, so a delayed loop is not
-  cut off (which used to let a `0x75` overwrite its
-  `wOtherPlayerLinkAction`, important for Mew/Celebi); if Crystal's next
-  `0x75` arrives early, the fallback releases immediately with the guarded
-  start table;
+  `GB_SUCCESS_HOLD_FRAMES` (20) frames, which covers Crystal's acknowledge
+  frames and prevents a `0x75` from overwriting its
+  `wOtherPlayerLinkAction`; if Crystal's next `0x75` arrives early, the
+  fallback releases immediately with the guarded start table.  The hold must
+  be a plain frame countdown: Crystal's save/transition leaves stale `0x00`
+  bytes clocking on the wire, so waiting for "peer idle" never finishes and
+  makes Crystal's post-save `CheckLinkTimeout_Gen2` read the success byte
+  (`0x70`) instead of `0x75`, ending in "Too much time has elapsed.";
 - `CB2_TryLinkTradeEvolution` waits for `GbTrade_IsSuccessDone()`, starts the
   re-exchange (`GbTrade_StartReexchange`) before the GBA save, then evolves and
   saves while the main-loop pump keeps answering.
@@ -931,6 +931,7 @@ counters in its link routines:
 | `Serial_ExchangeBytes` block stream | `SERIAL_LINK_BYTE_TIMEOUT = 0x5000` loop iterations | `GB_LINK_ALIVE_TIMEOUT` (3600 frames) |
 | `WaitLinkTransfer` in the trade menu | 0 frames (waits forever) | none (`TC_START_DON` has no timer) |
 | GB save after the trade | - | `GB_SUCCESS_TIMEOUT` (3600 frames) |
+| GBA save / re-exchange after the trade | - | `GB_REEXCHANGE_TIMEOUT` (3600 frames) |
 | Exit exchange (receive + acknowledge frames) | - | `GB_EXIT_TIMEOUT` (180 frames hard cap) or an idle window of `GB_EXIT_IDLE_FRAMES_GEN2` (8) / `GB_EXIT_IDLE_FRAMES_GEN1` (4) frames after peer activity starts |
 
 The GBA guards are liveness checks (console off, cable pulled), not protocol
@@ -1827,8 +1828,9 @@ including the acknowledge frames and the busy wait) and the three
   alive past the old fixed 24 frames, the grace period ignores stale `0x00`
   bytes, the 180 frame hard cap still releases silent and endlessly active
   peers, and Gen I uses `0x6F` with the short idle window;
-- the success hold: a delayed peer keeps the success phase alive after the
-  20-frame minimum, and an early `0x75` fallback releases immediately.
+- the success hold: stale peer `0x00` bytes during Crystal's save do not
+  prevent the fixed 20-frame hold from releasing, and an early `0x75` fallback
+  releases immediately.
 
 The script exits with a non-zero code on failure, so it can be wired into CI.
 

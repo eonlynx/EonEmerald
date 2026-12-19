@@ -71,8 +71,6 @@ class Gba:
         self.last_arg = None
         self.success_done = False
         self.success_hold = 0
-        self.success_peer_active = False
-        self.success_idle = 0
         self.start_guard = 0
         self.accept_pending = False
         self.peer_confirmed = False
@@ -219,8 +217,6 @@ class Gba:
         elif cmd == LINKCMD_START_TRADE:
             self.success_done = False
             self.success_hold = 0
-            self.success_peer_active = False
-            self.success_idle = 0
             self.received_once = False
             self.start_guard = 0
             self.trade_state = 5
@@ -275,17 +271,12 @@ class Gba:
         if data == SEND_NO_INFO:
             return
 
-        if self.success_done and self.trade_state == 5:
-            self.success_peer_active = True
-
         # A 0x75 while the success phase is active is the next
         # CheckLinkTimeout.  Enter the start table, but guard the first 0x00:
         # Crystal's previous acknowledge may still be in flight.
         if self.trade_state == 5 and data == START:
             self.success_done = True
             self.success_hold = 0
-            self.success_peer_active = False
-            self.success_idle = 8
             self.sub = STA
             self.idx = 0
             self.start_guard = 1
@@ -360,23 +351,14 @@ class Gba:
                 else:
                     self.success_done = True
                     self.success_hold = 20
-                    self.success_peer_active = True
-                    self.success_idle = 0
 
     def success_ready(self):
-        return (self.success_done and self.success_hold == 0
-                and self.success_idle >= 8)
+        return self.success_done and self.success_hold == 0
 
     def success_tick(self):
-        """Success hold: 20-frame minimum plus an 8-frame peer idle window."""
+        """Success hold: 20 frames, independent of stale peer bytes."""
         if self.success_hold > 0:
             self.success_hold -= 1
-        if self.success_done and self.trade_state == 5:
-            if self.success_peer_active:
-                self.success_peer_active = False
-                self.success_idle = 0
-            elif self.success_hold == 0 and self.success_idle < 0xFF:
-                self.success_idle += 1
 
     def request_exit(self, value=None):
         """GbProtocol_RequestExit: present the Gen I/II room-leave byte."""
@@ -1166,7 +1148,7 @@ def test_exit_handshake():
 
 
 def test_success_hold():
-    """A delayed receive/ack loop keeps success active past 20 frames."""
+    """Stale peer bytes must not block the fixed 20-frame success hold."""
     gba = Gba()
     gba.sub = DON
     gba.send_trade_command(LINKCMD_START_TRADE, 0)
@@ -1176,21 +1158,23 @@ def test_success_hold():
     gba.process(0x70)
     detected = gba.success_done and not gba.success_ready()
 
-    # 25 acknowledge frames without a new success byte: the 20-frame minimum
-    # hold expires but the GBA must keep presenting the success byte while
-    # Crystal is still active.
-    for _ in range(25):
+    # Crystal's 10 receive/acknowledge frames plus its save leave stale 0x00/
+    # 0x70 bytes on the wire.  The fixed hold must expire after 20 frames even
+    # while those bytes keep arriving; otherwise the GBA stays in the success
+    # phase and Crystal's post-save CheckLinkTimeout reads 0x70 instead of 0x75.
+    for _ in range(19):
         gba.process(0x00)
         gba.success_tick()
-    still_active = (not gba.success_ready() and gba.success_hold == 0
-                    and gba.tx == 0x70)
-
-    # Peer goes quiet: 7 idle frames are not enough, the 8th releases it.
-    for _ in range(7):
-        gba.success_tick()
-    almost = not gba.success_ready()
+        assert not gba.success_ready()
+    gba.process(0x00)
     gba.success_tick()
-    released = gba.success_ready()
+    released = gba.success_ready() and gba.tx == 0x70
+
+    # Even continuous stale traffic after release does not reset readiness.
+    for _ in range(5):
+        gba.process(0x00)
+        gba.success_tick()
+    stays_released = gba.success_ready()
 
     # A 0x75 from Crystal's next CheckLinkTimeout releases immediately.
     early = Gba()
@@ -1204,9 +1188,9 @@ def test_success_hold():
     fallback = (early.success_ready() and early.sub == STA
                 and early.tx == START)
 
-    ok = detected and still_active and almost and released and fallback
-    print("success hold: detect=%s active=%s idle=%s release=%s fallback=%s %s" %
-          (detected, still_active, almost, released, fallback,
+    ok = detected and released and stays_released and fallback
+    print("success hold: detect=%s release=%s stays=%s fallback=%s %s" %
+          (detected, released, stays_released, fallback,
            "OK" if ok else "FAIL"))
     return ok
 

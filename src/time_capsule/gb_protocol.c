@@ -105,6 +105,10 @@ enum
 
 #define GB_BULK_TIMEOUT       3600
 #define GB_SUCCESS_TIMEOUT    3600
+// If Crystal never completes the post-trade re-exchange handshake/block
+// (for example it showed "Too much time has elapsed" and left the link), the
+// GBA must not stay forever on "Communication standby" in the trade menu.
+#define GB_REEXCHANGE_TIMEOUT 3600
 // Crystal waits up to ~50 frames in its "WAITING..!" prompt before it starts
 // WaitLinkTransfer, then runs 10 receive and 10 acknowledge frames.  Keep the
 // exit exchange alive while the peer is still exchanging bytes, and only tear
@@ -117,12 +121,7 @@ enum
 // acknowledge frames after it detects our byte.  Keep presenting the success
 // byte for that long before starting the next CheckLinkTimeout, otherwise a
 // 0x75 can overwrite its wOtherPlayerLinkAction (important for Mew/Celebi).
-// The receive/acknowledge loop must also finish before we switch, so after the
-// minimum hold the peer must stay quiet for GB_SUCCESS_IDLE_FRAMES frames; the
-// old fixed 20-frame countdown had no margin if Crystal detected our byte a
-// frame late.
 #define GB_SUCCESS_HOLD_FRAMES 20
-#define GB_SUCCESS_IDLE_FRAMES 8
 // Non-0xFE bytes Crystal may send while it is still acknowledging the
 // selection.  24 covers ten receive + ten acknowledge frames plus margin.
 #define GB_SELECT_ACK_TIMEOUT 24
@@ -159,7 +158,10 @@ static EWRAM_DATA u8 sResult;
 static EWRAM_DATA bool8 sActive;
 static EWRAM_DATA bool8 sFinished;
 static EWRAM_DATA bool8 sPartyReady;
+static EWRAM_DATA bool8 sPartyCheckPending;
+static EWRAM_DATA bool8 sPendingEstablishesLink;
 static EWRAM_DATA bool8 sLinkEstablished;
+static EWRAM_DATA bool8 sPostTradeReexchange;
 static EWRAM_DATA bool8 sPeerExited;
 static EWRAM_DATA u16 sNoDataFrames;
 static EWRAM_DATA u16 sFrameCounter;
@@ -248,8 +250,6 @@ static EWRAM_DATA u8 sSuccessValue; // anti-cloning nybble, not the full byte
 static EWRAM_DATA bool8 sSuccessPrepared;
 static EWRAM_DATA bool8 sSuccessDone;
 static EWRAM_DATA u8 sSuccessHoldFrames;
-static EWRAM_DATA bool8 sSuccessPeerActive;
-static EWRAM_DATA u8 sSuccessIdleFrames;
 static EWRAM_DATA bool8 sReexchangeStarted;
 // When the 0x75 that starts the next CheckLinkTimeout arrives while the
 // success phase was still active, Crystal's previous 0x00 acknowledge may
@@ -263,7 +263,6 @@ static EWRAM_DATA bool8 sExitPeerActive;
 static EWRAM_DATA u8 sExitIdleFrames;
 
 static void SetError(u8 error);
-static bool8 TcPartyCanTrade(u8 gen);
 static void BeginExit(u8 exitValue);
 static void FinishExit(void);
 static bool8 TcParseReceivedBlock(void);
@@ -389,17 +388,21 @@ static void TcSetSizes(void)
 // The converter builds the complete wire block (preambles included).  The
 // reference protocol only streams the payload of each chunk and generates the
 // preambles itself, so copy the payloads out of the block.
-static void TcBuildOutBuffer(void)
+static bool8 TcBuildOutBuffer(void)
 {
     u16 partySize = PartyDataSize();
     u16 partyOffset = GB_RN_BLOCK_SIZE + GB_PARTY_PREAMBLE_SIZE;
     u16 patchOffset = partyOffset + partySize + GB_PATCH_PREAMBLE_SIZE;
 
-    GbConvert_BuildTradeBlock(sGen, sRoom, sBlock);
+    // BuildTradeBlock validates the party before touching the destination, so
+    // a failure leaves the previous block/out buffer intact for re-exchanges.
+    if (GbConvert_BuildTradeBlock(sGen, sRoom, sBlock) == 0)
+        return FALSE;
 
     memcpy(sOut, sBlock + GB_RN_PREAMBLE_SIZE, GB_RN_RANDOM_SIZE);
     memcpy(sOut + GB_RN_RANDOM_SIZE, sBlock + partyOffset, partySize);
     memcpy(sOut + GB_RN_RANDOM_SIZE + partySize, sBlock + patchOffset, sSizes[2]);
+    return TRUE;
 }
 
 // Reassemble the wire layout the converter's parser expects.  The GB games
@@ -448,6 +451,7 @@ static bool8 TcParseReceivedBlock(void)
 
     sTxByte = SEND_NO_INFO;
     sPartyReady = TRUE;
+    sPostTradeReexchange = FALSE;
     sResult = TIME_CAPSULE_OK;
     sTradingState = TC_TRADE_NO_INFO;
     sReceivedOnce = FALSE;
@@ -703,8 +707,6 @@ static void TcGetSuccess(u8 data)
         {
             sSuccessDone = TRUE;
             sSuccessHoldFrames = 0;
-            sSuccessPeerActive = FALSE;
-            sSuccessIdleFrames = GB_SUCCESS_IDLE_FRAMES;
             sReexchangeStarted = FALSE;
         }
         return;
@@ -728,8 +730,6 @@ static void TcGetSuccess(u8 data)
             // are over; wOtherPlayerLinkAction would be overwritten.
             sSuccessDone = TRUE;
             sSuccessHoldFrames = GB_SUCCESS_HOLD_FRAMES;
-            sSuccessPeerActive = TRUE;
-            sSuccessIdleFrames = 0;
 #if TIME_CAPSULE_DEBUG_LOG
             DebugPrintfLevel(MGBA_LOG_DEBUG, "TC post: success seen value=%u hold=%u",
                              sSuccessValue, sSuccessHoldFrames);
@@ -799,8 +799,6 @@ static void TcProcessTradeMenu(u8 data)
     {
         sSuccessDone = TRUE;
         sSuccessHoldFrames = 0;
-        sSuccessPeerActive = FALSE;
-        sSuccessIdleFrames = GB_SUCCESS_IDLE_FRAMES;
         sReexchangeStarted = TRUE;
         sStartState = TC_START_STA;
         sBufferCounter = 0;
@@ -1156,7 +1154,8 @@ static void SetTx(u8 byte)
 static void StartBlock(bool8 synced)
 {
     (void)synced;
-    (void)GbConvert_BuildTradeBlock(sGen, sRoom, sBlock);
+    // The block was built at the frame boundary (pending party validation),
+    // not here in the middle of the serial exchange burst.
     sTxByte = 0xFE;
 
     sSendChunk = 0;
@@ -1261,6 +1260,7 @@ static bool8 ParseBulk(void)
     }
 
     sPartyReady = TRUE;
+    sPostTradeReexchange = FALSE;
     sResult = TIME_CAPSULE_OK;
     sStartState = TC_START_DON;
     sTradingState = TC_TRADE_NO_INFO;
@@ -1317,21 +1317,7 @@ static void SetError(u8 error)
     sFrameCounter = 0;
 }
 
-// The party is validated as soon as the generation is known, before the
-// protocol can reach the start-trade/block-transfer phases.  A rejected party
-// therefore never sends a truncated species byte (Salamence 373 -> 0x75 =
-// Seadra) to the GB trade menu.
-static bool8 TcPartyCanTrade(u8 gen)
-{
-    u8 result = GbConvert_CheckParty(gen, NULL, NULL);
 
-    if (result != TIME_CAPSULE_OK)
-    {
-        SetError(result);
-        return FALSE;
-    }
-    return TRUE;
-}
 
 static void BeginExit(u8 exitValue)
 {
@@ -1369,22 +1355,20 @@ static void ProcessByteInner(u8 byte)
         {
             sGen = TIME_CAPSULE_GEN_1;
             sResult = TIME_CAPSULE_OK;
-            if (!TcPartyCanTrade(TIME_CAPSULE_GEN_1))
-                break;
             SetTx(0x60);
             sState = GB_STATE_GEN1_SYNC;
             sFrameCounter = 0;
+            sPartyCheckPending = TRUE;
         }
         else if (byte == 0xD4 || byte == 0xD5)
         {
             sGen = TIME_CAPSULE_GEN_1;
             sResult = TIME_CAPSULE_OK;
-            if (!TcPartyCanTrade(TIME_CAPSULE_GEN_1))
-                break;
-            sLinkEstablished = TRUE;
             SetTx(byte);
             sState = GB_STATE_GEN1_ROOM_WAIT;
             sFrameCounter = 0;
+            sPartyCheckPending = TRUE;
+            sPendingEstablishesLink = TRUE;
         }
         else if (byte == 0xDE)
         {
@@ -1398,13 +1382,10 @@ static void ProcessByteInner(u8 byte)
             // state machine drives the link.
             sGen = TIME_CAPSULE_GEN_2;
             sResult = TIME_CAPSULE_OK;
-            if (!TcPartyCanTrade(TIME_CAPSULE_GEN_2))
-                break;
             sState = GB_STATE_GEN2;
             sStartState = TC_START_UNK;
             sBufferCounter = 0;
-            TcSetSizes();
-            TcBuildOutBuffer();
+            sPartyCheckPending = TRUE;
             TcProcessGen2(byte);
             sFrameCounter = 0;
         }
@@ -1511,10 +1492,6 @@ static void ProcessByte(u8 byte)
 #endif
 
     sNoDataFrames = 0;
-    if (sSuccessDone && sState == GB_STATE_GEN2
-     && sStartState == TC_START_DON
-     && sTradingState == TC_TRADE_HAVE_SUCCESS)
-        sSuccessPeerActive = TRUE;
     ProcessByteInner(byte);
 
 #if TIME_CAPSULE_DEBUG_LOG
@@ -1605,7 +1582,10 @@ void GbProtocol_Init(u8 room)
     sActive = TRUE;
     sFinished = FALSE;
     sPartyReady = FALSE;
+    sPartyCheckPending = FALSE;
+    sPendingEstablishesLink = FALSE;
     sLinkEstablished = FALSE;
+    sPostTradeReexchange = FALSE;
     sFrameCounter = 0;
     sBulkCount = 0;
     sBulkStarted = FALSE;
@@ -1619,8 +1599,6 @@ void GbProtocol_Init(u8 room)
     sNoDataFrames = 0;
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
-    sSuccessPeerActive = FALSE;
-    sSuccessIdleFrames = 0;
     sStartReexchangeGuard = 0;
     sExitHoldStarted = FALSE;
     sExitPeerActive = FALSE;
@@ -1664,7 +1642,10 @@ void GbProtocol_Shutdown(void)
 {
     GbLink_Shutdown();
     sActive = FALSE;
+    sPartyCheckPending = FALSE;
+    sPendingEstablishesLink = FALSE;
     sLinkEstablished = FALSE;
+    sPostTradeReexchange = FALSE;
     sState = GB_STATE_IDLE;
 }
 
@@ -1675,6 +1656,48 @@ void GbProtocol_Update(void)
 
     if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
         return;
+
+    // Party validation and block building are deferred to the next frame
+    // boundary.  Doing GetMonData/party conversion inside the 14-byte SIO
+    // burst pauses the GBA clock master long enough for Crystal's serial
+    // exchange to time out and retry, which made the connection take minutes.
+    if (sPartyCheckPending)
+    {
+        u16 arg1 = 0;
+        u16 arg2 = 0;
+        u8 result;
+
+        sPartyCheckPending = FALSE;
+        TcSetSizes();
+        if (sGen == TIME_CAPSULE_GEN_2)
+        {
+            if (!TcBuildOutBuffer())
+            {
+                result = GbConvert_CheckParty(sGen, &arg1, &arg2);
+                SetError(result != TIME_CAPSULE_OK ? result : TIME_CAPSULE_ERR_SPECIES);
+                return;
+            }
+        }
+        else
+        {
+            result = GbConvert_CheckParty(sGen, &arg1, &arg2);
+            if (result != TIME_CAPSULE_OK)
+            {
+                SetError(result);
+                return;
+            }
+            if (!TcBuildOutBuffer())
+            {
+                SetError(TIME_CAPSULE_ERR_SPECIES);
+                return;
+            }
+        }
+        if (sPendingEstablishesLink)
+        {
+            sPendingEstablishesLink = FALSE;
+            sLinkEstablished = TRUE;
+        }
+    }
 
     sFrameCounter++;
 
@@ -1692,13 +1715,15 @@ void GbProtocol_Update(void)
         {
             sSuccessDone = TRUE;
             sSuccessHoldFrames = 0;
-            sSuccessPeerActive = FALSE;
-            sSuccessIdleFrames = GB_SUCCESS_IDLE_FRAMES;
             sReexchangeStarted = FALSE;
         }
     }
 
     if ((sState == GB_STATE_BULK) && sFrameCounter > GB_BULK_TIMEOUT)
+        SetError(TIME_CAPSULE_ERR_TIMEOUT);
+
+    if (sPostTradeReexchange && sState == GB_STATE_GEN2
+     && sFrameCounter > GB_REEXCHANGE_TIMEOUT)
         SetError(TIME_CAPSULE_ERR_TIMEOUT);
 
     CheckPeerIsAlive();
@@ -1749,20 +1774,11 @@ void GbProtocol_Update(void)
 
         ProcessByte(rx);
         sTxByte = (sState == GB_STATE_BULK) ? NextTxByteGen1() : sTxByte;
-    }
 
-    if (sState == GB_STATE_GEN2 && sStartState == TC_START_DON
-     && sTradingState == TC_TRADE_HAVE_SUCCESS && sSuccessDone)
-    {
-        if (sSuccessPeerActive)
-        {
-            sSuccessPeerActive = FALSE;
-            sSuccessIdleFrames = 0;
-        }
-        else if (sSuccessHoldFrames == 0 && sSuccessIdleFrames < 0xFF)
-        {
-            sSuccessIdleFrames++;
-        }
+        // Do not clock further bytes until the deferred party validation and
+        // block build have run at the next frame boundary.
+        if (sPartyCheckPending)
+            break;
     }
 
     switch (sState)
@@ -2030,8 +2046,6 @@ void GbProtocol_StartSuccess(void)
 
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
-    sSuccessPeerActive = FALSE;
-    sSuccessIdleFrames = 0;
     sReexchangeStarted = FALSE;
     sStartReexchangeGuard = 0;
     sSuccessWaitFrames = 0;
@@ -2051,8 +2065,7 @@ void GbProtocol_StartSuccess(void)
 
 bool8 GbProtocol_IsSuccessDone(void)
 {
-    return sSuccessDone && sSuccessHoldFrames == 0
-        && sSuccessIdleFrames >= GB_SUCCESS_IDLE_FRAMES;
+    return sSuccessDone && sSuccessHoldFrames == 0;
 }
 
 void GbProtocol_StartReexchange(void)
@@ -2070,9 +2083,6 @@ void GbProtocol_StartReexchange(void)
         sBufferCounter = 0;
         sPartyReady = FALSE;
         sSuccessDone = FALSE;
-        sSuccessHoldFrames = 0;
-        sSuccessPeerActive = FALSE;
-        sSuccessIdleFrames = 0;
         sSuccessPrepared = FALSE;
         sReceivedOnce = FALSE;
         sLastPeerAction = 0xFF;
@@ -2082,6 +2092,7 @@ void GbProtocol_StartReexchange(void)
         sTxByte = SEND_NO_INFO;
         sFrameCounter = 0;
         sNoDataFrames = 0;
+        sPostTradeReexchange = TRUE;
         return;
     }
 
@@ -2108,8 +2119,6 @@ void GbProtocol_StartReexchange(void)
     sPartyReady = FALSE;
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
-    sSuccessPeerActive = FALSE;
-    sSuccessIdleFrames = 0;
     sSuccessPrepared = FALSE;
     sReceivedOnce = FALSE;
     sLastPeerAction = 0xFF;
@@ -2132,6 +2141,7 @@ void GbProtocol_StartReexchange(void)
 
     sFrameCounter = 0;
     sNoDataFrames = 0;
+    sPostTradeReexchange = TRUE;
 }
 
 // Rebuild the outgoing party block after a local evolution.  The re-exchange
