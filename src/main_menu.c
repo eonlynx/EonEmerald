@@ -2318,14 +2318,13 @@ static void CreateMainMenuVanillaSaveWelcomeWindow(void)
 {
     u16 backdropColor = RGB(17, 18, 31);
 
-    LoadBgTiles(0, gTextWindowFrame1_Gfx, 0x120, 0x214);
-    LoadPalette(gTextWindowFrame1_Pal, BG_PLTT_ID(14), PLTT_SIZE_4BPP);
+    // Palette 2 and MAIN_MENU_BORDER_TILE already hold the player's chosen window frame.
     LoadPalette(gStandardMenuPalette, BG_PLTT_ID(15), PLTT_SIZE_4BPP);
     LoadPalette(&backdropColor, BG_PLTT_ID(0), PLTT_SIZEOF(1));
     SetGpuReg(REG_OFFSET_BLDCNT, 0);
     SetGpuReg(REG_OFFSET_BLDALPHA, 0);
     SetGpuReg(REG_OFFSET_BLDY, 0);
-    DrawStdFrameWithCustomTileAndPalette(8, TRUE, 0x214, 0xE);
+    DrawStdFrameWithCustomTileAndPalette(8, TRUE, MAIN_MENU_BORDER_TILE, 2);
     AddTextPrinterParameterized4(8, FONT_NORMAL, 8, 1, 0, 0, sVanillaSaveWelcomeTextColors, 0, gText_VanillaSaveWelcome);
 }
 
