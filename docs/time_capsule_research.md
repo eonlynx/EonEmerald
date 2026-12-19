@@ -34,24 +34,31 @@ The Trade Center is implemented and matches the reference projects:
 | Table generators | `tools/time_capsule/generate_tables.py`, `generate_item_map.py` | — |
 | Protocol simulator | `tools/time_capsule/tests/sim_protocol.py` | — |
 
-The link layer now waits for the GB's slave-ready line before every transfer
-(`GbLink_WaitPeerReady`, SI low) and the mGBA bridge clears the armed flag after
-a GB master probe.  Together these keep the GBA from clocking an unarmed GB,
-which was the source of the `0xFE` storm and of the two consoles running many
-exchanges apart.  The GBA also has **no handshake timeout**: Crystal may spend
-time saving, walking to the console or waiting for its player, and the GBA must
-not show its link error before the GB's own timeout.  Room-sync retries with
-`0xD0`/`0xD4` are accepted and answered with the GBA's room byte.
+The link layer is a plain clock master: it starts one transfer per byte slot
+and treats `0xFE` as "no data", exactly like the reference masters
+(`Poke_Transporter_GB`'s `LinkSPI` with wait mode disabled and
+`Pokemon-Gen3-to-Gen-X`'s `timed_sio_normal_master`).  Waiting for the GB's
+slave-ready line (SI low) was tried and removed: Crystal arms SB only in its
+serial IRQ for short windows, so gating on SI stretched every byte to ~5
+frames and made the receptionist/start-trade phases intermittently time out.
+The mGBA bridge now publishes the GBA's outgoing byte as soon as a transfer is
+armed and no longer fakes an armed slave byte for a GB master probe, so the
+GB's discovery master probe sees `0x01` immediately instead of relying on
+catching a transient arm window.  The GBA also has **no handshake timeout**:
+Crystal may spend time saving, walking to the console or waiting for its
+player, and the GBA must not show its link error before the GB's own timeout.
+Room-sync retries with `0xD0`/`0xD4` are accepted and answered with the GBA's
+room byte.
 
 The GBA is the **clock master** (normal 8-bit SIO, internal clock) and the GB
 is the **external-clock slave**.  This is the configuration supported by the
 mGBA `gblink` bridge in this repository, and the reference projects expose the
 same role (`Pokemon-Gen3-to-Gen-X` starts its master routine with
 `ENTER_TRADE_MASTER = 0x01`).  The byte cadence is paced by software at one
-exchange per ~12 scanlines (~0.9 ms, 8192 bps).  The GBA also waits for the
-GB's slave-ready signal (SI low, `GbLink_WaitPeerReady`) before each transfer,
-so it never shifts bytes into an unarmed GB or runs ahead of the GB's serial
-interrupt when the two emulator cores are scheduled independently.
+exchange per ~12 scanlines (~0.9 ms, 8192 bps).  The master does not wait for
+SI before clocking: an unarmed GB answers `0xFE`, the protocol ignores it and
+retries the same outgoing byte on the next slot, so the GBA never runs ahead
+of the protocol state.
 
 The start-trade handshake is the reference master table:
 
@@ -247,10 +254,10 @@ On real hardware both roles work:
 
 `pokeemerald-expansion` uses **GBA master** because that is what the mGBA bridge
 supports and because it keeps the GBA in control of the byte cadence.  The
-software waits for the GB's slave-ready line and paces the transfers with
-`GbLink_WaitLines(12)` (~0.9 ms), so the GB sees the same effective 8192 bps as
-with a GB master.  The GB is told to use the external clock by sending `0x01`
-as the first establishment byte (see the discovery sequence in §3.1).
+software paces the transfers with `GbLink_WaitLines(12)` (~0.9 ms), so the GB
+sees the same effective 8192 bps as with a GB master.  The GB is told to use
+the external clock by sending `0x01` as the first establishment byte (see the
+discovery sequence in §3.1).
 
 ### 2.3 Registers and configuration
 
@@ -265,21 +272,22 @@ REG_SIOCNT |= SIO_START;                         // one exchange, polled
 
 - `SIO_8BIT_MODE` = `0x0000`.
 - Bit 0 = internal clock (master).
-- Bit 2 (`SI`) is driven by the GB: it is low while the GB has a byte armed in
-  `SB`.  The game waits for it (`GbLink_WaitPeerReady`) before starting a
-  transfer, like the reference's `sio_normal_inner_master` `SIO_RDY` check.
-  The mGBA bridge refreshes this bit whenever `SIOCNT` is written.
+- Bit 2 (`SI`) is the slave-ready line driven by the GB while it has a byte
+  armed in `SB`.  It is not used to gate transfers: the GB arms during short
+  windows in its serial IRQ and waiting for SI reduced the link to about one
+  byte every five frames.  The reference masters (`Poke_Transporter_GB`
+  `LinkSPI` with wait mode disabled, `timed_sio_normal_master`) clock
+  continuously instead.
 - Bit 7 (`SIO_START`) is set to start the transfer; it clears itself after
   8 bits.  The game polls it (`GbLink_Poll`), so no serial IRQ is used and the
   VBlank handler is untouched.
-- The transfer is started only after the GB is ready and
-  `GbLink_WaitLines(12)` has elapsed, giving the GB time to arm its `SB` byte
-  in its serial IRQ and enforcing the 8192 bps byte time.
+- Each slot waits `GbLink_WaitLines(12)` and starts a transfer.  The GB's IRQ
+  arms the next byte in the meantime; an unarmed slot returns `0xFE` and is
+  ignored.
 
 `GbLink_Poll` returns `0xFE` (SERIAL_NO_DATA_BYTE) when the GB had not armed a
-byte for that exchange; the protocol ignores it exactly like the reference.
-With the SI check this should only happen if the GB disarms between the check
-and the completion event.
+byte for that exchange; the protocol ignores it exactly like the reference and
+keeps presenting the same outgoing byte until a real exchange happens.
 
 ### 2.4 Real-time behaviour and VBlank risk
 
@@ -298,15 +306,17 @@ Design measures actually used:
   animation, evolution or save.
 - The GBA save is performed while the protocol is paused (`0xFE`), so the GB is
   never streamed during flash writes.
-- Lost bytes are retried: `0xFE` is ignored, and the protocol tables keep
-  presenting the current byte until the peer answers.
-- The GBA only clocks the bus after the GB has armed a byte (SI low).  This
-  keeps the two emulator cores in lockstep even when they run in separate
-  threads: the GBA cannot run several exchanges ahead and consume a stale
-  `SB` value.  Without this check the GBA reads `0xFE` almost every time when
-  the GB core is scheduled a whole frame at a time.
-- The mGBA GB driver clears the armed flag when a master probe completes, so
-  the probe byte (`0x01`/`0x02`) is never mistaken for a real slave answer.
+- The GBA clocks every slot without waiting for SI.  In the mGBA bridge an
+  armed GB byte and the GBA's outgoing byte are exchanged atomically; unarmed
+  slots return `0xFE` without advancing either side's protocol, so the GBA
+  cannot run ahead of the GB.  Gating on SI instead missed Crystal's short
+  arm windows and reduced throughput to ~1 byte per 5 frames.
+- The mGBA bridge latches the GBA's `SIODATA8` as soon as a transfer starts, so
+  a GB discovery master probe sees `0x01` immediately.  A GB master probe
+  completes locally (the GB does not wait for a GBA clock) and only leaves its
+  probe byte pending for the GBA's next slot, so the GBA still sees the
+  `0x01`/`0x02` restart byte without the two sides consuming a stale half
+  transfer.
 - The initial discovery, receptionist, room sync and start-trade phases have
   no GBA-side timeout.  The GB controls those phases (it may be saving, walking
   to the console or waiting for its player) and has its own link timeout; the
@@ -1861,22 +1871,32 @@ info/debug messages.  Every line starts with `TC f=<frame>`; `f` is
 `gTcLogFrame`, incremented once per rendered frame by
 `TimeCapsule_UpdateLink()`.  Capture the mGBA log and filter for `TC `.
 
-Frame trace line (one line per frame with activity, or every 60 idle frames):
+Frame trace line (one line per frame that carried at least one real byte, i.e.
+a received byte other than `0xFE`; frames with only `0xFE` no-data clocks and
+frames with no transfer are silent):
 
 ```
-TC f=1234 F56 S4/6/0 idx42 tx3[75 FE FE ] rx3[75 75 75 ] x0 e0 no0 sh0 p00 g0
+TC f=1234 F56 S4/6/0 idx42 tx14[75 FE ... ] rx14[75 75 75 ... ] x0 e0
 ```
 
 - `F`: protocol `sFrameCounter`; `S`: `state/startState/tradingState`;
   `idx`: `sBufferCounter`.
 - `tx[n][..]` / `rx[m][..]`: every byte actually clocked on the cable in that
-  frame (`FE` bytes are included so retries/gaps are visible).
-- `x`: why the 14-exchange burst stopped: `0` full burst, `1` GB not ready
-  (`GbLink_WaitPeerReady` timeout), `2` reply timeout, `3` deferred party
-  validation, `4` protocol deactivated mid-burst.
-- `e`: `sResult` error code; `no`: `sNoDataFrames`; `sh`: success hold
-  countdown; `p`: `partyCheckPending` / `postTradeReexchange`; `g`:
-  `linkEstablished`.
+  frame.  The line only appears when `rx` contains data, so idle `0xFE`
+  retries do not flood the log; when it appears, all bytes (including `FE`)
+  are shown so retries and gaps are visible.
+- `x`: why the 14-exchange burst stopped: `0` full burst, `2` reply timeout,
+  `3` deferred party validation, `4` protocol deactivated mid-burst.
+- `e`: `sResult` error code.
+- Idle heartbeat (no real bytes that frame, only every 300 frames / 5 s):
+  `TC f=... idle F... S.../.../... idx... tx=XX no=.. fe=.. e=.. sh=.. p.. g..`,
+  where `no` is `sNoDataFrames`, `fe` the number of `0xFE` replies in that
+  frame, `sh` the success hold countdown, `p` = `partyCheckPending` /
+  `postTradeReexchange`, `g` = `linkEstablished`.  It is accompanied by
+  `TC link: x=... tx=... rx=... siocnt=...`.
+- State/sub-state transitions log one `TRANS rx=XX state A->B sub C->D idx N
+  tx=XX` line.  Repeated bytes that do not change state/index are not logged
+  individually; they are visible in the frame `tx`/`rx` trace.
 
 Milestone lines use the same `TC f=...` frame stamp so delays can be measured
 directly by subtracting consecutive frame numbers:
@@ -1913,8 +1933,9 @@ VBlank time during the session to confirm no bytes are lost.
 Implemented and no longer open:
 
 - ~~GBA slave/VBlank bit loss~~: the implementation polls the SIO transfer from
-  the main loop (no serial IRQ) and paces one byte per ~12 scanlines, gated by
-  the GB's slave-ready line.
+  the main loop (no serial IRQ) and paces one byte per ~12 scanlines.  The
+  earlier SI-ready gate was removed because it reduced throughput to ~1 byte
+  per five frames; unarmed slots return `0xFE` and are ignored.
 - ~~Item mapping~~: generated by name from `item_gen3_to_12.bin` /
   `item_gen12_to_3.bin`, with `invalid_held_items.bin` applied.
 - ~~EV/stat exp~~: total-EV collapse (`convert_evs_of_gen3`) and zero EVs in

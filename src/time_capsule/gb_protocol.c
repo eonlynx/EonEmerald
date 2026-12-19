@@ -88,10 +88,14 @@ enum
 // Give up on this frame if the GB has not clocked back within this window;
 // the transfer stays pending and is retried on the next frame.
 #define GB_LINK_REPLY_LINES   10
-// The GB must have armed its outgoing byte (SC external clock) before the
-// master clocks it; otherwise the transfer is lost.  This is the same
-// slave-ready check the reference performs on SI (SIO_RDY).
-#define GB_LINK_READY_LINES   12
+// Keep the same 12-line byte slot the reference master uses.  The master does
+// not wait for the GB to arm before clocking: just like LinkSPI with wait mode
+// disabled in Poke_Transporter_GB and timed_sio_normal_master in
+// Pokemon-Gen3-to-Gen-X, every slot starts a transfer.  An unarmed GB simply
+// answers SERIAL_NO_DATA_BYTE (0xFE), which the protocol ignores and retries
+// with the same outgoing byte on the next slot.  Waiting for SI to go low made
+// the GBA miss the short windows where Crystal arms SB and stretched every
+// byte to ~5 frames.
 // 228 scanlines per frame; 14 exchanges at 12 lines each use 168 lines and
 // leave ~60 lines (4 ms) for rendering, input and sound.  The reference runs
 // one exchange per VCOUNT interrupt (~18/frame); doing that here would block
@@ -1493,7 +1497,6 @@ static void ProcessByte(u8 byte)
 {
     u8 oldState = sState;
     u8 oldSub = sStartState;
-    u16 oldBc = sBufferCounter;
 
     // SERIAL_NO_DATA_BYTE: the other side had nothing to send on this
     // exchange.  The reference only feeds non-0xFE bytes to the protocol, so
@@ -1501,27 +1504,13 @@ static void ProcessByte(u8 byte)
     if (byte == 0xFE)
         return;
 
-#if TIME_CAPSULE_DEBUG_LOG
-    {
-        static u16 logCount;
-        if (logCount < 256 || (++logCount & 0x7) == 0)
-        {
-            DebugPrintfLevel(MGBA_LOG_ERROR,
-                             "TC data: rx=%02X state=%u sub=%u bc=%u tx=%02X",
-                             byte, sState, sStartState, sBufferCounter, sTxByte);
-            logCount++;
-        }
-    }
-#endif
-
     sNoDataFrames = 0;
     ProcessByteInner(byte);
 
 #if TIME_CAPSULE_DEBUG_LOG
-    if (sState != oldState || sStartState != oldSub
-     || ((sStartState == TC_START_ENT || sStartState == TC_START_STA) && sBufferCounter != oldBc))
-        DebugPrintfLevel(MGBA_LOG_ERROR, "TC rx=%02X state %u->%u sub %u->%u idx %u tx=%02X",
-                         byte, oldState, sState, oldSub, sStartState, sBufferCounter, sTxByte);
+    if (sState != oldState || sStartState != oldSub)
+        TC_LOGI("TRANS rx=%02X state %u->%u sub %u->%u idx %u tx=%02X",
+                 byte, oldState, sState, oldSub, sStartState, sBufferCounter, sTxByte);
 #endif
 }
 
@@ -1685,6 +1674,8 @@ void GbProtocol_Update(void)
     u8 traceTxCount = 0;
     u8 traceRxCount = 0;
     u8 traceStop = 0;
+    bool8 traceData = FALSE;
+    u8 traceFeCount = 0;
     char traceTxStr[GB_LINK_BYTES_FRAME * 3 + 1];
     char traceRxStr[GB_LINK_BYTES_FRAME * 3 + 1];
 #endif
@@ -1770,18 +1761,6 @@ void GbProtocol_Update(void)
 
     CheckPeerIsAlive();
 
-#if TIME_CAPSULE_DEBUG_LOG
-    if ((sFrameCounter % 60) == 0)
-    {
-        GbLink_LogDebug();
-        DebugPrintfLevel(MGBA_LOG_ERROR, "TC proto: state=%u gen=%u sub=%u trade=%u tx=%02X bc=%u sz=%u sel=%u conf=%u/%u",
-                         sState, sGen, sStartState, sTradingState, sTxByte,
-                         sBufferCounter,
-                         (sSizesIndex < TC_MAX_CHUNKS) ? sSizes[sSizesIndex] : 0,
-                         sSelectionOut, sConfirmOutValid, sConfirmOut);
-    }
-#endif
-
     // One full frame of selection hold: the offer stays on the wire for the
     // rest of the current frame, then the refresh switches to the new phase.
     if (sSelectionHoldFrames)
@@ -1800,18 +1779,6 @@ void GbProtocol_Update(void)
 
         if (!GbLink_IsBusy())
         {
-            // Do not clock an unarmed slave.  This is what keeps the GBA in
-            // step with the GB's main loop: the GB only arms SB after its
-            // serial interrupt has stored the previous byte, so clocking
-            // blindly would let us run many bytes ahead and lose the answer.
-            if (!GbLink_WaitPeerReady(GB_LINK_READY_LINES))
-            {
-#if TIME_CAPSULE_DEBUG_LOG
-                traceStop = 1;
-#endif
-                break;
-            }
-
             // Re-derive the trade-menu byte from the current phase on every
             // transfer.  This is what prevents a stale selection/accept byte
             // from remaining on the wire while the other side is silent.
@@ -1835,6 +1802,10 @@ void GbProtocol_Update(void)
 #if TIME_CAPSULE_DEBUG_LOG
         if (traceRxCount < ARRAY_COUNT(traceRx))
             traceRx[traceRxCount++] = rx;
+        if (rx == SEND_NO_INFO)
+            traceFeCount++;
+        else
+            traceData = TRUE;
 #endif
 
         ProcessByte(rx);
@@ -1893,17 +1864,28 @@ void GbProtocol_Update(void)
     }
 
 #if TIME_CAPSULE_DEBUG_LOG
-    if (traceTxCount != 0 || traceRxCount != 0 || traceStop != 0
-     || (sFrameCounter % 60) == 0)
+    if (traceData && (traceTxCount != 0 || traceRxCount != 0))
     {
         TcFormatBytes(traceTxStr, traceTx, traceTxCount);
         TcFormatBytes(traceRxStr, traceRx, traceRxCount);
-        TC_LOGI("F%u S%u/%u/%u idx%u tx%u[%s] rx%u[%s] x%u e%u no%u sh%u p%u%u g%u",
+        TC_LOGI("F%u S%u/%u/%u idx%u tx%u[%s] rx%u[%s] x%u e%u",
                 sFrameCounter, sState, sStartState, sTradingState,
                 sBufferCounter, traceTxCount, traceTxStr,
-                traceRxCount, traceRxStr, traceStop, sResult,
-                sNoDataFrames, sSuccessHoldFrames, sPartyCheckPending,
-                sPostTradeReexchange, sLinkEstablished);
+                traceRxCount, traceRxStr, traceStop, sResult);
+    }
+    else if (traceStop == 2)
+    {
+        TC_LOGI("F%u S%u/%u/%u idx%u reply timeout", sFrameCounter, sState,
+                sStartState, sTradingState, sBufferCounter);
+    }
+    else if ((sFrameCounter % 300) == 0)
+    {
+        GbLink_LogDebug();
+        TC_LOGI("idle F%u S%u/%u/%u idx%u tx=%02X no=%u fe=%u e%u sh%u p%u%u g%u",
+                sFrameCounter, sState, sStartState, sTradingState,
+                sBufferCounter, sTxByte, sNoDataFrames, traceFeCount, sResult,
+                sSuccessHoldFrames, sPartyCheckPending, sPostTradeReexchange,
+                sLinkEstablished);
     }
 #endif
 }
