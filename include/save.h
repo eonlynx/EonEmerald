@@ -13,6 +13,7 @@
 
 // If the sector's signature field is not this value then the sector is either invalid or empty.
 #define SECTOR_SIGNATURE 0x8012025
+#define SAVE_BLOCK3_MAGIC 0x454F4E33
 
 #define SPECIAL_SECTOR_SENTINEL 0xB39D
 

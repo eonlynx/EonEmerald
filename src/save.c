@@ -12,8 +12,12 @@
 #include "trainer_hill.h"
 #include "link.h"
 #include "constants/game_stat.h"
+#include "new_game.h"
+#include "vanilla_save_compat.h"
 
 static u16 CalculateChecksum(void *, u16);
+static u8 GetVanillaSaveValidStatus(void);
+static void LoadVanillaSaveSlotData(void);
 static bool8 ReadFlashSector(u8, struct SaveSector *);
 static u8 GetSaveValidStatus(const struct SaveSectorLocation *);
 static u8 CopySaveSlotData(u16, struct SaveSectorLocation *);
@@ -95,6 +99,7 @@ COMMON_DATA struct SaveSectorLocation gRamSaveSectorLocations[NUM_SECTORS_PER_SL
 COMMON_DATA u16 gSaveAttemptStatus = 0;
 
 EWRAM_DATA struct SaveSector gSaveDataBuffer = {0}; // Buffer used for reading/writing sectors
+static bool8 sSaveIsVanillaFormat = FALSE;
 
 void ClearSaveData(void)
 {
@@ -480,7 +485,13 @@ static u8 TryLoadSaveSlot(u16 sectorId, struct SaveSectorLocation *locations)
     else
     {
         status = GetSaveValidStatus(locations);
-        CopySaveSlotData(FULL_SAVE_SLOT, locations);
+        if (status == SAVE_STATUS_OK)
+        {
+            if (sSaveIsVanillaFormat)
+                LoadVanillaSaveSlotData();
+            else
+                CopySaveSlotData(FULL_SAVE_SLOT, locations);
+        }
     }
 
     return status;
@@ -519,127 +530,232 @@ static u8 CopySaveSlotData(u16 sectorId, struct SaveSectorLocation *locations)
 
 static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
 {
+    s32 slot;
     u16 i;
     u16 checksum;
-    u32 saveSlot1Counter = 0;
-    u32 saveSlot2Counter = 0;
-    u32 validSectorFlags = 0;
-    bool8 signatureValid = FALSE;
-    u8 saveSlot1Status;
-    u8 saveSlot2Status;
+    u8 status[2];
+    u32 counter[2];
 
-    // Check save slot 1
-    for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
+    sSaveIsVanillaFormat = FALSE;
+
+    for (slot = 0; slot < NUM_SAVE_SLOTS; slot++)
     {
-        ReadFlashSector(i, gReadWriteSector);
-        if (gReadWriteSector->signature == SECTOR_SIGNATURE)
+        u32 validSectorFlags = 0;
+        bool8 signatureValid = FALSE;
+        bool8 magicValid = FALSE;
+        u32 ctr = 0;
+
+        for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
         {
-            signatureValid = TRUE;
-            checksum = CalculateChecksum(gReadWriteSector->data, locations[gReadWriteSector->id].size);
-            if (gReadWriteSector->checksum == checksum)
+            ReadFlashSector(slot * NUM_SECTORS_PER_SLOT + i, gReadWriteSector);
+            if (gReadWriteSector->signature == SECTOR_SIGNATURE)
             {
-                saveSlot1Counter = gReadWriteSector->counter;
-                validSectorFlags |= 1 << gReadWriteSector->id;
+                u16 id = gReadWriteSector->id;
+
+                signatureValid = TRUE;
+                if (id < NUM_SECTORS_PER_SLOT)
+                {
+                    if (id == SECTOR_ID_SAVEBLOCK2)
+                        magicValid = (*(u32 *)gReadWriteSector->saveBlock3Chunk == SAVE_BLOCK3_MAGIC);
+                    checksum = CalculateChecksum(gReadWriteSector->data, locations[id].size);
+                    if (gReadWriteSector->checksum == checksum)
+                    {
+                        ctr = gReadWriteSector->counter;
+                        validSectorFlags |= 1 << id;
+                    }
+                }
             }
         }
-    }
 
-    if (signatureValid)
-    {
-        if (validSectorFlags == (1 << NUM_SECTORS_PER_SLOT) - 1)
-            saveSlot1Status = SAVE_STATUS_OK;
+        counter[slot] = ctr;
+        if (!signatureValid)
+            status[slot] = SAVE_STATUS_EMPTY;
+        else if (validSectorFlags == (1 << NUM_SECTORS_PER_SLOT) - 1 && magicValid)
+            status[slot] = SAVE_STATUS_OK;
+        else if (validSectorFlags == (1 << NUM_SECTORS_PER_SLOT) - 1)
+            status[slot] = SAVE_STATUS_EMPTY; // Legacy slot (e.g. vanilla Emerald) candidate
         else
-            saveSlot1Status = SAVE_STATUS_ERROR;
-    }
-    else
-    {
-        // No sectors in slot 1 have the correct signature, treat it as empty
-        saveSlot1Status = SAVE_STATUS_EMPTY;
+            status[slot] = SAVE_STATUS_ERROR;
     }
 
-    validSectorFlags = 0;
-    signatureValid = FALSE;
-
-    // Check save slot 2
-    for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
+    if (status[0] != SAVE_STATUS_OK && status[1] != SAVE_STATUS_OK)
     {
-        ReadFlashSector(i + NUM_SECTORS_PER_SLOT, gReadWriteSector);
-        if (gReadWriteSector->signature == SECTOR_SIGNATURE)
+        u8 vanillaStatus = GetVanillaSaveValidStatus();
+
+        if (vanillaStatus == SAVE_STATUS_OK)
         {
-            signatureValid = TRUE;
-            checksum = CalculateChecksum(gReadWriteSector->data, locations[gReadWriteSector->id].size);
-            if (gReadWriteSector->checksum == checksum)
-            {
-                saveSlot2Counter = gReadWriteSector->counter;
-                validSectorFlags |= 1 << gReadWriteSector->id;
-            }
+            sSaveIsVanillaFormat = TRUE;
+            return SAVE_STATUS_OK;
         }
     }
 
-    if (signatureValid)
+    if (status[0] == SAVE_STATUS_OK && status[1] == SAVE_STATUS_OK)
     {
-        if (validSectorFlags == (1 << NUM_SECTORS_PER_SLOT) - 1)
-            saveSlot2Status = SAVE_STATUS_OK;
-        else
-            saveSlot2Status = SAVE_STATUS_ERROR;
-    }
-    else
-    {
-        // No sectors in slot 2 have the correct signature, treat it as empty.
-        saveSlot2Status = SAVE_STATUS_EMPTY;
-    }
-
-    if (saveSlot1Status == SAVE_STATUS_OK && saveSlot2Status == SAVE_STATUS_OK)
-    {
-        if ((saveSlot1Counter == -1 && saveSlot2Counter ==  0)
-         || (saveSlot1Counter ==  0 && saveSlot2Counter == -1))
+        if ((counter[0] == -1 && counter[1] ==  0)
+         || (counter[0] ==  0 && counter[1] == -1))
         {
-            if ((unsigned)(saveSlot1Counter + 1) < (unsigned)(saveSlot2Counter + 1))
-                gSaveCounter = saveSlot2Counter;
+            if ((unsigned)(counter[0] + 1) < (unsigned)(counter[1] + 1))
+                gSaveCounter = counter[1];
             else
-                gSaveCounter = saveSlot1Counter;
+                gSaveCounter = counter[0];
         }
         else
         {
-            if (saveSlot1Counter < saveSlot2Counter)
-                gSaveCounter = saveSlot2Counter;
+            if (counter[0] < counter[1])
+                gSaveCounter = counter[1];
             else
-                gSaveCounter = saveSlot1Counter;
+                gSaveCounter = counter[0];
         }
         return SAVE_STATUS_OK;
     }
 
-    // One or both save slots are not OK
-
-    if (saveSlot1Status == SAVE_STATUS_OK)
+    if (status[0] == SAVE_STATUS_OK)
     {
-        gSaveCounter = saveSlot1Counter;
-        if (saveSlot2Status == SAVE_STATUS_ERROR)
-            return SAVE_STATUS_ERROR; // Slot 2 errored
-        return SAVE_STATUS_OK; // Slot 1 is OK, slot 2 is empty
+        gSaveCounter = counter[0];
+        if (status[1] == SAVE_STATUS_ERROR)
+            return SAVE_STATUS_ERROR;
+        return SAVE_STATUS_OK;
     }
 
-    if (saveSlot2Status == SAVE_STATUS_OK)
+    if (status[1] == SAVE_STATUS_OK)
     {
-        gSaveCounter = saveSlot2Counter;
-        if (saveSlot1Status == SAVE_STATUS_ERROR)
-            return SAVE_STATUS_ERROR; // Slot 1 errored
-        return SAVE_STATUS_OK; // Slot 2 is OK, slot 1 is empty
+        gSaveCounter = counter[1];
+        if (status[0] == SAVE_STATUS_ERROR)
+            return SAVE_STATUS_ERROR;
+        return SAVE_STATUS_OK;
     }
 
-    // Neither slot is OK, check if both are empty
-    if (saveSlot1Status == SAVE_STATUS_EMPTY
-     && saveSlot2Status == SAVE_STATUS_EMPTY)
+    if (status[0] == SAVE_STATUS_EMPTY && status[1] == SAVE_STATUS_EMPTY)
     {
         gSaveCounter = 0;
         gLastWrittenSector = 0;
         return SAVE_STATUS_EMPTY;
     }
 
-    // Both slots errored
     gSaveCounter = 0;
     gLastWrittenSector = 0;
     return SAVE_STATUS_CORRUPT;
+}
+
+static u8 GetVanillaSaveValidStatus(void)
+{
+    static const u16 sVanillaChunkSizes[NUM_SECTORS_PER_SLOT] =
+    {
+        0x0F2C,
+        0x0F80, 0x0F80, 0x0F80, 0x0F08,
+        0x0F80, 0x0F80, 0x0F80, 0x0F80, 0x0F80, 0x0F80, 0x0F80, 0x0F80, 0x07D0,
+    };
+    s32 slot;
+    u16 i;
+    u8 status[2];
+    bool8 anyValid = FALSE;
+    u32 bestCounter = 0;
+    u16 bestSlot = 0;
+    u16 bestRotation = 0;
+
+    for (slot = 0; slot < NUM_SAVE_SLOTS; slot++)
+    {
+        u32 validSectorFlags = 0;
+        bool8 signatureValid = FALSE;
+        u32 ctr = 0;
+        u16 rotation = 0;
+
+        for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
+        {
+            ReadFlashSector(slot * NUM_SECTORS_PER_SLOT + i, gReadWriteSector);
+            if (gReadWriteSector->signature == SECTOR_SIGNATURE)
+            {
+                u16 id = gReadWriteSector->id;
+                u16 checksum;
+
+                signatureValid = TRUE;
+                if (id >= NUM_SECTORS_PER_SLOT)
+                    continue;
+                checksum = CalculateChecksum(gReadWriteSector->data, sVanillaChunkSizes[id]);
+                if (gReadWriteSector->checksum == checksum)
+                {
+                    validSectorFlags |= 1 << id;
+                    ctr = gReadWriteSector->counter;
+                    if (id == SECTOR_ID_SAVEBLOCK2)
+                        rotation = i;
+                }
+            }
+        }
+
+        if (!signatureValid)
+            status[slot] = SAVE_STATUS_EMPTY;
+        else if (validSectorFlags == (1 << NUM_SECTORS_PER_SLOT) - 1)
+            status[slot] = SAVE_STATUS_OK;
+        else
+            status[slot] = SAVE_STATUS_ERROR;
+
+        if (status[slot] == SAVE_STATUS_OK
+         && (!anyValid || ctr > bestCounter))
+        {
+            anyValid = TRUE;
+            bestCounter = ctr;
+            bestSlot = slot;
+            bestRotation = rotation;
+        }
+    }
+
+    if (anyValid)
+    {
+        gSaveCounter = bestCounter;
+        gLastWrittenSector = bestRotation;
+        return SAVE_STATUS_OK;
+    }
+
+    if (status[0] == SAVE_STATUS_EMPTY && status[1] == SAVE_STATUS_EMPTY)
+        return SAVE_STATUS_EMPTY;
+    return SAVE_STATUS_CORRUPT;
+}
+
+static void LoadVanillaSaveSlotData(void)
+{
+    static const struct
+    {
+        u16 offset;
+        u16 size;
+    } sVanillaLayout[NUM_SECTORS_PER_SLOT] =
+    {
+        {0x0000, 0x0F2C},
+        {0x0000, 0x0F80}, {0x0F80, 0x0F80}, {0x1F00, 0x0F80}, {0x2E80, 0x0F08},
+        {0x0000, 0x0F80}, {0x0F80, 0x0F80}, {0x1F00, 0x0F80}, {0x2E80, 0x0F80},
+        {0x3E00, 0x0F80}, {0x4D80, 0x0F80}, {0x5D00, 0x0F80}, {0x6C80, 0x0F80},
+        {0x7C00, 0x07D0},
+    };
+    u16 slotOffset = NUM_SECTORS_PER_SLOT * (gSaveCounter % NUM_SAVE_SLOTS);
+    u16 i;
+
+    for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
+    {
+        u16 id;
+        u16 checksum;
+        u8 *base;
+
+        ReadFlashSector(i + slotOffset, gReadWriteSector);
+        id = gReadWriteSector->id;
+        if (id >= NUM_SECTORS_PER_SLOT || gReadWriteSector->signature != SECTOR_SIGNATURE)
+            continue;
+        checksum = CalculateChecksum(gReadWriteSector->data, sVanillaLayout[id].size);
+        if (gReadWriteSector->checksum != checksum)
+            continue;
+
+        if (id == SECTOR_ID_SAVEBLOCK2)
+            base = (u8 *)gSaveBlock2Ptr;
+        else if (id <= SECTOR_ID_SAVEBLOCK1_END)
+            base = (u8 *)gSaveBlock1Ptr;
+        else
+            base = (u8 *)gPokemonStoragePtr;
+        memcpy(base + sVanillaLayout[id].offset, gReadWriteSector->data, sVanillaLayout[id].size);
+    }
+
+    memset((u8 *)gSaveBlock1Ptr + 0x3D88, 0, sizeof(struct SaveBlock1) - 0x3D88);
+    memset((u8 *)gPokemonStoragePtr + 0x83D0, 0, sizeof(struct PokemonStorage) - 0x83D0);
+    VanillaSave_Convert(gSaveBlock2Ptr, gSaveBlock1Ptr, gPokemonStoragePtr);
+    ClearSav3();
+    SetDefaultChallengeSettings();
 }
 
 static u8 TryLoadSaveSector(u8 sectorId, u8 *data, u16 size)

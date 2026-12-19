@@ -358,6 +358,7 @@ struct ChallengeSettings
 
 struct SaveBlock3
 {
+    u32 magic;
 #if FNPC_ENABLE_NPC_FOLLOWERS
     struct NPCFollower NPCfollower;
 #endif
