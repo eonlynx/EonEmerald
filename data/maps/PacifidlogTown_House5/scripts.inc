@@ -10,6 +10,8 @@ PacifidlogTown_House5_OnTransition:
 	setflag FLAG_TEMP_6
 	setflag FLAG_TEMP_7
 	goto_if_set FLAG_MIRAGE_ISLAND_REEF_EVENT_DONE, PacifidlogTown_House5_OnTransition_End
+	checkitem ITEM_WISH_CHARM
+	goto_if_eq VAR_RESULT, FALSE, PacifidlogTown_House5_OnTransition_End
 	clearflag FLAG_TEMP_5
 	setobjectmovementtype LOCALID_PACIFIDLOG_HOUSE5_TINKO, MOVEMENT_TYPE_FACE_RIGHT
 PacifidlogTown_House5_OnTransition_End:
@@ -27,14 +29,9 @@ PacifidlogTown_House5_EventScript_MirageIslandWatcher::
 	faceplayer
 	checkitem ITEM_WISH_CHARM
 	goto_if_eq VAR_RESULT, TRUE, PacifidlogTown_House5_EventScript_WishCharmEvent
-	checkitemspace ITEM_WISH_CHARM, 1
-	goto_if_eq VAR_RESULT, FALSE, PacifidlogTown_House5_EventScript_NoRoomForWishCharm
-	msgbox PacifidlogTown_House5_Text_ReefGivesWishCharm, MSGBOX_DEFAULT
-	giveitem ITEM_WISH_CHARM
-	goto PacifidlogTown_House5_EventScript_WishCharmEvent
-
-PacifidlogTown_House5_EventScript_NoRoomForWishCharm::
-	msgbox PacifidlogTown_House5_Text_NoRoomForWishCharm, MSGBOX_DEFAULT
+	specialvar VAR_RESULT, IsMirageIslandPresent
+	goto_if_eq VAR_RESULT, TRUE, PacifidlogTown_House5_EventScript_MirageIslandPresent
+	msgbox PacifidlogTown_House5_Text_CantSeeMirageIslandToday, MSGBOX_DEFAULT
 	release
 	end
 
@@ -225,13 +222,6 @@ PacifidlogTown_House5_Movement_TinkoExit:
 
 PacifidlogTown_House5_Text_CantSeeMirageIslandToday:
 	.string "I can't see MIRAGE ISLAND today…$"
-
-PacifidlogTown_House5_Text_ReefGivesWishCharm:
-	.string "MR. REEF: Here, take this charm.\n"
-	.string "It holds a wish for clear skies.$"
-
-PacifidlogTown_House5_Text_NoRoomForWishCharm:
-	.string "You have no room for this charm.$"
 
 PacifidlogTown_House5_Text_CanSeeMirageIslandToday:
 	.string "Oh! Oh my!\n"

@@ -4,7 +4,7 @@
 enum AchievementId
 {
     ACH_ZIGZAGONE,
-    ACH_RECEIVE_STARTER,
+    ACH_UNUSED_0x01, // Reserved unused ID to preserve save bitmap IDs
     ACH_FIRST_CAPTURE,
     ACH_FIRST_CRITICAL,
     ACH_LOYALTY_PROGRAM,
@@ -184,6 +184,7 @@ enum AchievementId
 };
 
 #define ACH_LEGACY_ID_COUNT 0
-#define ACH_COUNT ACH_ID_COUNT
+#define ACH_RESERVED_ID_COUNT 1
+#define ACH_COUNT (ACH_ID_COUNT - ACH_RESERVED_ID_COUNT)
 
 #endif // GUARD_CONSTANTS_ACHIEVEMENT_IDS_H
