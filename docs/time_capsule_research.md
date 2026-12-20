@@ -934,8 +934,15 @@ cases.
     menu shows "Your friend wants to trade POKéMON."); a partner cancel
     received after the GBA offered reports a cancel status (the menu shows
     "The trade has been canceled."); both games stay in their menus;
-  - only `LINKCMD_BOTH_CANCEL_TRADE` enters `GB_STATE_EXIT` and closes the
-    trade menu/room.
+  - after a mixed cancel resolves, leftover copies of the same `0xF` are
+    ignored until Crystal finishes the cancel exchange (its `0x00` acknowledge
+    frames), so a later local cancel waits for a *new* GB cancel instead of
+    consuming a stale one;
+  - `LINKCMD_BOTH_CANCEL_TRADE` holds `0xF` until Crystal's `0x00` acknowledge
+    and then resets the protocol for a fresh console exchange (`0x75` Gen II /
+    Gen I room sync).  The trade menu closes and returns to the Trade Center
+    room without terminating the link, so the player can walk around and sit
+    down again for another trade even if the GB cannot be notified.
 
 The GBA waits for the echo and then stops the GB session
 (`GbLink_Shutdown`), returning to the map with the normal warp.  It must not

@@ -68,6 +68,9 @@ class Gba:
         self.last_peer = 0xFF
         self.received_once = False
         self.peer_cancel_pending = False
+        self.ignore_peer_cancel = False
+        self.cancel_ack_seen = False
+        self.post_cancel_frames = 0
         self.syn_tx = 0
         self.last_cmd = None
         self.last_arg = None
@@ -165,7 +168,7 @@ class Gba:
             return SEND_NO_INFO
         if self.trade_state in (2, 4):  # confirmation
             return 0x70 + self.confirm_out if self.confirm_valid else SEND_NO_INFO
-        if self.trade_state == 6:  # local cancel waiting for the partner
+        if self.trade_state in (6, 7):  # local cancel / post-cancel hold
             return 0x7F
         if self.trade_state == 5:  # success
             return 0x70 | self.success_value
@@ -193,6 +196,7 @@ class Gba:
             self.trade_state = 1
             self.accept_pending = False
             self.peer_confirmed = False
+            self.cancel_ack_seen = False
         elif cmd == LINKCMD_INIT_BLOCK:
             if self.trade_state in (1, 3, 4):
                 # The selection exchange or its acknowledgement is still
@@ -204,6 +208,8 @@ class Gba:
                 self.last_peer = 0xFF
                 self.syn_tx = 0
                 self.peer_cancel_pending = False
+                self.ignore_peer_cancel = False
+                self.cancel_ack_seen = False
                 self.confirm_out = 2
                 self.confirm_valid = True
                 self.trade_state = 2
@@ -217,6 +223,8 @@ class Gba:
             self.accept_pending = False
             self.peer_confirmed = False
             self.peer_cancel_pending = False
+            self.ignore_peer_cancel = False
+            self.cancel_ack_seen = False
             self.confirm_out = 1
             self.confirm_valid = True
             self.trade_state = 2
@@ -230,6 +238,7 @@ class Gba:
             self.peer_confirmed = False
             self.confirm_out = 1
             self.confirm_valid = False
+            self.cancel_ack_seen = False
             self.trade_state = 6
         elif cmd in (LINKCMD_PLAYER_CANCEL_TRADE,
                      LINKCMD_PARTNER_CANCEL_TRADE):
@@ -240,23 +249,32 @@ class Gba:
             self.accept_pending = False
             self.peer_confirmed = False
             self.peer_cancel_pending = False
+            self.ignore_peer_cancel = True
+            self.cancel_ack_seen = False
             self.confirm_out = 1
             self.confirm_valid = False
             self.trade_state = 0
         elif cmd == LINKCMD_BOTH_CANCEL_TRADE:
-            # Both canceled: leave-room exchange starts.
+            # Both canceled: hold 0xF until Crystal's 0x00 acknowledge, then
+            # reset for the next console exchange (stay in the room).
             self.received_once = False
             self.last_peer = 0xFF
             self.syn_tx = 0
             self.accept_pending = False
             self.peer_confirmed = False
             self.peer_cancel_pending = False
+            self.ignore_peer_cancel = False
             self.confirm_out = 1
             self.confirm_valid = False
-            self.trade_state = 0
-            self.request_exit()
+            self.party_ready = False
             self.last_cmd = LINKCMD_BOTH_CANCEL_TRADE
             self.last_arg = 0
+            if self.cancel_ack_seen:
+                self.reset_for_next_exchange()
+                return
+            self.trade_state = 7
+            self.post_cancel_frames = 0
+            self.tx = 0x7F
             return
         elif cmd == LINKCMD_START_TRADE:
             self.success_done = False
@@ -267,8 +285,30 @@ class Gba:
             self.accept_pending = False
             self.peer_confirmed = False
             self.peer_cancel_pending = False
+            self.ignore_peer_cancel = False
+            self.cancel_ack_seen = False
         # SET_MONS_TO_TRADE and other menu-only commands are ignored.
         self.tx = self._phase_tx()
+
+    def reset_for_next_exchange(self):
+        """C TcResetForNextExchange: back in the room, wait for console 0x75."""
+        self.party_ready = False
+        self.trade_state = 0
+        self.confirm_out = 1
+        self.confirm_valid = False
+        self.received_once = False
+        self.peer_cancel_pending = False
+        self.ignore_peer_cancel = False
+        self.cancel_ack_seen = False
+        self.post_cancel_frames = 0
+        self.last_peer = 0xFF
+        self.accept_pending = False
+        self.peer_confirmed = False
+        self.selection_hold = 0
+        self.syn_tx = 0
+        self.sub = WAI
+        self.idx = 0
+        self.tx = START
 
     def _report(self, cmd, arg, data):
         self.last_cmd = cmd
@@ -278,8 +318,34 @@ class Gba:
 
     def _process_selection(self, data):
         """C TcProcessSelectionByte for NO_INFO / HAVE_OFFER / LOCAL_CANCEL."""
+        if self.trade_state == 7:
+            if data == 0x00:
+                self.reset_for_next_exchange()
+            return
+
+        if data == 0x00:
+            if self.trade_state == 6:
+                self.cancel_ack_seen = True
+            if self.ignore_peer_cancel:
+                self.ignore_peer_cancel = False
+                self.last_peer = 0xFF
+                self.received_once = False
+            return
+
         if not ((0x70 <= data < 0x76) or data == 0x7F):
             return
+
+        if self.ignore_peer_cancel:
+            if data == 0x7F:
+                self.last_peer = data
+                return
+            if 0x70 <= data < 0x76:
+                self.ignore_peer_cancel = False
+                self.last_peer = 0xFF
+                self.received_once = False
+            else:
+                return
+
         if data == self.last_peer:
             return
         if not self.received_once:
@@ -356,8 +422,9 @@ class Gba:
             self.tx = START
             return
 
-        # Selection phases (idle, offer, local cancel) share one exchange.
-        if self.trade_state in (0, 1, 6):
+        # Selection phases (idle, offer, local cancel, post-cancel) share one
+        # exchange.
+        if self.trade_state in (0, 1, 6, 7):
             if self.trade_state == 1 and self.syn_tx < 3:
                 self.syn_tx += 1
                 self.tx = SEND_NO_INFO
@@ -892,7 +959,8 @@ def test_trade_cancel_handshake():
     mixed_ok = (gba.trade_state == 0 and gba.tx == SEND_NO_INFO
                 and not gba.exiting)
 
-    # Both cancel: only LINKCMD_BOTH_CANCEL_TRADE enters the exit exchange.
+    # Both cancel: hold 0x7F until Crystal's 0x00 acknowledge, then reset for
+    # a new console exchange instead of exiting the room.
     gba = Gba()
     gba.sub = DON
     gba.send_trade_command(LINKCMD_REQUEST_CANCEL, 0)
@@ -901,8 +969,19 @@ def test_trade_cancel_handshake():
     peer_cancel_ok = (gba.last_cmd == LINKCMD_REQUEST_CANCEL
                       and not gba.exiting and gba.trade_state == 6)
     gba.send_trade_command(LINKCMD_BOTH_CANCEL_TRADE, 0)
-    both_ok = (gba.exiting and gba.tx == 0x7F
-               and gba.exit_value == 0x7F)
+    hold_ok = (gba.trade_state == 7 and gba.tx == 0x7F
+               and not gba.exiting and not gba.finished)
+    gba.process(0x7F)  # still in Crystal's receive frames: keep holding
+    gba.process(0x7F)
+    still_holding = gba.trade_state == 7 and gba.tx == 0x7F
+    gba.process(0x00)  # acknowledge: safe to reset
+    reset_ok = (gba.trade_state == 0 and gba.sub == WAI
+                and gba.tx == START and not gba.exiting
+                and not gba.finished)
+    # A new console use starts a fresh CheckLinkTimeout exchange.
+    gba.process(START)
+    reenter_ok = gba.sub == STA and gba.tx == START
+    both_ok = hold_ok and still_holding and reset_ok and reenter_ok
 
     # EonEmerald offered a Pokemon and the GB cancels: report cancel, keep
     # presenting our selection byte, then return to idle after resolution.
@@ -937,8 +1016,13 @@ def test_trade_cancel_handshake():
     gba.send_trade_command(LINKCMD_PARTNER_CANCEL_TRADE, 0)
     gba.process(0x7F)
     gba.process(0x7F)
+    leftover_ignored = gba.last_cmd is None
+    gba.process(0x00)  # old cancel exchange finished
+    gba.process(0x7F)
+    gba.process(0x7F)
     fresh_reported = gba.last_cmd == LINKCMD_REQUEST_CANCEL
-    dedupe_ok = idle_reported and no_rereport and fresh_reported
+    dedupe_ok = (idle_reported and no_rereport and leftover_ignored
+                 and fresh_reported)
 
     ok = (idle_cancel_ok and local_cancel_ok and offer_ok and mixed_ok
           and peer_cancel_ok and both_ok and cancel_offer_ok

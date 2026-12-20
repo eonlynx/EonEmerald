@@ -335,6 +335,7 @@ static void Task_OpenCenterWhiteColumn(u8);
 static void Task_CloseCenterWhiteColumn(u8);
 static void CB2_SaveAndEndWirelessTrade(void);
 static void ExitTimeCapsuleTradeMenuToTerminateLink(void);
+static void ExitTimeCapsuleTradeMenuToRoom(void);
 
 #include "data/trade.h"
 
@@ -1900,11 +1901,35 @@ static void ExitTimeCapsuleTradeMenuToTerminateLink(void)
     ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
 }
 
+static void ExitTimeCapsuleTradeMenuToRoom(void)
+{
+    TC_LOGI("MENU return to trade room");
+    // Both players canceled.  Close the trade menu and return to the Trade
+    // Center room without terminating the link: the next chair use starts
+    // another console exchange with the other game.
+    ClearLinkCallback_2();
+    gMain.callback1 = NULL;
+    Free(sMenuTextTileBuffer);
+    sMenuTextTileBuffer = NULL;
+    Free(sTradeMenu);
+    sTradeMenu = NULL;
+    FreeAllWindowBuffers();
+    gMain.state = 0;
+    ScriptContext_Init();
+    gFieldCallback = TimeCapsule_OnReturnToTradeRoom;
+    SetMainCallback2(CB2_ReturnToField);
+    SetMainCallback1(CB1_Overworld);
+}
+
 static void CB_ExitCanceledTrade(void)
 {
     if (gTimeCapsuleActive)
     {
-        ExitTimeCapsuleTradeMenuToTerminateLink();
+        if (GbProtocol_PeerLeft() || GbProtocol_IsError()
+         || GbProtocol_IsFinished() || GbProtocol_IsExiting())
+            ExitTimeCapsuleTradeMenuToTerminateLink();
+        else
+            ExitTimeCapsuleTradeMenuToRoom();
         return;
     }
 

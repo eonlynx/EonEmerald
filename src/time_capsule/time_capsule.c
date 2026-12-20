@@ -165,6 +165,7 @@ static void FinishSession(u8 taskId, u8 result)
 {
     TC_LOGI("SESSION finish result=%u active=%u", result, gTimeCapsuleActive);
     gSpecialVar_Result = result;
+    GbProtocol_SetWaitingAtSeat(FALSE);
 
     // A cable pull / GB power-off at any point shows the same black
     // "Communication error" screen as the vanilla Cable Club.
@@ -247,6 +248,7 @@ void TimeCapsule_TryConnect(void)
     gTimeCapsuleGeneration = TIME_CAPSULE_GEN_NONE;
     gTimeCapsuleActive = TRUE;
     sTradeSeat = TIME_CAPSULE_SEAT_UNKNOWN;
+    GbProtocol_SetWaitingAtSeat(FALSE);
 
     // A Time Capsule session uses raw GB SIO, not the GBA link state
     // machine.  Drop any stale GBA link callback/error from a previous
@@ -321,10 +323,10 @@ void TimeCapsule_StartExchange(void)
     TC_LOGI("EXCHANGE wait start");
 
     // The chair the player took is passed in VAR_0x8005, like the vanilla
-    // PlayerEnteredTradeSeat does.  It is remembered, because the player can
-    // cancel the seat and take it again.
-    if (sTradeSeat == TIME_CAPSULE_SEAT_UNKNOWN)
-        sTradeSeat = gSpecialVar_0x8005;
+    // PlayerEnteredTradeSeat does.  Refresh it on every sit so a new trade
+    // after returning to the room uses the chair the player actually took.
+    sTradeSeat = gSpecialVar_0x8005;
+    GbProtocol_SetWaitingAtSeat(TRUE);
 
     gTasks[taskId].tState = 0;
     gTasks[taskId].data[2] = sTradeSeat;
@@ -373,6 +375,7 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         // player is escorted out of the room, like the vanilla Cable Club
         // does when the link is terminated.
         TC_LOGI("EXCHANGE peer left");
+        GbProtocol_SetWaitingAtSeat(FALSE);
         HideFieldMessageBox();
         DestroyTask(taskId);
         ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
@@ -417,6 +420,7 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         // The vanilla Cable Club asks for a confirmation before the link is
         // terminated.
         TC_LOGI("EXCHANGE B cancel confirm");
+        GbProtocol_SetWaitingAtSeat(FALSE);
         HideFieldMessageBox();
         DestroyTask(taskId);
         ScriptContext_SetupScript(TimeCapsule_EventScript_ConfirmLeaveLinkRoom);
@@ -547,6 +551,15 @@ static void SetTradePartnerGraphics(void)
 
     if (objectEventId != OBJECT_EVENTS_COUNT)
         ObjectEventSetGraphicsId(&gObjectEvents[objectEventId], TIME_CAPSULE_PARTNER_GFX);
+}
+
+// Both players canceled the trade menu: return to the Trade Center room (not
+// to the overworld) with the link session still alive, so the player can walk
+// around and sit down again for another trade with the other game.
+void TimeCapsule_OnReturnToTradeRoom(void)
+{
+    FieldCB_ReturnToFieldNoScriptCheckMusic();
+    SetTradePartnerGraphics();
 }
 
 void TimeCapsule_DoWarp(void)

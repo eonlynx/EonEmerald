@@ -79,6 +79,7 @@ enum
     TC_TRADE_WAIT_ACK,
     TC_TRADE_WAIT_CONFIRM,
     TC_TRADE_LOCAL_CANCEL, // the GBA player chose Cancel trade? YES
+    TC_TRADE_POST_CANCEL,  // both canceled: hold 0xF until Crystal finishes the exchange
     TC_TRADE_HAVE_SUCCESS,
 };
 
@@ -113,6 +114,10 @@ enum
 // has extra margin because the arming window is brief.
 #define GB_NO_REPLY_LEFT_FRAMES    90
 #define GB_NO_ARMED_LEFT_FRAMES    240
+// After both games send the cancel byte, keep presenting it until Crystal's
+// receive/acknowledge frames are over (its 0x00 acknowledge frames signal
+// that).  This bounds a peer that never acknowledges.
+#define GB_POST_CANCEL_RESET_FRAMES 60
 
 #define GB_BULK_TIMEOUT       3600
 #define GB_SUCCESS_TIMEOUT    3600
@@ -231,6 +236,10 @@ static EWRAM_DATA u8 sConfirmOut;     // ACCEPT_VALUE / DECLINE_VALUE
 static EWRAM_DATA bool8 sConfirmOutValid;
 static EWRAM_DATA bool8 sReceivedOnce;
 static EWRAM_DATA bool8 sPeerCancelPending; // reported to the menu, not consumed yet
+static EWRAM_DATA bool8 sIgnorePeerCancel;  // leftover 0xF while Crystal finishes a cancel exchange
+static EWRAM_DATA bool8 sCancelAckSeen;     // partner sent the 0x00 cancel acknowledge
+static EWRAM_DATA u16 sPostCancelFrames;
+static EWRAM_DATA bool8 sWaitingAtSeat;
 static EWRAM_DATA u8 sLastPeerAction;
 static EWRAM_DATA u16 sTradeCmd;
 static EWRAM_DATA u16 sTradeArg;
@@ -278,6 +287,7 @@ static EWRAM_DATA u8 sExitIdleFrames;
 
 static void SetError(u8 error);
 static void MarkPeerLeft(void);
+static void TcResetForNextExchange(void);
 static void BeginExit(u8 exitValue);
 static void FinishExit(void);
 static bool8 TcParseReceivedBlock(void);
@@ -321,6 +331,7 @@ static u8 TcTradeTxByte(void)
     case TC_TRADE_HAVE_OFFER:
         return base + sSelectionOut;
     case TC_TRADE_LOCAL_CANCEL:
+    case TC_TRADE_POST_CANCEL:
         return base + CANCEL_VALUE;
     case TC_TRADE_WAIT_ACK:
         return SEND_NO_INFO;
@@ -344,6 +355,7 @@ static bool8 TcPhaseAccepts(u8 data)
     {
     case TC_TRADE_HAVE_OFFER:
     case TC_TRADE_LOCAL_CANCEL:
+    case TC_TRADE_POST_CANCEL:
         return (data >= base && data < base + GB_PARTY_SIZE)
             || data == base + CANCEL_VALUE;
     case TC_TRADE_WAIT_ACK:
@@ -494,6 +506,9 @@ static bool8 TcParseReceivedBlock(void)
     sTradingState = TC_TRADE_NO_INFO;
     sReceivedOnce = FALSE;
     sPeerCancelPending = FALSE;
+    sIgnorePeerCancel = FALSE;
+    sCancelAckSeen = FALSE;
+    sPostCancelFrames = 0;
     sLastPeerAction = 0xFF;
     sAcceptPending = FALSE;
     sPeerConfirmed = FALSE;
@@ -649,8 +664,57 @@ static void TcReportTradeCommand(u8 byte, u16 cmd, u16 arg)
 // both-cancel exchange ends the session.
 static void TcProcessSelectionByte(u8 data, u8 base)
 {
+    if (sTradingState == TC_TRADE_POST_CANCEL)
+    {
+        // Keep presenting the cancel byte (0x7F/0x6F) while Crystal finishes
+        // its receive frames.  Its 0x00 acknowledge frames prove that no more
+        // Receive reads will overwrite wOtherPlayerLinkMode/ReceiveData, so
+        // the session can safely go back to waiting for the next console use.
+        if (data == 0x00)
+            TcResetForNextExchange();
+        return;
+    }
+
+    if (data == 0x00)
+    {
+        if (sTradingState == TC_TRADE_LOCAL_CANCEL)
+            sCancelAckSeen = TRUE;
+        if (sIgnorePeerCancel)
+        {
+            // Crystal finished the old cancel exchange (acknowledge frames).
+            // Re-arm cancel detection so a NEW press of Cancel is reported.
+            sIgnorePeerCancel = FALSE;
+            sLastPeerAction = 0xFF;
+            sReceivedOnce = FALSE;
+        }
+        return;
+    }
+
     if (!((data >= base && data < base + GB_PARTY_SIZE) || data == base + CANCEL_VALUE))
         return;
+
+    if (sIgnorePeerCancel)
+    {
+        if (data == base + CANCEL_VALUE)
+        {
+            // Leftover copies of the same 0xF cancel action that Crystal keeps
+            // sending during its cancel WaitLinkTransfer receive frames.  They
+            // must not become a fresh partner-cancel status later.
+            sLastPeerAction = data;
+            return;
+        }
+        if (data >= base && data < base + GB_PARTY_SIZE)
+        {
+            // A new selection offer means Crystal finished the old exchange.
+            sIgnorePeerCancel = FALSE;
+            sLastPeerAction = 0xFF;
+            sReceivedOnce = FALSE;
+        }
+        else
+        {
+            return;
+        }
+    }
 
     if (data == sLastPeerAction)
         return;
@@ -866,6 +930,7 @@ static void TcProcessTradeMenu(u8 data)
     // byte reaches Crystal immediately, without the offer's sync delay.
     if (sTradingState == TC_TRADE_HAVE_OFFER
      || sTradingState == TC_TRADE_LOCAL_CANCEL
+     || sTradingState == TC_TRADE_POST_CANCEL
      || sTradingState == TC_TRADE_NO_INFO)
     {
         if (sTradingState == TC_TRADE_HAVE_OFFER
@@ -1356,6 +1421,9 @@ static bool8 ParseBulk(void)
     sTradingState = TC_TRADE_NO_INFO;
     sReceivedOnce = FALSE;
     sPeerCancelPending = FALSE;
+    sIgnorePeerCancel = FALSE;
+    sCancelAckSeen = FALSE;
+    sPostCancelFrames = 0;
     sLastPeerAction = 0xFF;
     sAcceptPending = FALSE;
     sPeerConfirmed = FALSE;
@@ -1453,6 +1521,60 @@ static void MarkPeerLeft(void)
     sState = GB_STATE_DONE;
 }
 
+// Both players canceled from the trade menu.  Crystal returns to the Cable
+// Club room (ExitLinkCommunications + MAPSETUP_LINKRETURN) and the next use of
+// the trade console starts a fresh trade exchange on the same link, so keep
+// the session alive and wait for 0x75 (Gen II) / the 0x6X sync + block
+// preamble (Gen I) again.
+static void TcResetForNextExchange(void)
+{
+    TC_LOGI("RESET for next exchange gen=%u", sGen);
+    sPartyReady = FALSE;
+    sPartyCheckPending = TRUE;
+    sPendingEstablishesLink = FALSE;
+    sPostTradeReexchange = FALSE;
+    sTradingState = TC_TRADE_NO_INFO;
+    sSelectionOut = 0;
+    TcClearConfirmOut();
+    sReceivedOnce = FALSE;
+    sPeerCancelPending = FALSE;
+    sIgnorePeerCancel = FALSE;
+    sCancelAckSeen = FALSE;
+    sPostCancelFrames = 0;
+    sLastPeerAction = 0xFF;
+    sAcceptPending = FALSE;
+    sPeerConfirmed = FALSE;
+    sSelectionHoldFrames = 0;
+    sSynTransmitted = 0;
+    sSuccessDone = FALSE;
+    sSuccessHoldFrames = 0;
+    sSuccessPrepared = FALSE;
+    sStartReexchangeGuard = 0;
+    sReexchangeStarted = FALSE;
+    sNoDataFrames = 0;
+    sNoReplyFrames = 0;
+    sNoArmedFrames = 0;
+    sFrameCounter = 0;
+    sBufferCounter = 0;
+    sStartState = TC_START_WAI;
+    sTxByte = sStartSend[0];
+    if (sGen == TIME_CAPSULE_GEN_1)
+    {
+        sState = GB_STATE_GEN1_ROOM_WAIT;
+        sStartState = TC_START_UNK;
+        sTxByte = (sRoom == TIME_CAPSULE_ROOM_TRADE) ? 0xD4 : 0xD5;
+    }
+    else
+    {
+        sState = GB_STATE_GEN2;
+    }
+}
+
+void GbProtocol_SetWaitingAtSeat(bool8 waiting)
+{
+    sWaitingAtSeat = waiting;
+}
+
 static void ProcessByteInner(u8 byte)
 {
     switch (sState)
@@ -1536,8 +1658,12 @@ static void ProcessByteInner(u8 byte)
         break;
 
     case GB_STATE_GEN1_ROOM_WAIT:
-        if (byte == 0x60)
+        if ((byte & 0xF0) == 0x60)
         {
+            // The Gen I console handshake can use any 0x6X action byte
+            // (it is 0x60 on the first use and can carry the previous trade
+            // menu action when the room is used again).  Answer with 0x60;
+            // only the high nibble is checked by Red/Blue/Yellow.
             SetTx(0x60);
         }
         else if (byte == 0xFD)
@@ -1711,6 +1837,10 @@ void GbProtocol_Init(u8 room)
     TcClearConfirmOut();
     sReceivedOnce = FALSE;
     sPeerCancelPending = FALSE;
+    sIgnorePeerCancel = FALSE;
+    sCancelAckSeen = FALSE;
+    sPostCancelFrames = 0;
+    sWaitingAtSeat = FALSE;
     sLastPeerAction = 0xFF;
     sAcceptPending = FALSE;
     sPeerConfirmed = FALSE;
@@ -1820,6 +1950,12 @@ void GbProtocol_Update(void)
 
     sFrameCounter++;
 
+    // Both-cancel hold timed out without the partner's 0x00 acknowledge:
+    // go back to waiting for the next console use anyway.
+    if (sTradingState == TC_TRADE_POST_CANCEL
+     && ++sPostCancelFrames > GB_POST_CANCEL_RESET_FRAMES)
+        TcResetForNextExchange();
+
     // Hold the success byte for the rest of Crystal's receive/acknowledge
     // frames before the caller starts the next CheckLinkTimeout.
     if (sSuccessHoldFrames)
@@ -1926,9 +2062,9 @@ void GbProtocol_Update(void)
      && sState != GB_STATE_CONNECT && sState != GB_STATE_EXIT
      && sState != GB_STATE_ERROR && sState != GB_STATE_DONE)
     {
-        bool8 waitingForPlayer =
-            (sState == GB_STATE_GEN2 && sStartState == TC_START_WAI)
-         || sState == GB_STATE_GEN1_ROOM_WAIT;
+        bool8 waitingForPlayer = sWaitingAtSeat
+            && ((sState == GB_STATE_GEN2 && sStartState == TC_START_WAI)
+             || sState == GB_STATE_GEN1_ROOM_WAIT);
 
         if (waitingForPlayer)
         {
@@ -2052,7 +2188,8 @@ bool8 GbProtocol_IsExchangeStarted(void)
     if (sState == GB_STATE_GEN2
      && sStartState != TC_START_UNK
      && sStartState != TC_START_ENT
-     && sStartState != TC_START_WAI)
+     && sStartState != TC_START_WAI
+     && sTradingState != TC_TRADE_POST_CANCEL)
         return TRUE;
     return FALSE;
 }
@@ -2133,6 +2270,7 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sAcceptPending = FALSE;
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
+        sCancelAckSeen = FALSE;
         sSelectionOut = arg & 0xF;
         TcClearConfirmOut();
         sTradingState = TC_TRADE_HAVE_OFFER;
@@ -2156,6 +2294,8 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sLastPeerAction = 0xFF;
         sSynTransmitted = 0;
         sPeerCancelPending = FALSE;
+        sIgnorePeerCancel = FALSE;
+        sCancelAckSeen = FALSE;
         TcSetConfirmOut(ACCEPT_VALUE);
         sTradingState = TC_TRADE_HAVE_ACCEPT;
 
@@ -2177,6 +2317,8 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
         sPeerCancelPending = FALSE;
+        sIgnorePeerCancel = FALSE;
+        sCancelAckSeen = FALSE;
         TcSetConfirmOut(DECLINE_VALUE);
         sTradingState = TC_TRADE_HAVE_ACCEPT;
         break;
@@ -2192,6 +2334,7 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sAcceptPending = FALSE;
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
+        sCancelAckSeen = FALSE;
         TcClearConfirmOut();
         sTradingState = TC_TRADE_LOCAL_CANCEL;
         break;
@@ -2209,13 +2352,17 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
         sPeerCancelPending = FALSE;
+        sIgnorePeerCancel = TRUE;
+        sCancelAckSeen = FALSE;
         TcClearConfirmOut();
         sTradingState = TC_TRADE_NO_INFO;
         break;
 
     case LINKCMD_BOTH_CANCEL_TRADE:
-        // Both games chose cancel: this is the synchronized leave-room
-        // exchange.  Crystal also exits its trade menu on the same 0xF.
+        // Both games chose cancel: this is the synchronized trade-menu exit.
+        // Keep presenting the cancel byte until Crystal finishes its receive
+        // frames (its 0x00 acknowledge signals that), then reset for a fresh
+        // console exchange so the room can be used again without leaving.
         sReceivedOnce = FALSE;
         sLastPeerAction = 0xFF;
         sSynTransmitted = 0;
@@ -2223,10 +2370,18 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
         sPeerCancelPending = FALSE;
+        sIgnorePeerCancel = FALSE;
         TcClearConfirmOut();
-        sTradingState = TC_TRADE_NO_INFO;
-        BeginExit(base + CANCEL_VALUE);
-        break;
+        sPartyReady = FALSE;
+        if (sCancelAckSeen)
+        {
+            TcResetForNextExchange();
+            return;
+        }
+        sTradingState = TC_TRADE_POST_CANCEL;
+        sPostCancelFrames = 0;
+        sTxByte = base + CANCEL_VALUE;
+        return;
 
     case LINKCMD_START_TRADE:
         // The success nybble is prepared when the trade menu has stored the
@@ -2239,6 +2394,8 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
         sPeerCancelPending = FALSE;
+        sIgnorePeerCancel = FALSE;
+        sCancelAckSeen = FALSE;
         break;
 
     case LINKCMD_READY_FINISH_TRADE:
