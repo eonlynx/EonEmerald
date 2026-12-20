@@ -54,6 +54,7 @@ TEST("Time Capsule transition moves the attendant template for the return warp")
     attendant->x = 15;
     attendant->y = 5;
     attendant->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    attendant->script = Common_EventScript_TimeCapsuleAttendant;
     gSpecialVar_0x8007 = 5;
 
     VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
@@ -61,6 +62,20 @@ TEST("Time Capsule transition moves the attendant template for the return warp")
     EXPECT_EQ(attendant->x, 14);
     EXPECT_EQ(attendant->y, 5);
     EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_RIGHT);
+
+    // VAR_0x8007 is a temporary script variable and is lost on a power
+    // cycle/continue.  The transition must still find the attendant from her
+    // map template while VAR_CABLE_CLUB_STATE survived in the save.
+    attendant->x = 15;
+    attendant->y = 5;
+    attendant->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    gSpecialVar_0x8007 = 0;
+    RunScriptImmediately(TimeCapsule_EventScript_PositionAttendantOnTransition);
+    EXPECT_EQ(gSpecialVar_0x8007, 5);
+    EXPECT_EQ(attendant->x, 14);
+    EXPECT_EQ(attendant->y, 5);
+    EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_RIGHT);
+    gSpecialVar_0x8007 = 5;
 
     // The exit script restores the template so later map entries spawn her
     // back in front of the door.
@@ -84,10 +99,23 @@ TEST("Time Capsule transition moves the attendant template for the return warp")
     attendant->x = 15;
     attendant->y = 5;
     attendant->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    attendant->script = Common_EventScript_TimeCapsuleAttendant;
     gSpecialVar_0x8007 = 6;
 
     VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
     RunScriptImmediately(TimeCapsule_EventScript_PositionAttendantOnTransition);
+    EXPECT_EQ(attendant->x, 14);
+    EXPECT_EQ(attendant->y, 5);
+    EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_RIGHT);
+
+    // Same after a restart: resolve the extra-object map's localId (6) from
+    // the template when VAR_0x8007 was cleared.
+    attendant->x = 15;
+    attendant->y = 5;
+    attendant->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    gSpecialVar_0x8007 = 0;
+    RunScriptImmediately(TimeCapsule_EventScript_PositionAttendantOnTransition);
+    EXPECT_EQ(gSpecialVar_0x8007, 6);
     EXPECT_EQ(attendant->x, 14);
     EXPECT_EQ(attendant->y, 5);
     EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_RIGHT);

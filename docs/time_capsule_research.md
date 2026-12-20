@@ -1352,7 +1352,12 @@ And in `data/scripts/cable_club.inc`:
   `setobjectmovementtype` to place Teala's template at `(14, 5)` facing right
   before object events are spawned when `VAR_CABLE_CLUB_STATE` is
   `USING_TIME_CAPSULE_TRADE`, so she is already waiting there while the player
-  returns through the `(15, 4)` warp.
+  returns through the `(15, 4)` warp.  `VAR_0x8007` is a temporary script
+  variable and is lost on a power cycle/continue, while the saved
+  `VAR_CABLE_CLUB_STATE` survives; the transition, the OnWarp turn and the exit
+  script therefore refresh it from the map template through the
+  `TimeCapsule_GetAttendantLocalId` special so the attendant still moves after
+  continuing from a save made during a Time Capsule session.
 - `CableClub_OnWarp`: for `USING_TIME_CAPSULE_TRADE`, keep
   `TimeCapsule_EventScript_PositionAttendantOnReturn` as the active-object turn
   (matching `CableClub_EventScript_CheckTurnAttendant`). The battle state can
@@ -1371,9 +1376,11 @@ And in `data/scripts/cable_club.inc`:
    SIO, restore handlers);
 2. `setvar VAR_CABLE_CLUB_STATE, 0`;
 3. restore the player and Teala positions: the player returns through the new
-   warp at `(15, 4)`, faces Teala at `(14, 5)`, walks down to `(15, 6)` and
-   Teala walks right to `(15, 5)` and faces down. Do not touch the Direct Corner
-   barrier.
+   warp at `(15, 4)`, where `FieldCB_DefaultWarpExit` -> `Task_ExitDoor`
+   already steps the player down to `(15, 5)`; the script then faces Teala at
+   `(14, 5)`, walks down **once** with
+   `TimeCapsule_Movement_PlayerExitLinkRoom` to `(15, 6)` and Teala walks right
+   to `(15, 5)` and faces down. Do not touch the Direct Corner barrier.
 
 ### 6.3.1 Trade Center partner and follower
 

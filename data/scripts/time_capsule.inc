@@ -279,8 +279,9 @@ TimeCapsule_Movement_AttendantMoveLeftFaceRight:
 
 @ The link is over: the other game left the room or the player asked for it.
 @ The player returns through the new door warp at (15, 4), with the attendant
-@ already at (14, 5) facing right. The player walks back down to (15, 6) and
-@ the attendant returns to (15, 5) facing down.
+@ already at (14, 5) facing right. The door exit itself steps the player down
+@ to (15, 5); TimeCapsule_Movement_PlayerExitLinkRoom walks one more tile to
+@ (15, 6), and the attendant returns to (15, 5) facing down.
 TimeCapsule_EventScript_ExitLinkRoom::
 	lockall
 	call TimeCapsule_EventScript_PlayerExitTradeCenter
@@ -295,6 +296,7 @@ TimeCapsule_EventScript_ExitLinkRoom::
 @ door. The active object events are then spawned directly in that position.
 TimeCapsule_EventScript_PositionAttendantOnTransition::
 	goto_if_ne VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE, TimeCapsule_EventScript_AttendantTransitionDone
+	specialvar VAR_0x8007, TimeCapsule_GetAttendantLocalId
 	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_AttendantTransitionDone
 	setobjectxyperm VAR_0x8007, 14, 5
 	setobjectmovementtype VAR_0x8007, MOVEMENT_TYPE_FACE_RIGHT
@@ -304,6 +306,7 @@ TimeCapsule_EventScript_AttendantTransitionDone::
 @ Keep the OnWarp turn as well (like CableClub_EventScript_CheckTurnAttendant),
 @ so a fresh object event also faces the player while they step out.
 TimeCapsule_EventScript_PositionAttendantOnReturn::
+	specialvar VAR_0x8007, TimeCapsule_GetAttendantLocalId
 	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_AttendantPositioned
 	setobjectxy VAR_0x8007, 14, 5
 	turnobject VAR_0x8007, DIR_EAST
@@ -313,6 +316,7 @@ TimeCapsule_EventScript_AttendantPositioned::
 TimeCapsule_EventScript_PlayerExitTradeCenter::
 	special TimeCapsule_CloseLink
 	setvar VAR_CABLE_CLUB_STATE, 0
+	specialvar VAR_0x8007, TimeCapsule_GetAttendantLocalId
 	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_PlayerExitLinkRoom
 	applymovement LOCALID_PLAYER, Movement_PlayerFaceAttendantLeft
 	waitmovement 0
@@ -322,7 +326,7 @@ TimeCapsule_EventScript_PlayerExitTradeCenter::
 	delay 60
 	message CableClub_Text_HopeToSeeYouAgain
 	waitmessage
-	applymovement LOCALID_PLAYER, Movement_PlayerExitLinkRoom
+	applymovement LOCALID_PLAYER, TimeCapsule_Movement_PlayerExitLinkRoom
 	waitmovement 0
 	applymovement VAR_0x8007, TimeCapsule_Movement_AttendantReturn
 	waitmovement 0
@@ -343,9 +347,17 @@ TimeCapsule_Movement_AttendantReturn:
 	face_down
 	step_end
 
+@ FieldCB_DefaultWarpExit already steps the player down from the door warp at
+@ (15, 4) to (15, 5).  One more step leaves them at (15, 6), directly below
+@ the attendant back at (15, 5); the vanilla two-step movement would end at
+@ (15, 7).
+TimeCapsule_Movement_PlayerExitLinkRoom:
+	walk_down
+	step_end
+
 TimeCapsule_EventScript_PlayerExitLinkRoom::
 	message CableClub_Text_HopeToSeeYouAgain
 	waitmessage
-	applymovement LOCALID_PLAYER, Movement_PlayerExitLinkRoom
+	applymovement LOCALID_PLAYER, TimeCapsule_Movement_PlayerExitLinkRoom
 	waitmovement 0
 	return

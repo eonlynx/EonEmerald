@@ -143,6 +143,30 @@ static void RemoveTradePartner(void)
                                       gSaveBlock1Ptr->location.mapGroup);
 }
 
+// Returns the localId of the Time Capsule attendant in the current map's
+// object event templates.  VAR_0x8007 is a temporary script variable and is
+// not stored in the save file: if the game is saved during a Time Capsule
+// session and continued after a power cycle, VAR_CABLE_CLUB_STATE is still
+// USING_TIME_CAPSULE_TRADE but VAR_0x8007 is 0.  Resolving the localId from
+// the map template lets the attendant still step aside and return on exit.
+u16 TimeCapsule_GetAttendantLocalId(void)
+{
+    u32 i;
+    struct ObjectEventTemplate *templates = gSaveBlock1Ptr->objectEventTemplates;
+
+    if (gMapHeader.events != NULL)
+    {
+        for (i = 0; i < gMapHeader.events->objectEventCount; i++)
+        {
+            if (templates[i].script == Common_EventScript_TimeCapsuleAttendant)
+                return templates[i].localId;
+        }
+    }
+    // Keep a previously resolved id when the map has no Time Capsule
+    // attendant (also preserves the behaviour of existing tests).
+    return gSpecialVar_0x8007;
+}
+
 static EWRAM_DATA bool8 sPeerExitTriggered;
 
 // Starts the Cable Club "Terminating link..." escort-out script when the GB

@@ -674,6 +674,7 @@ extern const u8 EventScript_TerminateLink[];
 extern const u8 TimeCapsule_EventScript_ConfirmLeaveLinkRoom[];
 extern const u8 TimeCapsule_EventScript_ConfirmLeaveRoom[];
 extern const u8 TimeCapsule_EventScript_TerminateLink[];
+extern const u8 Common_EventScript_TimeCapsuleAttendant[];
 extern const u8 TimeCapsule_EventScript_PositionAttendantOnTransition[];
 extern const u8 TimeCapsule_EventScript_RestoreAttendantTemplate[];
 extern const u8 TradeCenter_OnTransition[];
