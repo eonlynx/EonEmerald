@@ -93,12 +93,30 @@ TEST("Time Capsule transition moves the attendant template for the return warp")
     memcpy(templates, savedTemplates, sizeof(savedTemplates));
 }
 
-TEST("Trade Center hides the follower for Cable Club and Time Capsule")
+TEST("Trade Center hides follower and gates the Time Capsule partner")
 {
+    u16 savedState = VarGet(VAR_CABLE_CLUB_STATE);
+
+    // A normal Cable Club trade must not spawn the Time Capsule partner at
+    // all, so its chair tile is free.
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TRADE_CENTER);
     FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
+    FlagClear(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER);
     RunScriptImmediately(TradeCenter_OnTransition);
     EXPECT(FlagGet(FLAG_TEMP_HIDE_FOLLOWER));
+    EXPECT(FlagGet(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER));
+
+    // A Time Capsule session spawns it and still hides the follower.
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
     FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
+    FlagSet(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER);
+    RunScriptImmediately(TradeCenter_OnTransition);
+    EXPECT(FlagGet(FLAG_TEMP_HIDE_FOLLOWER));
+    EXPECT(!FlagGet(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER));
+
+    VarSet(VAR_CABLE_CLUB_STATE, savedState);
+    FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
+    FlagClear(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER);
 }
 
 TEST("Script_HasNoEffect variables")

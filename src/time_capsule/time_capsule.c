@@ -129,10 +129,10 @@ void TimeCapsule_PollBlocked(void)
 
 // The friend of the other game leaves the trade room together with the
 // player.  It is an object event of the trade center map (see
-// data/maps/TradeCenter), which the map's warp script removes unless a
-// Time Capsule session is running.  Only touch it while actually in the trade
-// center: localId 2 exists in other maps too (for example the Wireless Club
-// attendant in Pokemon Center 2F).
+// data/maps/TradeCenter), whose template is hidden through its visibility
+// flag outside Time Capsule sessions.  Only touch it while actually in the
+// trade center: localId 2 exists in other maps too (for example the Wireless
+// Club attendant in Pokemon Center 2F).
 static void RemoveTradePartner(void)
 {
     if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_TRADE_CENTER)
