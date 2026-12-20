@@ -293,6 +293,21 @@ TimeCapsule_EventScript_ExitLinkRoom::
 	releaseall
 	end
 
+@ Runs from CableClub_OnTransition, before the map's object events are spawned.
+@ Just like Trainer Hill's OnTransition places the receptionist for the warp
+@ the player is returning from, the Time Capsule attendant's template has to be
+@ moved to (14, 5) facing right while the player returns through the (15, 4)
+@ door. The active object events are then spawned directly in that position.
+TimeCapsule_EventScript_PositionAttendantOnTransition::
+	goto_if_ne VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE, TimeCapsule_EventScript_AttendantTransitionDone
+	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_AttendantTransitionDone
+	setobjectxyperm VAR_0x8007, 14, 5
+	setobjectmovementtype VAR_0x8007, MOVEMENT_TYPE_FACE_RIGHT
+TimeCapsule_EventScript_AttendantTransitionDone::
+	end
+
+@ Keep the OnWarp turn as well (like CableClub_EventScript_CheckTurnAttendant),
+@ so a fresh object event also faces the player while they step out.
 TimeCapsule_EventScript_PositionAttendantOnReturn::
 	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_AttendantPositioned
 	setobjectxy VAR_0x8007, 14, 5
@@ -316,6 +331,16 @@ TimeCapsule_EventScript_PlayerExitTradeCenter::
 	waitmovement 0
 	applymovement VAR_0x8007, TimeCapsule_Movement_AttendantReturn
 	waitmovement 0
+	call TimeCapsule_EventScript_RestoreAttendantTemplate
+	return
+
+@ The transition temporarily moved the template; restore her usual place in
+@ front of the door so the next map entrance spawns her at (15, 5) facing down.
+TimeCapsule_EventScript_RestoreAttendantTemplate::
+	goto_if_eq VAR_0x8007, 0, TimeCapsule_EventScript_AttendantTemplateRestored
+	setobjectxyperm VAR_0x8007, 15, 5
+	setobjectmovementtype VAR_0x8007, MOVEMENT_TYPE_FACE_DOWN
+TimeCapsule_EventScript_AttendantTemplateRestored::
 	return
 
 TimeCapsule_Movement_AttendantReturn:

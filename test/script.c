@@ -1,10 +1,15 @@
 #include "global.h"
+#include "event_data.h"
+#include "event_scripts.h"
 #include "test/test.h"
 #include "test/overworld_script.h"
 #include "script.h"
+#include "constants/cable_club.h"
 #include "constants/decorations.h"
+#include "constants/event_object_movement.h"
 #include "constants/field_move.h"
 #include "constants/moves.h"
+#include "constants/vars.h"
 
 TEST("Script_HasNoEffect control flow")
 {
@@ -26,6 +31,65 @@ TEST("Script_HasNoEffect control flow")
         return;
     );
     EXPECT(Script_HasNoEffect(script));
+}
+
+TEST("Time Capsule transition moves the attendant template for the return warp")
+{
+    static struct ObjectEventTemplate savedTemplates[OBJECT_EVENT_TEMPLATES_COUNT];
+    struct ObjectEventTemplate *templates = gSaveBlock1Ptr->objectEventTemplates;
+    struct ObjectEventTemplate *attendant = &templates[4];
+    u16 savedState = VarGet(VAR_CABLE_CLUB_STATE);
+    u16 savedLocalId = gSpecialVar_0x8007;
+
+    // Give the test a clean template list with the Time Capsule attendant at
+    // localId 5, as in most Pokemon Center 2F maps.
+    memcpy(savedTemplates, templates, sizeof(savedTemplates));
+    memset(templates, 0, sizeof(gSaveBlock1Ptr->objectEventTemplates));
+    attendant->localId = 5;
+    attendant->x = 15;
+    attendant->y = 5;
+    attendant->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    gSpecialVar_0x8007 = 5;
+
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
+    RunScriptImmediately(TimeCapsule_EventScript_PositionAttendantOnTransition);
+    EXPECT_EQ(attendant->x, 14);
+    EXPECT_EQ(attendant->y, 5);
+    EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_RIGHT);
+
+    // The exit script restores the template so later map entries spawn her
+    // back in front of the door.
+    RunScriptImmediately(TimeCapsule_EventScript_RestoreAttendantTemplate);
+    EXPECT_EQ(attendant->x, 15);
+    EXPECT_EQ(attendant->y, 5);
+    EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_DOWN);
+
+    // Normal map transitions must leave the template alone.
+    VarSet(VAR_CABLE_CLUB_STATE, 0);
+    RunScriptImmediately(TimeCapsule_EventScript_PositionAttendantOnTransition);
+    EXPECT_EQ(attendant->x, 15);
+    EXPECT_EQ(attendant->y, 5);
+    EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_DOWN);
+
+    // Mauville and Mossdeep have an extra object event before the attendant,
+    // so the transition must resolve VAR_0x8007 instead of assuming localId 5.
+    memset(templates, 0, sizeof(gSaveBlock1Ptr->objectEventTemplates));
+    attendant = &templates[5];
+    attendant->localId = 6;
+    attendant->x = 15;
+    attendant->y = 5;
+    attendant->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    gSpecialVar_0x8007 = 6;
+
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
+    RunScriptImmediately(TimeCapsule_EventScript_PositionAttendantOnTransition);
+    EXPECT_EQ(attendant->x, 14);
+    EXPECT_EQ(attendant->y, 5);
+    EXPECT_EQ(attendant->movementType, MOVEMENT_TYPE_FACE_RIGHT);
+
+    VarSet(VAR_CABLE_CLUB_STATE, savedState);
+    gSpecialVar_0x8007 = savedLocalId;
+    memcpy(templates, savedTemplates, sizeof(savedTemplates));
 }
 
 TEST("Script_HasNoEffect variables")

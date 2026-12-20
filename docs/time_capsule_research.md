@@ -1308,11 +1308,17 @@ Add to `include/constants/cable_club.h`:
 
 And in `data/scripts/cable_club.inc`:
 
-- `CableClub_OnWarp`: for `USING_TIME_CAPSULE_TRADE`, use
-  `TimeCapsule_EventScript_PositionAttendantOnReturn`. It runs on return from the
-  trade room, moves Teala to `(14, 5)` with `setobjectxy` and turns her east so
-  she does not block the return warp at `(15, 4)`. The battle state can mirror
-  this when battles are enabled.
+- `CableClub_OnTransition`: call
+  `TimeCapsule_EventScript_PositionAttendantOnTransition`. Following the same
+  pattern as `TrainerHill_Entrance_OnTransition`, it uses `setobjectxyperm` and
+  `setobjectmovementtype` to place Teala's template at `(14, 5)` facing right
+  before object events are spawned when `VAR_CABLE_CLUB_STATE` is
+  `USING_TIME_CAPSULE_TRADE`, so she is already waiting there while the player
+  returns through the `(15, 4)` warp.
+- `CableClub_OnWarp`: for `USING_TIME_CAPSULE_TRADE`, keep
+  `TimeCapsule_EventScript_PositionAttendantOnReturn` as the active-object turn
+  (matching `CableClub_EventScript_CheckTurnAttendant`). The battle state can
+  mirror this when battles are enabled.
 - `CableClub_OnLoad`: do **not** open the Direct Corner barrier for Time
   Capsule. The new `(15, 4)` door is independent of the `(9, 2)`/`(9, 3)`
   Direct Corner barrier, which stays reserved for the old `(9, 1)` warp.

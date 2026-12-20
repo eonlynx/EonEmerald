@@ -1,5 +1,6 @@
 CableClub_OnTransition:
 	call CableClub_EventScript_HideOrShowMysteryGiftMan
+	call TimeCapsule_EventScript_PositionAttendantOnTransition
 	end
 
 CableClub_EventScript_HideOrShowMysteryGiftMan::
