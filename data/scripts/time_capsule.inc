@@ -58,24 +58,7 @@ TimeCapsule_EventScript_SaveAndConnect::
 	special TimeCapsule_TryConnect
 	closemessage
 	switch VAR_RESULT
-	case TIME_CAPSULE_LINK_ESTABLISHED, TimeCapsule_EventScript_Confirm
-	case TIME_CAPSULE_ERR_CANCELLED, TimeCapsule_EventScript_Abort
-	case TIME_CAPSULE_ERR_NO_LINK, TimeCapsule_EventScript_NoLink
-	case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
-	case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
-	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_PreflightBadSpecies
-	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
-	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
-	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
-	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_PreflightBadEgg
-	case TIME_CAPSULE_ERR_SHINY, TimeCapsule_EventScript_PreflightBadShiny
-	goto TimeCapsule_EventScript_Abort
-	end
-
-TimeCapsule_EventScript_Confirm::
-	special TimeCapsule_Confirm
-	switch VAR_RESULT
-	case TIME_CAPSULE_CONFIRMED, TimeCapsule_EventScript_EnterRoom
+	case TIME_CAPSULE_LINK_ESTABLISHED, TimeCapsule_EventScript_EnterRoom
 	case TIME_CAPSULE_ERR_CANCELLED, TimeCapsule_EventScript_Abort
 	case TIME_CAPSULE_ERR_NO_LINK, TimeCapsule_EventScript_NoLink
 	case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
@@ -129,6 +112,18 @@ TimeCapsule_EventScript_ConfirmLeaveLinkRoom::
 	goto_if_eq VAR_RESULT, YES, TimeCapsule_EventScript_TerminateLink
 	erasebox 0, 0, 29, 19
 	goto TimeCapsule_EventScript_AwaitLinkup
+	end
+
+@ The player tried to walk out through the south arrow warp of the trade
+@ room.  Exactly like the vanilla Cable Club, ask for confirmation first; on
+@ YES the termination message is shown and the room is exited even when the
+@ other game cannot be notified (Gen I/II has no leave-room notification).
+TimeCapsule_EventScript_ConfirmLeaveRoom::
+	lock
+	msgbox Text_TerminateLinkConfirmation, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, YES, TimeCapsule_EventScript_TerminateLink
+	erasebox 0, 0, 29, 19
+	release
 	end
 
 @ The link is terminated: the other game left the room or the player asked

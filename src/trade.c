@@ -334,6 +334,7 @@ static void Task_AnimateWirelessSignal(u8);
 static void Task_OpenCenterWhiteColumn(u8);
 static void Task_CloseCenterWhiteColumn(u8);
 static void CB2_SaveAndEndWirelessTrade(void);
+static void ExitTimeCapsuleTradeMenuToTerminateLink(void);
 
 #include "data/trade.h"
 
@@ -575,6 +576,14 @@ static void CB2_CreateTradeMenu(void)
         }
         break;
     case 6:
+        if (gTimeCapsuleActive
+         && (GbProtocol_PeerLeft() || GbProtocol_IsError() || GbProtocol_IsFinished()))
+        {
+            // The GB game left / stopped answering while we were waiting on
+            // the "Communication standby" screen.  Do not freeze there.
+            ExitTimeCapsuleTradeMenuToTerminateLink();
+            return;
+        }
         if (BufferTradeParties())
         {
             TC_LOGI("MENU parties ready player=%u partner=%u", gPartiesCount[B_TRAINER_PLAYER], gPartiesCount[B_TRAINER_OPPONENT_A]);
@@ -1442,22 +1451,22 @@ static void CB1_UpdateLink(void)
     {
         GbTrade_Update();
 
-        // The other game left the trade room (or the player asked it to
-        // leave): the Gen I/II exit byte is being exchanged, so the trade
-        // menu has to be closed.
-        if (GbProtocol_IsExiting() || GbProtocol_PeerLeft())
+        // The other game left the trade room or stopped answering, or the
+        // both-cancel / exit exchange already started.  Trigger the exit
+        // transition once: re-assigning CB_INIT_EXIT_CANCELED_TRADE on every
+        // frame would keep overriding CB_EXIT_CANCELED_TRADE after the fade
+        // and leave the trade menu frozen.
+        if (GbProtocol_IsExiting() || GbProtocol_PeerLeft()
+         || GbProtocol_IsError() || GbProtocol_IsFinished())
         {
-            TC_LOGI("MENU exit trigger exiting=%u peerleft=%u", GbProtocol_IsExiting(), GbProtocol_PeerLeft());
-            sTradeMenu->callbackId = CB_INIT_EXIT_CANCELED_TRADE;
-            return;
-        }
-
-        // The link died (cable pulled / GB powered off) or the exit already
-        // completed.  Do not leave the menu waiting forever on "standby".
-        if (GbProtocol_IsError() || GbProtocol_IsFinished())
-        {
-            TC_LOGI("MENU error/finish trigger err=%u fin=%u res=%u", GbProtocol_IsError(), GbProtocol_IsFinished(), GbProtocol_GetResult());
-            sTradeMenu->callbackId = CB_INIT_EXIT_CANCELED_TRADE;
+            if (sTradeMenu->callbackId != CB_INIT_EXIT_CANCELED_TRADE
+             && sTradeMenu->callbackId != CB_EXIT_CANCELED_TRADE)
+            {
+                TC_LOGI("MENU exit trigger exiting=%u peerleft=%u err=%u fin=%u res=%u",
+                        GbProtocol_IsExiting(), GbProtocol_PeerLeft(),
+                        GbProtocol_IsError(), GbProtocol_IsFinished(), GbProtocol_GetResult());
+                sTradeMenu->callbackId = CB_INIT_EXIT_CANCELED_TRADE;
+            }
             return;
         }
 
@@ -1866,31 +1875,36 @@ static void CB_InitExitCanceledTrade(void)
     }
 }
 
+static void ExitTimeCapsuleTradeMenuToTerminateLink(void)
+{
+    TC_LOGI("MENU exit canceled trade");
+    // The link is terminated: the other game left the room, stopped
+    // answering, or both players canceled.  The other game is told with the
+    // Gen I/II exit byte when it is still there and the player is escorted
+    // out of the room, like the vanilla Cable Club does.
+    GbTrade_RequestExit();
+    // CB1_UpdateLink is the trade-menu link pump, not the overworld pump.
+    // Leaving it installed after sTradeMenu is freed both dereferences the
+    // freed menu and drives the normal GBA Cable Club link state machine,
+    // which can raise CB2_LinkError instead of returning to the room.
+    ClearLinkCallback_2();
+    gMain.callback1 = NULL;
+    Free(sMenuTextTileBuffer);
+    sMenuTextTileBuffer = NULL;
+    Free(sTradeMenu);
+    sTradeMenu = NULL;
+    FreeAllWindowBuffers();
+    gMain.state = 0;
+    SetMainCallback2(CB2_ReturnToField);
+    SetMainCallback1(CB1_Overworld);
+    ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
+}
+
 static void CB_ExitCanceledTrade(void)
 {
     if (gTimeCapsuleActive)
     {
-        TC_LOGI("MENU exit canceled trade");
-        // The link is terminated: the other game left the room or the player
-        // asked for it.  The other game is told with the Gen I/II exit byte
-        // and the player is escorted out of the room, like the vanilla Cable
-        // Club does.
-        GbTrade_RequestExit();
-        // CB1_UpdateLink is the trade-menu link pump, not the overworld pump.
-        // Leaving it installed after sTradeMenu is freed both dereferences the
-        // freed menu and drives the normal GBA Cable Club link state machine,
-        // which can raise CB2_LinkError instead of returning to the room.
-        ClearLinkCallback_2();
-        gMain.callback1 = NULL;
-        Free(sMenuTextTileBuffer);
-        sMenuTextTileBuffer = NULL;
-        Free(sTradeMenu);
-        sTradeMenu = NULL;
-        FreeAllWindowBuffers();
-        gMain.state = 0;
-        SetMainCallback2(CB2_ReturnToField);
-        SetMainCallback1(CB1_Overworld);
-        ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
+        ExitTimeCapsuleTradeMenuToTerminateLink();
         return;
     }
 

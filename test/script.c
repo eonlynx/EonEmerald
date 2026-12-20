@@ -1,6 +1,7 @@
 #include "global.h"
 #include "event_data.h"
 #include "event_scripts.h"
+#include "overworld.h"
 #include "test/test.h"
 #include "test/overworld_script.h"
 #include "script.h"
@@ -9,6 +10,9 @@
 #include "constants/event_object_movement.h"
 #include "constants/field_move.h"
 #include "constants/flags.h"
+#include "constants/map_groups.h"
+#include "constants/maps.h"
+#include "constants/metatile_behaviors.h"
 #include "constants/moves.h"
 #include "constants/vars.h"
 
@@ -117,6 +121,35 @@ TEST("Trade Center hides follower and gates the Time Capsule partner")
     VarSet(VAR_CABLE_CLUB_STATE, savedState);
     FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
     FlagClear(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER);
+}
+
+TEST("Time Capsule south exit uses the Cable Club leave confirmation")
+{
+    struct WarpData savedLocation = gSaveBlock1Ptr->location;
+    u16 savedState = VarGet(VAR_CABLE_CLUB_STATE);
+
+    // The south arrow of the Trade Center in a Time Capsule session must be
+    // routed through the confirmation script instead of a direct warp.
+    gSaveBlock1Ptr->location.mapGroup = MAP_GROUP(MAP_TRADE_CENTER);
+    gSaveBlock1Ptr->location.mapNum = MAP_NUM(MAP_TRADE_CENTER);
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
+    EXPECT(Overworld_IsTimeCapsuleSouthExit(MB_SOUTH_ARROW_WARP, DIR_SOUTH));
+    EXPECT(!Overworld_IsTimeCapsuleSouthExit(MB_SOUTH_ARROW_WARP, DIR_NORTH));
+    EXPECT(!Overworld_IsTimeCapsuleSouthExit(MB_NORMAL, DIR_SOUTH));
+
+    // Normal Cable Club Trade Center link rooms keep their usual link-player
+    // south-exit handling (this predicate is only for the Time Capsule).
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TRADE_CENTER);
+    EXPECT(!Overworld_IsTimeCapsuleSouthExit(MB_SOUTH_ARROW_WARP, DIR_SOUTH));
+
+    // Another map is never intercepted.
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
+    gSaveBlock1Ptr->location.mapGroup = MAP_GROUP(MAP_LILYCOVE_CITY_POKEMON_CENTER_2F);
+    gSaveBlock1Ptr->location.mapNum = MAP_NUM(MAP_LILYCOVE_CITY_POKEMON_CENTER_2F);
+    EXPECT(!Overworld_IsTimeCapsuleSouthExit(MB_SOUTH_ARROW_WARP, DIR_SOUTH));
+
+    gSaveBlock1Ptr->location = savedLocation;
+    VarSet(VAR_CABLE_CLUB_STATE, savedState);
 }
 
 TEST("Script_HasNoEffect variables")

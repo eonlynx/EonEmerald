@@ -15,7 +15,6 @@ extern bool8 gTimeCapsuleActive;
 extern u8 gTimeCapsuleGeneration;
 extern u8 gTimeCapsuleRoom;
 
-void TimeCapsule_Confirm(void);
 void TimeCapsule_TryConnect(void);
 void TimeCapsule_StartExchange(void);
 void TimeCapsule_CloseLink(void);

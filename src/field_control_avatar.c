@@ -227,6 +227,13 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     }
     if (input->heldDirection && input->dpadDirection == playerDirection)
     {
+        if (Overworld_IsTimeCapsuleSouthExit(metatileBehavior, playerDirection) == TRUE)
+        {
+            PlaySE(SE_WIN_OPEN);
+            ScriptContext_SetupScript(TimeCapsule_EventScript_ConfirmLeaveRoom);
+            LockPlayerFieldControls();
+            return TRUE;
+        }
         if (TryArrowWarp(&position, metatileBehavior, playerDirection) == TRUE)
             return TRUE;
     }

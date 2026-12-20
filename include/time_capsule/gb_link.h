@@ -34,6 +34,12 @@ bool8 GbLink_Poll(u8 *rx);
 // real 8192 bps byte time (14 scanlines), like `timed_wait_master`.
 void GbLink_WaitLines(u16 lines);
 
+// Samples the mGBA bridge's SI arming line for up to `lines` scanlines.
+// Returns TRUE as soon as the GB has a byte armed for the next external-clock
+// transfer.  Used only as a liveness probe while the session is waiting for
+// the GB player (the normal transfer path clocks every slot without waiting).
+bool8 GbLink_ProbePeerReady(u16 lines);
+
 #if TIME_CAPSULE_DEBUG_LOG
 void GbLink_LogDebug(void);
 #endif

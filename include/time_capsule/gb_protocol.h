@@ -12,6 +12,7 @@ void GbProtocol_Shutdown(void);
 
 bool8 GbProtocol_IsActive(void);
 bool8 GbProtocol_IsReady(void);       // handshake + party exchange complete
+bool8 GbProtocol_IsExchangeStarted(void); // the GB started the trade-menu exchange
 bool8 GbProtocol_IsLinkEstablished(void); // generation + room selected
 bool8 GbProtocol_IsError(void);
 bool8 GbProtocol_IsFinished(void);    // clean exit complete

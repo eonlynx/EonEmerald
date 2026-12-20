@@ -75,7 +75,6 @@ u32 gTcLogFrame;
 #define tState data[0]
 #define tTimer data[1]
 
-static void Task_TimeCapsuleConfirm(u8 taskId);
 static void Task_TimeCapsuleConnect(u8 taskId);
 static void Task_TimeCapsuleExchange(u8 taskId);
 static void Task_TimeCapsuleClose(u8 taskId);
@@ -177,8 +176,7 @@ static void FinishSession(u8 taskId, u8 result)
         return;
     }
 
-    if (result != TIME_CAPSULE_OK && result != TIME_CAPSULE_LINK_ESTABLISHED
-     && result != TIME_CAPSULE_CONFIRMED)
+    if (result != TIME_CAPSULE_OK && result != TIME_CAPSULE_LINK_ESTABLISHED)
     {
         GbProtocol_Shutdown();
         gTimeCapsuleActive = FALSE;
@@ -204,14 +202,6 @@ static bool8 ProtocolFailed(u8 *result)
         return TRUE;
     }
     return FALSE;
-}
-
-void TimeCapsule_Confirm(void)
-{
-    u8 taskId = CreateTask(Task_TimeCapsuleConfirm, 80);
-
-    gTasks[taskId].tState = 0;
-    gTasks[taskId].tTimer = 0;
 }
 
 // The player cancels the link: the other game has to be told before the cable
@@ -242,91 +232,6 @@ static bool8 WaitForLinkExit(u8 taskId)
     }
 
     return FALSE;
-}
-
-static void Task_TimeCapsuleConfirm(u8 taskId)
-{
-    s16 *data = gTasks[taskId].data;
-    u8 result;
-
-    if (tState == TIME_CAPSULE_STATE_EXITING)
-    {
-        if (WaitForLinkExit(taskId))
-            FinishSession(taskId, TIME_CAPSULE_ERR_CANCELLED);
-        return;
-    }
-
-    // The GB is answered by TimeCapsule_UpdateLink() while the player reads
-    // the prompts; this task only drives the message box and the input.
-    if (ProtocolFailed(&result))
-    {
-        if (IsPartyRejectError(result))
-        {
-            gTimeCapsuleGeneration = GbProtocol_GetGeneration();
-            FillPartyRejectMessage(gTimeCapsuleGeneration);
-        }
-        HideFieldMessageBox();
-        FinishSession(taskId, result);
-        return;
-    }
-
-    switch (tState)
-    {
-    case 0:
-        TC_LOGI("CONFIRM prompt ready-players");
-        ShowFieldAutoScrollMessage(gText_ConfirmLinkWhenPlayersReady);
-        tTimer = 0;
-        tState++;
-        break;
-    case 1:
-        if (++tTimer > 30)
-        {
-            TC_LOGI("CONFIRM prompt1 wait done");
-            tState++;
-        }
-        break;
-    case 2:
-        if (JOY_NEW(A_BUTTON))
-        {
-            TC_LOGI("CONFIRM A -> prompt2");
-            PlaySE(SE_SELECT);
-            HideFieldMessageBox();
-            // You + the other game = 2 players.
-            ConvertIntToDecimalStringN(gStringVar1, 2, STR_CONV_MODE_LEFT_ALIGN, 1);
-            ShowFieldAutoScrollMessage(gText_ConfirmStartLinkWithXPlayers);
-            tTimer = 0;
-            tState++;
-        }
-        else if (JOY_NEW(B_BUTTON))
-        {
-            TC_LOGI("CONFIRM B cancel");
-            HideFieldMessageBox();
-            RequestLinkExit(taskId);
-        }
-        break;
-    case 3:
-        if (++tTimer > 30)
-        {
-            TC_LOGI("CONFIRM prompt2 wait done");
-            tState++;
-        }
-        break;
-    case 4:
-        if (JOY_NEW(A_BUTTON))
-        {
-            TC_LOGI("CONFIRM accepted");
-            PlaySE(SE_SELECT);
-            HideFieldMessageBox();
-            FinishSession(taskId, TIME_CAPSULE_CONFIRMED);
-        }
-        else if (JOY_NEW(B_BUTTON))
-        {
-            TC_LOGI("CONFIRM B cancel");
-            HideFieldMessageBox();
-            RequestLinkExit(taskId);
-        }
-        break;
-    }
 }
 
 void TimeCapsule_TryConnect(void)
@@ -431,15 +336,45 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         // The vanilla Cable Club shows "PLEASE WAIT FOR LINK..." while the
         // player takes a seat and waits for the other player.
         ShowFieldMessage(gText_PleaseWaitForLink);
-        FacePlayerAtTradeConsole(data[2]);
         tState = 1;
     }
 
-    if (GbProtocol_IsReady())
+    if (tState == 1)
     {
+        // The chair trigger runs while the step onto the tile may still be
+        // active, and PlayerFaceDirection ignores a held movement.  Turn the
+        // sprite toward the console once the walk animation has finished,
+        // exactly like the vanilla Cable Club's forced chair facing.
+        if (!ObjectEventIsMovementOverridden(&gObjectEvents[gPlayerAvatar.objectEventId]))
+        {
+            FacePlayerAtTradeConsole(data[2]);
+            tState = 2;
+        }
+    }
+
+    if (GbProtocol_PeerLeft())
+    {
+        // The other game left the trade room (or stopped answering): the
+        // player is escorted out of the room, like the vanilla Cable Club
+        // does when the link is terminated.
+        TC_LOGI("EXCHANGE peer left");
+        HideFieldMessageBox();
+        DestroyTask(taskId);
+        ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
+        return;
+    }
+
+    if (tState >= 2
+     && (GbProtocol_IsReady() || GbProtocol_IsExchangeStarted()))
+    {
+        // As soon as the GB starts the trade-menu exchange, leave the field
+        // "Please wait / B cancel" message and open the trade menu, which
+        // shows its own "Communication standby. Please wait." screen while
+        // the party block finishes streaming.
         HideFieldMessageBox();
         gTimeCapsuleGeneration = GbProtocol_GetGeneration();
-        TC_LOGI("EXCHANGE ready gen=%u", gTimeCapsuleGeneration);
+        TC_LOGI("EXCHANGE start gen=%u ready=%u started=%u", gTimeCapsuleGeneration,
+                GbProtocol_IsReady(), GbProtocol_IsExchangeStarted());
         FinishSession(taskId, TIME_CAPSULE_OK);
         return;
     }
@@ -453,18 +388,6 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         }
         HideFieldMessageBox();
         FinishSession(taskId, result);
-        return;
-    }
-
-    if (GbProtocol_PeerLeft())
-    {
-        // The other game left the trade room: the player is escorted out of
-        // the room, like the vanilla Cable Club does when the link is
-        // terminated.
-        TC_LOGI("EXCHANGE peer left");
-        HideFieldMessageBox();
-        DestroyTask(taskId);
-        ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
         return;
     }
 

@@ -48,7 +48,6 @@ gSpecials::
 	def_special TryBattleLinkup, waitstate=1
 	def_special TryTradeLinkup, waitstate=1
 	def_special TryRecordMixLinkup, waitstate=1
-	def_special TimeCapsule_Confirm, waitstate=1
 	def_special TimeCapsule_TryConnect, waitstate=1
 	def_special TimeCapsule_StartExchange, waitstate=1
 	def_special TimeCapsule_CloseLink, waitstate=1

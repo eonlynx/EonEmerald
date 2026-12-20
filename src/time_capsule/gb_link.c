@@ -117,6 +117,29 @@ void GbLink_WaitLines(u16 lines)
         ;
 }
 
+// Normal-mode SI (SIOCNT bit 2) is driven by the other side: it is low while
+// the GB has a byte armed in SB.  Writing SIOCNT (without START) makes the
+// mGBA bridge refresh the bit.  This probe is only used to notice that a GB
+// game left the trade room, so it is polled for one short window per frame
+// instead of gating every transfer.
+bool8 GbLink_ProbePeerReady(u16 lines)
+{
+    u16 start = REG_VCOUNT;
+
+    if (!sActive || sPending)
+        return FALSE;
+
+    do
+    {
+        REG_SIOCNT = REG_SIOCNT & ~SIO_START;
+
+        if (!(REG_SIOCNT & 0x0004))
+            return TRUE;
+    } while ((u16)(REG_VCOUNT - start) < lines);
+
+    return FALSE;
+}
+
 #if TIME_CAPSULE_DEBUG_LOG
 void GbLink_LogDebug(void)
 {

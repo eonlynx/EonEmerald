@@ -188,6 +188,7 @@ u16 SetLinkWaitingForScript(void);
 u16 QueueExitLinkRoomKey(void);
 u16 SetStartedCableClubActivity(void);
 bool32 Overworld_IsRecvQueueAtMax(void);
+bool32 Overworld_IsTimeCapsuleSouthExit(u16 metatileBehavior, enum Direction direction);
 bool32 Overworld_RecvKeysFromLinkIsRunning(void);
 bool32 Overworld_SendKeysToLinkIsRunning(void);
 bool32 IsSendingKeysOverCable(void);

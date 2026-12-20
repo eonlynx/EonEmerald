@@ -79,6 +79,7 @@
 #include "vs_seeker.h"
 #include "frontier_util.h"
 #include "constants/abilities.h"
+#include "constants/cable_club.h"
 #include "constants/event_object_movement.h"
 #include "constants/event_objects.h"
 #include "constants/layouts.h"
@@ -3471,6 +3472,22 @@ static bool32 PlayerIsAtSouthExit(struct CableClubPlayer *player)
         return FALSE;
     else
         return TRUE;
+}
+
+// The Time Capsule link room is loaded as a normal single-player map, so its
+// south arrow warp would otherwise teleport the player out immediately,
+// without the confirmation the vanilla Cable Club link rooms show.  Detect
+// that exit here and run the Cable Club confirmation/termination script.
+bool32 Overworld_IsTimeCapsuleSouthExit(u16 metatileBehavior, enum Direction direction)
+{
+    if (direction != DIR_SOUTH || !MetatileBehavior_IsSouthArrowWarp(metatileBehavior))
+        return FALSE;
+    if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_TRADE_CENTER)
+     || gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_TRADE_CENTER))
+        return FALSE;
+    if (VarGet(VAR_CABLE_CLUB_STATE) != USING_TIME_CAPSULE_TRADE)
+        return FALSE;
+    return TRUE;
 }
 
 static const u8 *TryInteractWithPlayer(struct CableClubPlayer *player)

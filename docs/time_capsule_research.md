@@ -922,6 +922,20 @@ cases.
 - Gen II: the menu sends `0x7F`; when both send `0x7F`, GSC leaves
   `LinkCommunications` and returns to the Cable Club room.
 - Gen I: `0x6F`; when both send it, it exits.
+- `0x7F`/`0x6F` is a synchronized **cancel action**, not an immediate room
+  exit.  The GBA keeps its trade menu open and:
+  - local `Cancel trade? YES` (`LINKCMD_REQUEST_CANCEL`) presents the cancel
+    byte (`TC_TRADE_LOCAL_CANCEL`) while staying in the menu, so the GB keeps
+    waiting in `WAITING..!`;
+  - a GB cancel while the GBA is idle only reports a partner-cancel status
+    (`LINKCMD_REQUEST_CANCEL`) and keeps presenting `0xFE`, so the GB stays
+    in `WAITING..!` until the GBA player selects or cancels;
+  - a partner offer received while canceling reports READY_TO_TRADE (the
+    menu shows "Your friend wants to trade POKéMON."); a partner cancel
+    received after the GBA offered reports a cancel status (the menu shows
+    "The trade has been canceled."); both games stay in their menus;
+  - only `LINKCMD_BOTH_CANCEL_TRADE` enters `GB_STATE_EXIT` and closes the
+    trade menu/room.
 
 The GBA waits for the echo and then stops the GB session
 (`GbLink_Shutdown`), returning to the map with the normal warp.  It must not
@@ -938,16 +952,33 @@ acknowledge loop is not cut off), and `GB_EXIT_TIMEOUT` (180 frames from the
 request) is a hard cap for a peer that never goes quiet.
 
 `0x7F` can arrive while the GBA trade menu is idle (`TC_TRADE_NO_INFO`), not
-only during a selection.  It is therefore handled at the top of
-`TcProcessTradeMenu` as well as in `TcGetOffer`: the GBA records
-`sPeerExited`, enters `GB_STATE_EXIT` and closes the menu.  If Crystal has
-already gone back to the Cable Club receptionist, it starts probing with
+only during a selection.  It is handled by the selection-phase handler
+(`TcProcessSelectionByte`) as a cancel status; it no longer enters
+`GB_STATE_EXIT` by itself.  Only `LINKCMD_BOTH_CANCEL_TRADE` (both canceled)
+or a real room exit starts the exit handshake.  If Crystal has already gone
+back to the Cable Club receptionist, it starts probing with
 `0x00`/`0x01`/`0x02` instead of echoing `0x7F`; `GB_STATE_EXIT` treats those
 bytes after a short grace period, starts the same hold, and the exit timeout
 (`GB_EXIT_TIMEOUT`, 180 frames) bounds a peer that has gone silent, so the GBA
 does not sit on "waiting for your friend to finish" or report an error while
 Crystal is still finishing the exit exchange.  `TIME_CAPSULE_EXIT_FRAMES`
 (240) is the outer guard for the tasks that wait for `GbProtocol_IsFinished()`.
+
+While waiting for the GB player to use the trade console
+(`TC_START_WAI` / `GB_STATE_GEN1_ROOM_WAIT`), the GB game may walk out of
+the trade room.  Gen I/II has no leave-room message; leaving resets the GB's
+serial connection so it stops completing/arming external-clock transfers.
+`GbProtocol_Update()` counts frames without a completed transfer and probes
+the SI arming line once per frame; after a sustained absence it marks
+`sPeerExited` and finishes the protocol so the player sees the Cable Club
+"Terminating link..." message and is escorted out.  The Time Capsule trade
+menu opens as soon as the GB starts the trade console exchange
+(`GbProtocol_IsExchangeStarted()`), showing its own "Communication standby.
+Please wait." screen while the party block finishes streaming.  The room's
+south arrow warp is intercepted in `ProcessPlayerFieldInput` and runs the
+Cable Club confirmation ("The link will be terminated if you leave the room.
+Is that okay?") followed by the termination message and room exit, even if
+the GB cannot be notified.
 
 ### 3.13 Timeouts
 
@@ -1653,12 +1684,16 @@ tell them apart.  The implementation keeps the reference's `trading_state`
 | `LINKCMD_READY_CANCEL_TRADE`    | `base + 1`    | the trade was declined, both stay in the room |
 | `LINKCMD_PLAYER_CANCEL_TRADE`   | `base + 1`    | idem |
 | `LINKCMD_PARTNER_CANCEL_TRADE`  | `base + 1`    | idem |
-| `LINKCMD_REQUEST_CANCEL`        | `base + 0xF`  | the player leaves the room (the Gen I/II "leave the link" byte) |
-| `LINKCMD_BOTH_CANCEL_TRADE`     | `base + 0xF`  | both of them leave the room |
+| `LINKCMD_REQUEST_CANCEL`        | `base + 0xF`  | the player cancels; stays in the menu waiting for the partner |
+| `LINKCMD_BOTH_CANCEL_TRADE`     | `base + 0xF`  | both canceled; exchange the exit byte and leave the room |
 
-`0xF` is the byte pokecrystal sends in `ExitLinkCommunications` and in the
-CANCEL row of its party menu (`LinkTradePartymonMenuCheckCancel`): the partner
-answers it with the same byte and both games leave the cable club room.
+`0xF` is the byte pokecrystal sends in the CANCEL row of its party menu
+(`LinkTradePartymonMenuCheckCancel`): it is a synchronized cancel action.
+When both games send it, both leave the trade menu/room; if one selects a
+Pokemon instead, both stay in their menus (the canceler receives the offer and
+the trader receives the cancel status).  `TimeCapsule_EventScript_ConfirmLeaveRoom`
+also routes the room's south arrow warp through the Cable Club confirmation
+and termination message even when the GB cannot be notified.
 
 #### The room negotiation
 
