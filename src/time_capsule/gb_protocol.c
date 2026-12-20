@@ -96,11 +96,12 @@ enum
 // with the same outgoing byte on the next slot.  Waiting for SI to go low made
 // the GBA miss the short windows where Crystal arms SB and stretched every
 // byte to ~5 frames.
-// 228 scanlines per frame; 14 exchanges at 12 lines each use 168 lines and
-// leave ~60 lines (4 ms) for rendering, input and sound.  The reference runs
-// one exchange per VCOUNT interrupt (~18/frame); doing that here would block
-// the main loop for the whole frame, so 14 is the safe maximum.
-#define GB_LINK_BYTES_FRAME   14
+// 228 scanlines per frame.  Six exchanges at 12 lines each use 72 lines and
+// leave 156 lines for the rest of the game loop.  The previous 14-exchange
+// burst took 168 lines (74% of the frame) and made the main loop miss VBlanks
+// whenever game logic took more than the remaining 60 lines, slowing every
+// animation and the save down against Crystal's fixed handshake timeouts.
+#define GB_LINK_BYTES_FRAME   6
 
 #define GB_LINK_ALIVE_TIMEOUT      3600 // 60 seconds, only while streaming data
 
@@ -1136,6 +1137,34 @@ static void TcProcessGen2(u8 data)
             sBufferCounter = 0;
             sTxByte = sStartSend[0];
             break;
+        }
+
+        if (sPostTradeReexchange)
+        {
+            // Crystal's post-trade CheckLinkTimeout sends 0x75 for ten
+            // frames and then acknowledges with 0x00 for ten frames.  A GBA
+            // flash write can keep the main-loop pump busy long enough to
+            // miss the 0x75 burst.  The 0x00 acknowledge still proves that
+            // Crystal already received our 0x75 and finished action 5, so
+            // move on to presenting 0x76.  Likewise, seeing 0x76 means it is
+            // already waiting for action 6, and 0xFD means it has reached the
+            // block exchange.  Without this the GBA stays at index 0 sending
+            // 0x75; Crystal then reads that stale 0x75 as its action-6 answer
+            // and aborts with "Too much time has elapsed".
+            if (sBufferCounter == 0 && data == 0x00)
+            {
+                sBufferCounter = 1; // let the table consume the action-5 ack
+            }
+            else if (sBufferCounter < 2 && data == 0x76)
+            {
+                sBufferCounter = 2;
+                sTxByte = 0x76;
+                break;
+            }
+            else if (sBufferCounter < 2 && data == SYNCHRONIZE_BYTE)
+            {
+                sBufferCounter = 2; // let the table consume the preamble
+            }
         }
 
         sTxByte = TcCheckIfContinue(data, sStartSend, sStartRecv, 5,

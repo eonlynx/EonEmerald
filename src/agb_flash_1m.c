@@ -1,5 +1,6 @@
 #include "gba/gba.h"
 #include "gba/flash_internal.h"
+#include "time_capsule.h"
 
 KEEP_SECTION USED static const char AgbLibFlashVersion[] = "FLASH1M_V103";
 
@@ -57,6 +58,8 @@ u16 WaitForFlashWrite_Common(u8 phase, u8 *addr, u8 lastData)
 
     while ((status = PollFlashStatus(addr)) != lastData)
     {
+        TimeCapsule_PollBlocked();
+
         if (status & 0x20)
         {
             // The write operation exceeded the flash chip's time limit.

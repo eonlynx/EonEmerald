@@ -327,10 +327,12 @@ Design measures actually used:
 
 The implementation follows option 2 of the original plan: the exchange is
 polled from the main loop, not from a serial IRQ.  `GbProtocol_Update()` performs
-up to fourteen exchanges per frame (`GB_LINK_BYTES_FRAME`), each one paced by 12
-scanlines (~0.9 ms, matching the reference's `VCOUNT_WAIT_TIME_NS`).  The state
-machine and the stream buffers are in EWRAM; the low-level SIO driver is in
-`gb_link.c`.
+up to six exchanges per frame (`GB_LINK_BYTES_FRAME`, 72 scanlines), each one
+paced by 12 scanlines (~0.9 ms, matching the reference's `VCOUNT_WAIT_TIME_NS`).
+A 14-exchange burst consumed 168 of 228 scanlines and pushed the game loop
+past VBlank, slowing animations/saves relative to Crystal's timeouts; six
+leaves 156 scanlines for the rest of the frame.  The state machine and the
+stream buffers are in EWRAM; the low-level SIO driver is in `gb_link.c`.
 
 
 ---
@@ -882,8 +884,8 @@ The GBA must:
 For Gen II the re-exchange starts with a fresh `CheckLinkTimeout_Gen2`, not a
 full room handshake.  The GBA therefore enters the start table directly at its
 first entry (`0x75`), rather than restarting with `0x01`.  Crystal sends
-action 5 (`0x75`) for ten receive frames and then twenty `0x00` acknowledge
-frames; the table changes to `0x76` only after a real acknowledge.
+action 5 (`0x75`) for ten receive frames and then `0x00` acknowledge frames
+for ten frames; the table changes to `0x76` after a real acknowledge.
 
 There is one timing hazard at this transition.  If the `0x75` arrives while
 the GBA was still in the success phase, Crystal's last `0x00` acknowledge of
@@ -892,8 +894,28 @@ the action-5 acknowledgement makes the GBA present `0x76` too early; Crystal's
 action-5 check then reads `0x76`, fails, and reports “Too much time has
 elapsed.”.  `sStartReexchangeGuard` prevents this: after the fallback `0x75`,
 the GBA ignores `0x00` until it has seen **two** `0x75` bytes (or until
-Crystal has already moved on to `0x76`).  `tools/time_capsule/tests/sim_protocol.py`
-covers the stale-ack case.
+Crystal has already moved on to `0x76`).
+
+The normal (non-fallback) post-trade re-exchange has the opposite hazard.  The
+GBA begins it before its flash save, and the GBA flash erase/program code busy
+waits for several emulated frames, so the normal main-loop pump can miss
+Crystal's ten-frame action-5 `0x75` burst and its ten-frame `0x00`
+acknowledge.  Two safeguards cover this:
+
+- `TimeCapsule_PollBlocked()` is called from the flash write wait loop and
+  runs `TimeCapsule_UpdateLink()` once per emulated frame while flash waits
+  block the main loop.
+- In `TC_START_STA`, only when `sPostTradeReexchange` is set, seeing `0x00`
+  at index 0 advances directly to the action-5 ack state (presenting `0x76`),
+  seeing `0x76` at index 0/1 jumps to index 2 (still presenting `0x76`), and
+  seeing the block preamble `0xFD` at index 0/1 jumps to the stream.  This
+  mirrors Crystal's actual progress even if a burst was missed.  Without it
+  the GBA stays at index 0 sending `0x75`; Crystal's action 6 reads that stale
+  `0x75` as action 5 and aborts with “Too much time has elapsed.”.
+
+`tools/time_capsule/tests/sim_protocol.py` and
+`build/host_tc/main.c` cover the stale-ack, missed-`0x75` and missed-both
+cases.
 
 ### 3.12 Exit
 
@@ -1565,8 +1587,9 @@ void GbTrade_RequestExit(void);
   animation, matching GSC's order.
 - `GbTrade_IsSuccessDone` is polled before evolving/saving.
 - `GbTrade_StartReexchange` starts `CheckLinkTimeout_Gen2` and rebuilds the next
-  party block **before** the GBA flash save; the main-loop pump keeps servicing
-  it while the save runs.
+  party block **before** the GBA flash save; the main-loop pump and
+  `TimeCapsule_PollBlocked()` during flash write waits keep servicing it while
+  the save runs.
 
 Concrete points touched in `src/trade.c`:
 
@@ -1579,7 +1602,7 @@ Concrete points touched in `src/trade.c`:
 | `Leader_ReadLinkBuffer` | Unchanged: the adapter fills `gBlockRecvBuffer[1]` with `LINKCMD_*`. |
 | `CB2_UpdateLinkTrade` | In GB mode, start the success exchange immediately after `TradeMons()`. |
 | `CB2_TryLinkTradeEvolution` | In GB mode, wait for `GbTrade_IsSuccessDone()`, then start the re-exchange before the evolution/save. |
-| `CB2_SaveAndEndTrade` | In GB mode, rely on the main-loop pump during the flash save; the success/re-exchange were already started. |
+| `CB2_SaveAndEndTrade` | In GB mode, rely on the main-loop pump and the flash-wait `TimeCapsule_PollBlocked()` hook during the flash save; the success/re-exchange were already started. |
 | `CB2_FreeTradeAnim` | Returns to the normal trade menu; the re-exchange completes there or during the save. |
 
 
@@ -1701,8 +1724,8 @@ Required order to keep GSC's post-trade `CheckLinkTimeout_Gen2` alive:
 8. **success exchange immediately after the animation**, before the GBA save;
 9. start the re-exchange (`CheckLinkTimeout_Gen2` + next party block) **before**
    the evolution/save;
-10. evolve and save while the main-loop pump answers `0x75`/`0x76` and streams
-    the next block;
+10. evolve and save while the main-loop pump and the flash-wait hook
+    (`TimeCapsule_PollBlocked`) answer `0x75`/`0x76` and stream the next block;
 11. return to the menu.
 
 GSC saves and then immediately starts the next `CheckLinkTimeout_Gen2`.

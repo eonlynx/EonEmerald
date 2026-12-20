@@ -103,6 +103,25 @@ void TimeCapsule_UpdateLink(void)
     GbProtocol_Update();
 }
 
+// Flash erase/program waits busy-loop for several emulated frames, during
+// which the main loop cannot call TimeCapsule_UpdateLink().  Keep clocking the
+// GB once per emulated frame while that happens, otherwise Crystal's short
+// post-trade CheckLinkTimeout handshake (ten frames per action) can pass while
+// the GBA is stuck inside a sector write.
+void TimeCapsule_PollBlocked(void)
+{
+    static u16 sLastVCount;
+    u16 vcount;
+
+    if (!gTimeCapsuleActive)
+        return;
+
+    vcount = REG_VCOUNT;
+    if (vcount < sLastVCount)
+        TimeCapsule_UpdateLink();
+    sLastVCount = vcount;
+}
+
 // The friend of the other game leaves the trade room together with the
 // player.  It is an object event of the trade center map (see
 // data/maps/TradeCenter), which the map's on-frame script hides unless a

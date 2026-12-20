@@ -77,6 +77,7 @@ class Gba:
         self.ack_frames = 0
         self.selection_hold = 0
         self.gen = 2
+        self.post_trade = False
         self.exiting = False
         self.exit_value = 0x7F
         self.exit_hold_started = False
@@ -447,6 +448,19 @@ class Gba:
                 else:
                     self.tx = START
                     return
+            # GBA flash waits can block the pump long enough to miss Crystal's
+            # ten-frame 0x75 burst.  Its 0x00 acknowledge still proves action 5
+            # completed; seeing 0x76 or 0xFD means Crystal is already further
+            # along.  Mirror the recovery added to TC_START_STA.
+            if self.post_trade:
+                if self.idx == 0 and data == 0x00:
+                    self.idx = 1
+                elif self.idx < 2 and data == 0x76:
+                    self.idx = 2
+                    self.tx = 0x76
+                    return
+                elif self.idx < 2 and data == SYN:
+                    self.idx = 2
             self.tx = self.check_if_continue(data, self.start_send,
                                              self.start_recv, 5, SYN_ST,
                                              SEND_NO_INFO)
@@ -862,11 +876,45 @@ def test_post_trade_reexchange():
     gba.process(SYN)
     stream_ok = (gba.sub == SYN_ST and gba.tx == SEND_NO_INFO)
 
+    # Normal post-trade re-exchange after GbProtocol_StartReexchange():
+    # the GBA is already at index 0 sending 0x75.  If a flash write makes it
+    # miss Crystal's 0x75 burst, Crystal's action-5 0x00 acknowledge must
+    # still advance the table to 0x76 (instead of replying with a stale
+    # 0x75 that Crystal's action 6 would misread as action 5).
+    gba = Gba()
+    gba.sub = STA
+    gba.idx = 0
+    gba.tx = START
+    gba.post_trade = True
+    gba.process(0x00)
+    missed_75_ack_ok = (gba.idx == 2 and gba.tx == 0x76)
+    gba.process(0x76)
+    missed_75_action6_ok = (gba.idx == 2 and gba.tx == 0x76)
+    gba.process(SYN)
+    missed_75_stream_ok = (gba.sub == SYN_ST and gba.tx == SEND_NO_INFO)
+
+    # Missing both the 0x75 burst and the 0x00 acknowledge: seeing action 6's
+    # 0x76 directly must also recover and present 0x76.
+    gba = Gba()
+    gba.sub = STA
+    gba.idx = 0
+    gba.tx = START
+    gba.post_trade = True
+    gba.process(0x76)
+    missed_both_ok = (gba.idx == 2 and gba.tx == 0x76)
+    gba.process(SYN)
+    missed_both_stream_ok = (gba.sub == SYN_ST and gba.tx == SEND_NO_INFO)
+
     ok = (stale_ok and success_ok and entered and stale_ack_ok and second_75
-          and ack_ok and action6_ok and stream_ok)
-    print("post-trade: stale=%s success=%s entry=%s stale_ack=%s 75=%s ack=%s action6=%s stream=%s %s" %
+          and ack_ok and action6_ok and stream_ok
+          and missed_75_ack_ok and missed_75_action6_ok
+          and missed_75_stream_ok and missed_both_ok
+          and missed_both_stream_ok)
+    print("post-trade: stale=%s success=%s entry=%s stale_ack=%s 75=%s ack=%s action6=%s stream=%s missed75=%s/%s/%s missedboth=%s/%s %s" %
           (stale_ok, success_ok, entered, stale_ack_ok, second_75, ack_ok,
-           action6_ok, stream_ok, "OK" if ok else "FAIL"))
+           action6_ok, stream_ok, missed_75_ack_ok, missed_75_action6_ok,
+           missed_75_stream_ok, missed_both_ok, missed_both_stream_ok,
+           "OK" if ok else "FAIL"))
     return ok
 
 
