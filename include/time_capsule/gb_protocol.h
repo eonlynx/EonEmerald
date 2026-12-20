@@ -35,6 +35,11 @@ u8 GbProtocol_GetResult(void);
 u8 GbProtocol_GetGeneration(void);
 
 // Trade-menu interface (the GB side presents LINKCMD_* commands to trade.c).
+// Called from the slave SIO IRQ: processes the externally clocked byte,
+// refreshes the next wire byte and returns it so GbLink can re-arm SIODATA8
+// before the GB master clocks the next byte.
+u8 GbProtocol_OnSlaveByte(u8 rx);
+
 bool8 GbProtocol_HasTradeCommand(void);
 u16 GbProtocol_GetTradeCommand(void);
 u16 GbProtocol_GetTradeArg(void);

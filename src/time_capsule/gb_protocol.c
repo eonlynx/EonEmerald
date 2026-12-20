@@ -144,6 +144,15 @@ enum
 // Frames the error state stays on screen before shutting the link down.
 #define GB_ERROR_DISPLAY_FRAMES 30
 
+// Live role negotiation: listen briefly for an externally clocked transfer
+// (GB already acting as master).  A real GB master clock arrives after its
+// own frame cadence, whereas the legacy mGBA bridge (before the GB-master
+// bridge path) auto-completes an external-clock START in ~512 cycles; waiting
+// the settle window filters that fake completion out and falls back to the
+// historical master role without breaking the working master flow.
+#define GB_ROLE_NEGOTIATE_FRAMES       12
+#define GB_ROLE_NEGOTIATE_SETTLE_LINES 2
+
 // ---------------------------------------------------------------------------
 // Faithful Gen II protocol constants and tables.
 // ---------------------------------------------------------------------------
@@ -171,6 +180,8 @@ static EWRAM_DATA u8 sState;
 static EWRAM_DATA u8 sGen;
 static EWRAM_DATA u8 sRoom;
 static EWRAM_DATA u8 sRole;
+static EWRAM_DATA bool8 sRoleNegotiationArmed;
+static EWRAM_DATA u8 sRoleNegotiationFrames;
 static EWRAM_DATA u8 sResult;
 static EWRAM_DATA bool8 sActive;
 static EWRAM_DATA bool8 sFinished;
@@ -308,6 +319,18 @@ static void ProcessByteInner(u8 byte);
 static bool8 TcIsSlave(void)
 {
     return sRole == TIME_CAPSULE_ROLE_SLAVE;
+}
+
+static void TcLockSlaveLink(void)
+{
+    if (TcIsSlave() && sActive)
+        GbLink_LockSlaveIrq();
+}
+
+static void TcUnlockSlaveLink(void)
+{
+    if (TcIsSlave() && sActive)
+        GbLink_UnlockSlaveIrq();
 }
 
 // Port of the role-dependent tables in communicator.c:
@@ -1844,17 +1867,21 @@ static void TcResetForNextExchange(void)
 
 void GbProtocol_SetWaitingAtSeat(bool8 waiting)
 {
+    TcLockSlaveLink();
     sWaitingAtSeat = waiting;
+    TcUnlockSlaveLink();
 }
 
 void GbProtocol_SetTradeMenuActive(bool8 active)
 {
+    TcLockSlaveLink();
     sTradeMenuActive = active;
     if (!active)
     {
         sMenuSilentFrames = 0;
         sGotDataFrame = FALSE;
     }
+    TcUnlockSlaveLink();
 }
 
 static void ProcessByteInner(u8 byte)
@@ -2196,31 +2223,49 @@ void GbProtocol_Init(u8 room)
     sSynTransmitted = 0;
     sSynRequired = MIN_WAIT_FOR_SYN;
     sHasTransmittedSyn = FALSE;
+    sRoleNegotiationArmed = FALSE;
+    sRoleNegotiationFrames = 0;
 
     TcApplyRoleTables();
 
     GbLink_Init();
+    // Start as a clock-slave listener for a short negotiation window.  If the
+    // GB is already clocking the link we resolve to slave; otherwise the
+    // timeout falls back to the historical master role.
+    GbLink_ListenAsSlave();
 
 #if TIME_CAPSULE_DEBUG_LOG
     DebugPrintfLevel(MGBA_LOG_ERROR, "TC build: posttrade-2 %s %s", __DATE__, __TIME__);
 #endif
 
-    // Ask the GB to use the external clock, so the GBA stays the clock
-    // master (Poke_Transporter_GB does the same: outData = 0x01).
-    sTxByte = 0x01;
+    // Slave discovery preload: the first externally clocked probe is answered
+    // with 0x02 by ResolveRole(); SEND_NO_INFO keeps the GB master probing
+    // until the role is accepted.
+    sTxByte = SEND_NO_INFO;
 }
 
 void GbProtocol_Shutdown(void)
 {
     if (sActive)
         TC_LOGI("SHUT st=%u/%u/%u res=%u fin=%u", sState, sStartState, sTradingState, sResult, sFinished);
+    if (sActive && TcIsSlave())
+        GbLink_LockSlaveIrq();
     GbLink_Shutdown();
     sActive = FALSE;
     sPartyCheckPending = FALSE;
     sPendingEstablishesLink = FALSE;
     sLinkEstablished = FALSE;
     sPostTradeReexchange = FALSE;
+    sRole = TIME_CAPSULE_ROLE_UNKNOWN;
+    sRoleNegotiationArmed = FALSE;
+    sRoleNegotiationFrames = 0;
     sState = GB_STATE_IDLE;
+}
+
+static void TcApplyRole(u8 role)
+{
+    sRole = role;
+    TcApplyRoleTables();
 }
 
 void GbProtocol_SetRole(u8 role)
@@ -2230,16 +2275,46 @@ void GbProtocol_SetRole(u8 role)
      && role != TIME_CAPSULE_ROLE_SLAVE)
         return;
 
-    sRole = role;
-    TcApplyRoleTables();
+    if (sActive && sRole == TIME_CAPSULE_ROLE_SLAVE)
+        GbLink_LockSlaveIrq();
 
-    if (sActive && sState == GB_STATE_CONNECT)
+    TcApplyRole(role);
+    sRoleNegotiationArmed = FALSE;
+    sRoleNegotiationFrames = 0;
+
+    if (sActive)
     {
-        // Master compatibility is preserved when the role is unknown/master.
-        // A slave starts with 0xFE in its shift register (start_transfer()
-        // prepares SEND_NO_INFO) and answers 0x02 once it sees the probe.
-        sTxByte = TcIsSlave() ? SEND_NO_INFO : 0x01;
+        if (role == TIME_CAPSULE_ROLE_SLAVE)
+        {
+            // Configure external-clock SIO and the serial IRQ path, then arm
+            // the initial byte with the serial IRQ temporarily masked.
+            GbLink_SetRole(GB_LINK_ROLE_SLAVE);
+            if (sState == GB_STATE_CONNECT)
+                sTxByte = SEND_NO_INFO;
+            if (sState != GB_STATE_IDLE && sState != GB_STATE_DONE
+             && sState != GB_STATE_ERROR)
+            {
+                GbLink_LockSlaveIrq();
+                GbLink_Start(sTxByte);
+                GbLink_UnlockSlaveIrq();
+            }
+        }
+        else if (role == TIME_CAPSULE_ROLE_MASTER)
+        {
+            GbLink_SetRole(GB_LINK_ROLE_MASTER);
+            if (sState == GB_STATE_CONNECT)
+                sTxByte = 0x01;
+        }
+        else
+        {
+            GbLink_ListenAsSlave();
+            if (sState == GB_STATE_CONNECT)
+                sTxByte = SEND_NO_INFO;
+        }
     }
+
+    if (sActive && TcIsSlave() && sRole == TIME_CAPSULE_ROLE_SLAVE)
+        GbLink_UnlockSlaveIrq();
 }
 
 void GbProtocol_ResolveRole(bool8 clockedInternally, u8 received)
@@ -2248,27 +2323,54 @@ void GbProtocol_ResolveRole(bool8 clockedInternally, u8 received)
                                 : TIME_CAPSULE_ROLE_SLAVE;
 
     TC_LOGI("ROLE resolve %s rx=%02X", (role == TIME_CAPSULE_ROLE_MASTER) ? "master" : "slave", received);
-    GbProtocol_SetRole(role);
 
-    if (!sActive || sState != GB_STATE_CONNECT)
+    if (sActive && sRole == TIME_CAPSULE_ROLE_SLAVE)
+        GbLink_LockSlaveIrq();
+
+    TcApplyRole(role);
+    sRoleNegotiationArmed = FALSE;
+    sRoleNegotiationFrames = 0;
+
+    if (!sActive)
         return;
 
-    if (TcIsSlave())
+    if (role == TIME_CAPSULE_ROLE_SLAVE)
     {
-        // The link layer clocked us externally: answer the master probe with
-        // 0x02 on the next exchange.  A probe byte itself is left for CONNECT
-        // handling; a real marker is dispatched immediately.
-        sTxByte = 0x02;
-        if (received != 0x00 && received != SEND_NO_INFO
-         && received != 0x01 && received != 0x02)
-            ProcessByteInner(received);
+        // Configure external-clock SIO + serial IRQ before setting/arming the
+        // final response byte so the first interrupt cannot race the state.
+        GbLink_SetRole(GB_LINK_ROLE_SLAVE);
+        GbLink_LockSlaveIrq();
+        if (sState == GB_STATE_CONNECT)
+        {
+            // The link layer clocked us externally: answer the master probe
+            // with 0x02 on the next exchange.  A probe byte itself is left
+            // for CONNECT handling; a real marker is dispatched immediately.
+            sTxByte = 0x02;
+            if (received != 0x00 && received != SEND_NO_INFO
+             && received != 0x01 && received != 0x02)
+                ProcessByteInner(received);
+        }
+        if (sState != GB_STATE_IDLE && sState != GB_STATE_DONE
+         && sState != GB_STATE_ERROR)
+            GbLink_Start(sTxByte);
+        GbLink_UnlockSlaveIrq();
+    }
+    else if (role == TIME_CAPSULE_ROLE_MASTER)
+    {
+        GbLink_SetRole(GB_LINK_ROLE_MASTER);
+        if (sState == GB_STATE_CONNECT)
+        {
+            sTxByte = 0x01;
+            if (received != 0x00 && received != SEND_NO_INFO
+             && received != 0x01 && received != 0x02)
+                ProcessByteInner(received);
+        }
     }
     else
     {
-        sTxByte = 0x01;
-        if (received != 0x00 && received != SEND_NO_INFO
-         && received != 0x01 && received != 0x02)
-            ProcessByteInner(received);
+        GbLink_ListenAsSlave();
+        if (sState == GB_STATE_CONNECT)
+            sTxByte = SEND_NO_INFO;
     }
 }
 
@@ -2283,7 +2385,73 @@ bool8 GbProtocol_IsMaster(void)
     return sRole != TIME_CAPSULE_ROLE_SLAVE;
 }
 
-void GbProtocol_Update(void)
+static void TcResolveRoleMasterFallback(void)
+{
+    TC_LOGI("ROLE negotiation timeout -> master");
+    sRoleNegotiationArmed = FALSE;
+    sRoleNegotiationFrames = 0;
+    GbProtocol_ResolveRole(TRUE, SEND_NO_INFO);
+}
+
+// Listens as a clock slave for a bounded window.  Any externally clocked byte
+// that is not a legacy-bridge instant completion resolves the role to slave;
+// otherwise the timeout falls back to master so neither role can hang.
+static void TcUpdateRoleNegotiation(void)
+{
+    u8 rx;
+
+    if (sState == GB_STATE_EXIT)
+    {
+        GbProtocol_ResolveRole(TRUE, SEND_NO_INFO);
+        return;
+    }
+
+    if (!sRoleNegotiationArmed)
+    {
+        GbLink_Start(SEND_NO_INFO);
+        sRoleNegotiationArmed = TRUE;
+
+        // The current mGBA bridge (before the GB-master path) auto-completes
+        // an external-clock transfer in ~512 cycles (< 1 scanline).  A real
+        // GB master clock is at least ~1 ms.  Discard completions this fast.
+        GbLink_WaitLines(GB_ROLE_NEGOTIATE_SETTLE_LINES);
+        if (GbLink_Poll(&rx))
+        {
+            sRoleNegotiationArmed = FALSE;
+            if (++sRoleNegotiationFrames >= GB_ROLE_NEGOTIATE_FRAMES)
+                TcResolveRoleMasterFallback();
+            return;
+        }
+
+        if (++sRoleNegotiationFrames >= GB_ROLE_NEGOTIATE_FRAMES)
+            TcResolveRoleMasterFallback();
+        return;
+    }
+
+    if (GbLink_Poll(&rx))
+    {
+        TC_LOGI("ROLE external clock rx=%02X", rx);
+        GbProtocol_ResolveRole(FALSE, rx);
+        return;
+    }
+
+    if (++sRoleNegotiationFrames >= GB_ROLE_NEGOTIATE_FRAMES)
+        TcResolveRoleMasterFallback();
+}
+
+u8 GbProtocol_OnSlaveByte(u8 rx)
+{
+    if (!sActive || !TcIsSlave())
+        return SEND_NO_INFO;
+
+    ProcessByte(rx);
+    if (sState == GB_STATE_BULK)
+        sTxByte = NextTxByteGen1();
+    TcRefreshTradeTxByte();
+    return sTxByte;
+}
+
+static void TcUpdateFrame(void)
 {
     u8 i;
     u8 rx;
@@ -2303,7 +2471,9 @@ void GbProtocol_Update(void)
     if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
         return;
 
-    sGotDataFrame = FALSE;
+    {
+        bool8 gotDataFromIsr = TcIsSlave() ? sGotDataFrame : FALSE;
+        sGotDataFrame = FALSE;
 
     // Party validation and block building are deferred to the next frame
     // boundary.  Doing GetMonData/party conversion inside the 14-byte SIO
@@ -2395,10 +2565,22 @@ void GbProtocol_Update(void)
         sSelectionHoldFrames--;
 
     // The master clocks itself; one byte per ~12 scanlines, six per frame.
-    // In slave mode the GB master drives the clock: the serial driver (Fase 2,
-    // gb_link.c) receives each externally clocked byte and feeds it to
-    // ProcessByte().  There is no master SIO burst to launch here.
-    if (!TcIsSlave())
+    // In slave mode the GB master drives the clock: the serial IRQ in
+    // gb_link.c receives each externally clocked byte, calls
+    // GbProtocol_OnSlaveByte() and re-arms the next outgoing byte.  Here the
+    // main loop only refreshes the preloaded trade-menu byte and repairs an
+    // unarmed transfer after a reset.
+    if (TcIsSlave())
+    {
+        TcRefreshTradeTxByte();
+        GbLink_UpdateSlaveTx(sTxByte);
+        if (!GbLink_IsBusy() && sState != GB_STATE_DONE
+         && sState != GB_STATE_IDLE && sState != GB_STATE_ERROR)
+        {
+            GbLink_Start(sTxByte);
+        }
+    }
+    else
     {
         for (i = 0; i < GB_LINK_BYTES_FRAME; i++)
         {
@@ -2521,7 +2703,7 @@ void GbProtocol_Update(void)
         // was turned off or disconnected -> Communication error screen.
         if (menuStreaming)
         {
-            if (sGotDataFrame)
+            if (sGotDataFrame || gotDataFromIsr)
                 sMenuSilentFrames = 0;
             else if (++sMenuSilentFrames > GB_NO_REPLY_LEFT_FRAMES)
             {
@@ -2601,6 +2783,26 @@ void GbProtocol_Update(void)
                 sLinkEstablished);
     }
 #endif
+    }
+}
+
+// Public entry point: resolve the role first (bounded slave listen, master
+// fallback) and mask the slave serial IRQ around frame-boundary state updates
+// so the ISR and main loop never race on the protocol buffers.
+void GbProtocol_Update(void)
+{
+    if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
+        return;
+
+    if (sRole == TIME_CAPSULE_ROLE_UNKNOWN)
+    {
+        TcUpdateRoleNegotiation();
+        return;
+    }
+
+    TcLockSlaveLink();
+    TcUpdateFrame();
+    TcUnlockSlaveLink();
 }
 
 bool8 GbProtocol_IsActive(void)
@@ -2686,7 +2888,7 @@ void GbProtocol_ClearTradeCommand(void)
     sHasTradeCmd = FALSE;
 }
 
-void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
+static void TcSendTradeCommand(u16 cmd, u16 arg)
 {
     u8 base = TradeBase();
 
@@ -2856,6 +3058,15 @@ void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
 #endif
 }
 
+void GbProtocol_SendTradeCommand(u16 cmd, u16 arg)
+{
+    TcLockSlaveLink();
+    TcSendTradeCommand(cmd, arg);
+    if (TcIsSlave())
+        GbLink_UpdateSlaveTx(sTxByte);
+    TcUnlockSlaveLink();
+}
+
 static void TcComputeSuccessValue(void)
 {
     u16 playerSpecies = 0;
@@ -2877,7 +3088,7 @@ static void TcComputeSuccessValue(void)
     sSuccessPrepared = TRUE;
 }
 
-void GbProtocol_StartSuccess(void)
+static void TcStartSuccess(void)
 {
     u8 base = TradeBase();
 
@@ -2920,12 +3131,21 @@ void GbProtocol_StartSuccess(void)
 #endif
 }
 
+void GbProtocol_StartSuccess(void)
+{
+    TcLockSlaveLink();
+    TcStartSuccess();
+    if (TcIsSlave())
+        GbLink_UpdateSlaveTx(sTxByte);
+    TcUnlockSlaveLink();
+}
+
 bool8 GbProtocol_IsSuccessDone(void)
 {
     return sSuccessDone && sSuccessHoldFrames == 0;
 }
 
-void GbProtocol_StartReexchange(void)
+static void TcStartReexchange(void)
 {
     if (!sActive || sState == GB_STATE_DONE)
         return;
@@ -2951,6 +3171,8 @@ void GbProtocol_StartReexchange(void)
         sFrameCounter = 0;
         sNoDataFrames = 0;
         sPostTradeReexchange = TRUE;
+        if (TcIsSlave())
+            GbLink_UpdateSlaveTx(sTxByte);
         return;
     }
 
@@ -2962,8 +3184,7 @@ void GbProtocol_StartReexchange(void)
     // Drop any half-finished SIO transfer (the reference stops and restarts
     // its transfer at this point).  A stale armed byte from the previous
     // block would otherwise be counted as the first byte of the next one.
-    GbLink_Shutdown();
-    GbLink_Init();
+    GbLink_ResetTransfer();
 
     TcSetSizes();
     TcBuildOutBuffer();
@@ -3014,12 +3235,26 @@ void GbProtocol_StartReexchange(void)
     sNoReplyFrames = 0;
     sNoArmedFrames = 0;
     sPostTradeReexchange = TRUE;
+
+    if (TcIsSlave())
+        GbLink_Start(sTxByte);
+}
+
+void GbProtocol_StartReexchange(void)
+{
+    if (!sActive || sState == GB_STATE_DONE)
+        return;
+    TcLockSlaveLink();
+    TcStartReexchange();
+    if (TcIsSlave())
+        GbLink_UpdateSlaveTx(sTxByte);
+    TcUnlockSlaveLink();
 }
 
 // Rebuild the outgoing party block after a local evolution.  The re-exchange
 // handshake may already be running; only rebuild while the block stream has
 // not started (STA/UNK), otherwise the buffer is in use.
-void GbProtocol_RebuildOutBufferIfIdle(void)
+static void TcRebuildOutBufferIfIdle(void)
 {
     if (!sActive || sState != GB_STATE_GEN2)
         return;
@@ -3031,18 +3266,30 @@ void GbProtocol_RebuildOutBufferIfIdle(void)
     TcBuildOutBuffer();
 }
 
+void GbProtocol_RebuildOutBufferIfIdle(void)
+{
+    TcLockSlaveLink();
+    TcRebuildOutBufferIfIdle();
+    TcUnlockSlaveLink();
+}
+
 void GbProtocol_RequestExit(void)
 {
     u8 base = TradeBase();
 
+    TcLockSlaveLink();
     if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_EXIT)
     {
         TC_LOGI("EXITREQ ignored active=%u st=%u", sActive, sState);
+        TcUnlockSlaveLink();
         return;
     }
 
     TC_LOGI("EXITREQ st=%u/%u/%u", sState, sStartState, sTradingState);
     BeginExit(base + CANCEL_VALUE);
+    if (TcIsSlave())
+        GbLink_UpdateSlaveTx(sTxByte);
+    TcUnlockSlaveLink();
 }
 
 

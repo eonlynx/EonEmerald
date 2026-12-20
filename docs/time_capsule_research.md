@@ -56,8 +56,10 @@ compatible with the mGBA `gblink` bridge in this repository.  The protocol
 layer and simulator also support the **clock slave** role: the link driver
 negotiates the role by clock ownership (`GbProtocol_ResolveRole()` /
 `GbProtocol_SetRole()`) and selects the matching tables from
-`Pokemon-Gen3-to-Gen-X/source/communicator.c`.  The SIO driver and mGBA bridge
-support for the externally clocked path are the next phases.
+`Pokemon-Gen3-to-Gen-X/source/communicator.c`.  The SIO driver supports the
+externally clocked slave path (external-clock normal 8-bit SIO + serial IRQ
+re-arm) and live role negotiation; only the mGBA GB-master -> GBA-slave bridge
+path (phase 3) remains.
 
 The byte cadence of the master is paced by software at one exchange per ~12
 scanlines (~0.9 ms, 8192 bps).  The master does not wait for SI before
@@ -259,9 +261,12 @@ On real hardware both roles work:
   `Pokemon-Gen3-to-Gen-X` and the role currently implemented by the mGBA
   `gblink` bridge in this repository.
 
-The protocol layer (`src/time_capsule/gb_protocol.c`) implements both roles:
-- `TIME_CAPSULE_ROLE_UNKNOWN` (default) behaves as master for compatibility
-  and sends `0x01` as the first establishment byte (see discovery in 3.1);
+The protocol layer (`src/time_capsule/gb_protocol.c`) and the SIO driver
+(`src/time_capsule/gb_link.c`) implement both roles:
+- `TIME_CAPSULE_ROLE_UNKNOWN` starts a bounded slave-listening negotiation
+  window: it arms external-clock polling with `SEND_NO_INFO` for up to 12
+  frames and accepts a real externally clocked byte as the GB-master probe.
+  If none arrives it falls back to the historical master role (`0x01` probe);
 - `GbProtocol_ResolveRole(clockedInternally, received)` selects master when
   the probe was clocked internally, slave when the GB clocked it, and swaps the
   Gen II enter/start tables;
@@ -270,8 +275,18 @@ The protocol layer (`src/time_capsule/gb_protocol.c`) implements both roles:
   `size - base_pos_out`;
 - in slave mode the protocol never initiates `0x75`; it answers `0x02` to the
   discovery probe and waits for the GB master's `0x75`, Gen I `0x60` and
-  room-sync bytes.  The SIO driver (externally clocked receive) and mGBA bridge
-  path are still pending (phases 2 and 3).
+  room-sync bytes;
+- once resolved to slave, `GbLink` configures normal 8-bit SIO with external
+  clock, preloads `SIODATA8`, and services each GB clock with the serial IRQ:
+  `GbProtocol_OnSlaveByte()` runs the protocol byte and returns the next byte
+  that is immediately re-armed for the following GB pulse;
+- `GbLink_Shutdown()` masks/clears the serial IRQ, restores the saved serial
+  callback/IE state and restores the original `REG_RCNT`/`REG_SIOCNT`/
+  `REG_SIODATA8` snapshot, so a clean room exit leaves GBA SIO as it was before
+  the Time Capsule session.  The mGBA bridge still auto-completes GBA
+  external-clock starts in phase 2; phase 3 will propagate the GB clock pulse
+  itself.  The negotiation timeout settles on master when the bridge auto-
+  completes the listen transfer too quickly to be a real GB clock.
 
 The software master paces the transfers with `GbLink_WaitLines(12)` (~0.9 ms),
 so the GB sees the same effective 8192 bps as with a GB master.  The GB is told
@@ -283,14 +298,24 @@ to use the external clock by sending `0x01` as the first establishment byte
 For the GBA:
 
 ```c
+// Master (polled start bit):
 REG_RCNT   = 0;                                  // Normal mode
 REG_SIOCNT = SIO_8BIT_MODE | 0x0001;             // 8-bit, internal clock (master)
 REG_SIODATA8 = tx;
 REG_SIOCNT |= SIO_START;                         // one exchange, polled
+
+// Slave (GB master drives the clock):
+REG_RCNT   = 0;                                  // Normal mode
+REG_SIOCNT = SIO_8BIT_MODE;                      // 8-bit, external clock, no bit 0
+REG_SIODATA8 = tx;                               // preload before the GB pulse
+REG_SIOCNT = SIO_8BIT_MODE | SIO_INTR_ENABLE | SIO_START;
+// serial IRQ: read received SIODATA8, call GbProtocol_OnSlaveByte(),
+// write next tx to SIODATA8 and re-arm START|IRQ.
 ```
 
 - `SIO_8BIT_MODE` = `0x0000`.
-- Bit 0 = internal clock (master).
+- Bit 0 = internal clock (master); cleared for the externally clocked slave.
+- Bit 14 (`SIO_INTR_ENABLE`) enables the serial IRQ used by the slave path.
 - Bit 2 (`SI`) is the slave-ready line driven by the GB while it has a byte
   armed in `SB`.  It is not used to gate transfers: the GB arms during short
   windows in its serial IRQ and waiting for SI reduced the link to about one
@@ -317,7 +342,13 @@ GB's game code (which uses `DelayFrame` between exchanges and has a
 
 Design measures actually used:
 
-- No serial IRQ: `GbLink_Poll` polls `SIO_START` from the main-loop pump.
+- Master mode has no serial IRQ: `GbLink_Poll` polls `SIO_START` from the
+  main-loop pump.  Slave mode uses the serial IRQ path to re-arm the next
+  outgoing byte immediately; frame-boundary protocol updates mask that IRQ with
+  `GbLink_LockSlaveIrq()`/`GbLink_UnlockSlaveIrq()` to avoid races with the
+  ISR.  The initial role-negotiation listen window uses polled external-clock
+  completion with a two-scanline settle filter so the legacy mGBA bridge's
+  ~512-cycle auto-completion cannot masquerade as a GB master clock.
 - `TimeCapsule_UpdateLink()` pumps the protocol once per frame from
   `AgbMainLoop`, outside the task system.  Map loads, `InitTradeMenu()` and
   `CB2_LinkTrade()` call `ResetTasks()`; the pump no longer depends on a task
@@ -2116,12 +2147,12 @@ Still open / intentionally out of scope:
    (location/level/time 1 for a female OT, cleared for a male OT), like the
    reference's `force_crystal` logic.
 5. **Colosseum**: still a separate battle-engine project.
-6. **GBA-master/slave on real hardware**: the protocol and simulator now
-   support both clock roles (`GbProtocol_SetRole`/`ResolveRole`), but the SIO
-   driver still uses the master path and the mGBA bridge still completes
-   GBA-initiated transfers only.  Phase 2 (`gb_link.c/.h`, externally clocked
-   reception) and phase 3 (mGBA `gblink.c`/`gbalink.c` GB-master -> GBA-slave
-   clock propagation) remain.
+6. **GBA-master/slave on real hardware**: the protocol, simulator and SIO
+   driver (`gb_link.c/.h`, external-clock slave + serial IRQ + bounded role
+   negotiation + SIO state restore) support both clock roles.  The mGBA bridge
+   still auto-completes external-clock GBA transfers and only drives
+   GBA-master transfers, so phase 3 (mGBA `gblink.c`/`gbalink.c` GB-master ->
+   GBA-slave clock propagation) is still pending.
 
 
 ---
@@ -2132,7 +2163,7 @@ Still open / intentionally out of scope:
 |---|---|
 | 0 — Skeleton and data | **Done** (polled SIO, generated tables, simulator) |
 | 1 — Handshake and detection | **Done** (0x01/0x61/0xD1/0x00, 0x75/0x76, Gen I) |
-| 1b — Dynamic master/slave protocol | **Protocol and simulator done** (role API, slave tables, Gen I/II, partner seat; SIO driver and bridge pending phases 2-3) |
+| 1b — Dynamic master/slave protocol | **Protocol, simulator and SIO driver done** (role API, slave tables, Gen I/II, partner seat, external-clock IRQ path, live negotiation/fallback, SIO restore; mGBA bridge path pending phase 3) |
 | 2 — Party block and patch list | **Done** (444/418 payloads, patch list, empty mail) |
 | 3 — Trade menu | **Done** (offers 0x70+i/0x60+i, accept, success, re-exchange, exit) |
 | 4 — Full conversion | **Done** (items, EVs, PP, stats, exp, validation) |
