@@ -1337,6 +1337,20 @@ And in `data/scripts/cable_club.inc`:
    Teala walks right to `(15, 5)` and faces down. Do not touch the Direct Corner
    barrier.
 
+### 6.3.1 Trade Center partner and follower
+
+- `TradeCenter_OnWarpIntoMap` shows the partner object at `(7, 5)` only for
+  `USING_TIME_CAPSULE_TRADE`. In a normal Cable Club trade it is removed with
+  `removeobject`, not merely hidden with `hideobjectat`: hidden object events
+  remain active and still block the right-hand chair tile at `(7, 5)`.
+- `TradeCenter_OnTransition` sets the temporary `FLAG_TEMP_HIDE_FOLLOWER` flag,
+  like `UnionRoom_OnTransition`, so the player's following Pokemon is not
+  spawned inside the trade room in either mode. The temporary flag is cleared
+  on the next map transition back to the overworld.
+- `RemoveTradePartner()` only removes localId `LOCALID_TRADE_CENTER_PARTNER`
+  when the current map is actually `MAP_TRADE_CENTER`; localId 2 belongs to
+  the Wireless Club attendant in the Pokemon Center 2F.
+
 ### 6.4 NPC script
 
 ```asm

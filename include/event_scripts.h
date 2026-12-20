@@ -675,6 +675,7 @@ extern const u8 TimeCapsule_EventScript_ConfirmLeaveLinkRoom[];
 extern const u8 TimeCapsule_EventScript_TerminateLink[];
 extern const u8 TimeCapsule_EventScript_PositionAttendantOnTransition[];
 extern const u8 TimeCapsule_EventScript_RestoreAttendantTemplate[];
+extern const u8 TradeCenter_OnTransition[];
 extern const u8 VSSeeker_Text_BatteryNotChargedNeedXSteps[];
 extern const u8 VSSeeker_Text_NoTrainersWithinRange[];
 extern const u8 VSSeeker_Text_TrainersNotReady[];

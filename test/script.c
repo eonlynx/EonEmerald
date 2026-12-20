@@ -8,6 +8,7 @@
 #include "constants/decorations.h"
 #include "constants/event_object_movement.h"
 #include "constants/field_move.h"
+#include "constants/flags.h"
 #include "constants/moves.h"
 #include "constants/vars.h"
 
@@ -90,6 +91,14 @@ TEST("Time Capsule transition moves the attendant template for the return warp")
     VarSet(VAR_CABLE_CLUB_STATE, savedState);
     gSpecialVar_0x8007 = savedLocalId;
     memcpy(templates, savedTemplates, sizeof(savedTemplates));
+}
+
+TEST("Trade Center hides the follower for Cable Club and Time Capsule")
+{
+    FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
+    RunScriptImmediately(TradeCenter_OnTransition);
+    EXPECT(FlagGet(FLAG_TEMP_HIDE_FOLLOWER));
+    FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
 }
 
 TEST("Script_HasNoEffect variables")

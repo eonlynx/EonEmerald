@@ -1,6 +1,14 @@
 TradeCenter_MapScripts::
+	map_script MAP_SCRIPT_ON_TRANSITION, TradeCenter_OnTransition
 	map_script MAP_SCRIPT_ON_WARP_INTO_MAP_TABLE, TradeCenter_OnWarpIntoMap
 	.byte 0
+
+@ Like the Union Room, the link trade rooms never show the player's follower.
+@ The flag is a temporary flag, so it is cleared automatically when the player
+@ returns to the overworld.
+TradeCenter_OnTransition::
+	setflag FLAG_TEMP_HIDE_FOLLOWER
+	end
 
 @ The friend of the Time Capsule sits at the other console of the trade room,
 @ but only during a Time Capsule session: in the normal Cable Club the seat
@@ -15,9 +23,14 @@ TradeCenter_OnWarpIntoMap:
 	.2byte 0
 
 TradeCenter_EventScript_PartnerHere::
+	addobject LOCALID_TRADE_CENTER_PARTNER, MAP_TRADE_CENTER
 	showobjectat LOCALID_TRADE_CENTER_PARTNER, MAP_TRADE_CENTER
 	end
 
+@ hideobjectat only hides the sprite: the object event stays active and still
+@ collides. The Time Capsule friend must be removed in a normal Cable Club
+@ trade so the right-hand chair at (7, 5) can be used and triggers its coord
+@ event normally.
 TradeCenter_EventScript_PartnerGone::
-	hideobjectat LOCALID_TRADE_CENTER_PARTNER, MAP_TRADE_CENTER
+	removeobject LOCALID_TRADE_CENTER_PARTNER, MAP_TRADE_CENTER
 	end

@@ -7,6 +7,8 @@
 #include "constants/event_object_movement.h"
 #include "constants/event_objects.h"
 #include "constants/cable_club.h"
+#include "constants/map_groups.h"
+#include "constants/maps.h"
 #include "constants/trainer_types.h"
 #include "event_data.h"
 #include "event_object_movement.h"
@@ -127,10 +129,16 @@ void TimeCapsule_PollBlocked(void)
 
 // The friend of the other game leaves the trade room together with the
 // player.  It is an object event of the trade center map (see
-// data/maps/TradeCenter), which the map's on-frame script hides unless a
-// Time Capsule session is running.
+// data/maps/TradeCenter), which the map's warp script removes unless a
+// Time Capsule session is running.  Only touch it while actually in the trade
+// center: localId 2 exists in other maps too (for example the Wireless Club
+// attendant in Pokemon Center 2F).
 static void RemoveTradePartner(void)
 {
+    if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_TRADE_CENTER)
+     || gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_TRADE_CENTER))
+        return;
+
     RemoveObjectEventByLocalIdAndMap(LOCALID_TRADE_CENTER_PARTNER,
                                       gSaveBlock1Ptr->location.mapNum,
                                       gSaveBlock1Ptr->location.mapGroup);
