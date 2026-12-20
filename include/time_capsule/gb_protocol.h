@@ -6,11 +6,22 @@
 
 #define GB_PROTO_RESULT_ONGOING  0xFF
 
+// Clock role of EonEmerald on the cable.  UNKNOWN is the initial state while
+// the link layer probes the peer; SetRole/ResolveRole configure the tables
+// for the negotiated role.
+#define TIME_CAPSULE_ROLE_UNKNOWN 0
+#define TIME_CAPSULE_ROLE_MASTER  1
+#define TIME_CAPSULE_ROLE_SLAVE   2
+
 void GbProtocol_Init(u8 room);
 void GbProtocol_Update(void);
 void GbProtocol_Shutdown(void);
 
 bool8 GbProtocol_IsActive(void);
+void GbProtocol_SetRole(u8 role);
+void GbProtocol_ResolveRole(bool8 clockedInternally, u8 received);
+u8 GbProtocol_GetRole(void);
+bool8 GbProtocol_IsMaster(void);
 void GbProtocol_SetWaitingAtSeat(bool8 waiting);
 void GbProtocol_SetTradeMenuActive(bool8 active);
 bool8 GbProtocol_IsReady(void);       // handshake + party exchange complete

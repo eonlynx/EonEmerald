@@ -34,8 +34,8 @@ The Trade Center is implemented and matches the reference projects:
 | Table generators | `tools/time_capsule/generate_tables.py`, `generate_item_map.py` | — |
 | Protocol simulator | `tools/time_capsule/tests/sim_protocol.py` | — |
 
-The link layer is a plain clock master: it starts one transfer per byte slot
-and treats `0xFE` as "no data", exactly like the reference masters
+The default link driver is a plain clock master: it starts one transfer per
+byte slot and treats `0xFE` as "no data", exactly like the reference masters
 (`Poke_Transporter_GB`'s `LinkSPI` with wait mode disabled and
 `Pokemon-Gen3-to-Gen-X`'s `timed_sio_normal_master`).  Waiting for the GB's
 slave-ready line (SI low) was tried and removed: Crystal arms SB only in its
@@ -50,21 +50,28 @@ player, and the GBA must not show its link error before the GB's own timeout.
 Room-sync retries with `0xD0`/`0xD4` are accepted and answered with the GBA's
 room byte.
 
-The GBA is the **clock master** (normal 8-bit SIO, internal clock) and the GB
-is the **external-clock slave**.  This is the configuration supported by the
-mGBA `gblink` bridge in this repository, and the reference projects expose the
-same role (`Pokemon-Gen3-to-Gen-X` starts its master routine with
-`ENTER_TRADE_MASTER = 0x01`).  The byte cadence is paced by software at one
-exchange per ~12 scanlines (~0.9 ms, 8192 bps).  The master does not wait for
-SI before clocking: an unarmed GB answers `0xFE`, the protocol ignores it and
-retries the same outgoing byte on the next slot, so the GBA never runs ahead
-of the protocol state.
+By default EonEmerald starts in the **clock master** role (normal 8-bit SIO,
+internal clock) and the GB is the **external-clock slave**, which keeps it
+compatible with the mGBA `gblink` bridge in this repository.  The protocol
+layer and simulator also support the **clock slave** role: the link driver
+negotiates the role by clock ownership (`GbProtocol_ResolveRole()` /
+`GbProtocol_SetRole()`) and selects the matching tables from
+`Pokemon-Gen3-to-Gen-X/source/communicator.c`.  The SIO driver and mGBA bridge
+support for the externally clocked path are the next phases.
 
-The start-trade handshake is the reference master table:
+The byte cadence of the master is paced by software at one exchange per ~12
+scanlines (~0.9 ms, 8192 bps).  The master does not wait for SI before
+clocking: an unarmed GB answers `0xFE`, the protocol ignores it and retries the
+same outgoing byte on the next slot, so the GBA never runs ahead of the
+protocol state.
+
+The start-trade tables are the reference tables (master is the default):
 
 ```
-send 0x01 0x61 0xD1 0x00      recv 0x61 0xD1 0x00 0x00   (enter room)
-send 0x75 0x75 0x76 0xFE 0xFE recv 0x75 0x00 0xFD 0xFE 0xFE (start trade)
+master enter: send 0x01 0x61 0xD1 0x00      recv 0x61 0xD1 0x00 0x00
+master start: send 0x75 0x75 0x76 0xFE 0xFE recv 0x75 0x00 0xFD 0xFE 0xFE
+slave  enter: send 0x02 0x61 0xD1 0x00      recv 0x01 0x61 0xD1 0x00
+slave  start: send 0x75 0x75 0x00 0x76 0x76 recv 0x75 0x75 0x76 0x76 0x76
 ```
 
 The critical detail is that the GBA starts presenting `0x76` after receiving
@@ -234,7 +241,7 @@ write the C driver.
 - Do not use the GBA Wireless Adapter or a GBA link cable. The game must
   disable RFU/GBA link during the session.
 
-### 2.2 Clock roles: the implementation uses the GBA as master
+### 2.2 Clock roles: master default and slave protocol support
 
 The GBA normal SIO can run at **8192, 16384, 262144 or 524288 bps** with the
 internal clock (SIOCNT bits 1:0), or it can accept an external clock.  The
@@ -249,15 +256,27 @@ On real hardware both roles work:
   one byte per ~12 scanlines (~0.9 ms), matching that rate, so the GB has the
   rest of the byte time to service its serial IRQ.  The GB accepts the external
   clock in its normal 8192 bps mode.  This is the `master = 1` role of
-  `Pokemon-Gen3-to-Gen-X` and the only role implemented by the mGBA `gblink`
-  bridge in this repository.
+  `Pokemon-Gen3-to-Gen-X` and the role currently implemented by the mGBA
+  `gblink` bridge in this repository.
 
-`pokeemerald-expansion` uses **GBA master** because that is what the mGBA bridge
-supports and because it keeps the GBA in control of the byte cadence.  The
-software paces the transfers with `GbLink_WaitLines(12)` (~0.9 ms), so the GB
-sees the same effective 8192 bps as with a GB master.  The GB is told to use
-the external clock by sending `0x01` as the first establishment byte (see the
-discovery sequence in §3.1).
+The protocol layer (`src/time_capsule/gb_protocol.c`) implements both roles:
+- `TIME_CAPSULE_ROLE_UNKNOWN` (default) behaves as master for compatibility
+  and sends `0x01` as the first establishment byte (see discovery in 3.1);
+- `GbProtocol_ResolveRole(clockedInternally, received)` selects master when
+  the probe was clocked internally, slave when the GB clocked it, and swaps the
+  Gen II enter/start tables;
+- slave `communicate_buffer()` follows the reference `is_master = 0` path,
+  including the one-byte `base_pos_out` offset and the last-chunk completion at
+  `size - base_pos_out`;
+- in slave mode the protocol never initiates `0x75`; it answers `0x02` to the
+  discovery probe and waits for the GB master's `0x75`, Gen I `0x60` and
+  room-sync bytes.  The SIO driver (externally clocked receive) and mGBA bridge
+  path are still pending (phases 2 and 3).
+
+The software master paces the transfers with `GbLink_WaitLines(12)` (~0.9 ms),
+so the GB sees the same effective 8192 bps as with a GB master.  The GB is told
+to use the external clock by sending `0x01` as the first establishment byte
+(see the discovery sequence in §3.1).
 
 ### 2.3 Registers and configuration
 
@@ -376,7 +395,22 @@ GBA  -> 0x01
 GB   -> 0x00, 0x00   (Serial_SendZeroByte x2)
 ```
 
-The GBA sends `0xFE` (“no data”) when it has nothing to say. The GB ignores
+When EonEmerald is the **clock slave** (the GB is the master), the discover
+exchange is reversed:
+
+```
+GB   -> 0x01 (master probe)
+GBA  -> 0xFE (initial preload) -> 0x02 (slave response)
+GB   -> 0x00, 0x00   (LinkDataReceived / Serial_SendZeroByte x2, ignored)
+GB   -> 0x61 (Gen II receptionist action 1)  / 0x60 (Gen I nybble)
+```
+
+The first Gen II marker enters the slave enter table at index 1 (the 0x01
+establish byte was already consumed by the probe) and is not consumed itself:
+the GB repeats `0x61` while its `LinkTransfer` waits.  The slave table then
+answers the room byte and the `0x00` ack.
+
+The GBA sends `0xFE` ("no data") when it has nothing to say. The GB ignores
 `0xFE` in the sync routines.
 
 ### 3.2 Generation detection
@@ -466,6 +500,19 @@ The master table from `communicator.c` (the GBA is master) is:
 send 0x75 0x75 0x76 0xFE 0xFE
 recv 0x75 0x00 0xFD 0xFE 0xFE
 ```
+
+The slave row (the GB is master) is shifted by one byte:
+
+```
+send 0x75 0x75 0x00 0x76 0x76
+recv 0x75 0x75 0x76 0x76 0x76
+```
+
+In slave mode `TcStartTrade` waits for the GB master's `0x75` (the slave never
+initiates `CheckLinkTimeout`), and the transfer phase keeps the reference
+`base_pos_out = 1` offset: after the first non-`0xFD` data byte the last chunk
+completes at `size - 1` bytes.  The simulator's `test_slave_gen2_full` and
+`test_slave_communicate_variants` cover both Gen II and Gen I chunk sizes.
 
 The key timing detail: the GB's `WaitLinkTransfer` returns as soon as
 `wOtherPlayerLinkAction != 0xFF`, and it reads `hSerialReceive` (the byte of the
@@ -1579,9 +1626,12 @@ The GBA link can show the other player walking around the room, but the GB
 cannot, so the friend is spawned already seated at the other console, as
 soon as the player enters the room:
 
-- the GBA is always the clock master, so the friend sits at the right
-  console (7,5) facing left, like pokecrystal does for the player that uses
-  the internal clock;
+- the side depends on the negotiated clock role
+  (`TimeCapsule_ConfigureTradeRoomPartner()`, called from the Trade Center
+  script special): as master the friend sits at the right console (7,5)
+  facing left, like pokecrystal does for the internal-clock player; as slave
+  the friend sits at the left console (4,5) facing right, like pokecrystal's
+  `CableClubCheckWhichChris` external-clock branch;
 - the sprite is `OBJ_EVENT_GFX_RED` / `OBJ_EVENT_GFX_LEAF`, the ones the
   expansion already uses for a Gen I/II link partner
   (`GetFRLGAvatarGraphicsIdByGender`). The Gen I/II link protocol does not
@@ -2066,11 +2116,12 @@ Still open / intentionally out of scope:
    (location/level/time 1 for a female OT, cleared for a male OT), like the
    reference's `force_crystal` logic.
 5. **Colosseum**: still a separate battle-engine project.
-6. **GBA-master on real hardware**: the mGBA bridge is GBA-master; the
-   reference's default is GBA-slave.  Normal 8-bit mode at 8192 bps is
-   ~1 ms/byte, matching the GB, and the software waits for the GB's ready line
-   before each transfer; a real-hardware test with the GBA as master is still
-   recommended.
+6. **GBA-master/slave on real hardware**: the protocol and simulator now
+   support both clock roles (`GbProtocol_SetRole`/`ResolveRole`), but the SIO
+   driver still uses the master path and the mGBA bridge still completes
+   GBA-initiated transfers only.  Phase 2 (`gb_link.c/.h`, externally clocked
+   reception) and phase 3 (mGBA `gblink.c`/`gbalink.c` GB-master -> GBA-slave
+   clock propagation) remain.
 
 
 ---
@@ -2081,6 +2132,7 @@ Still open / intentionally out of scope:
 |---|---|
 | 0 — Skeleton and data | **Done** (polled SIO, generated tables, simulator) |
 | 1 — Handshake and detection | **Done** (0x01/0x61/0xD1/0x00, 0x75/0x76, Gen I) |
+| 1b — Dynamic master/slave protocol | **Protocol and simulator done** (role API, slave tables, Gen I/II, partner seat; SIO driver and bridge pending phases 2-3) |
 | 2 — Party block and patch list | **Done** (444/418 payloads, patch list, empty mail) |
 | 3 — Trade menu | **Done** (offers 0x70+i/0x60+i, accept, success, re-exchange, exit) |
 | 4 — Full conversion | **Done** (items, EVs, PP, stats, exp, validation) |

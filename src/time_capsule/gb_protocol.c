@@ -170,6 +170,7 @@ enum
 static EWRAM_DATA u8 sState;
 static EWRAM_DATA u8 sGen;
 static EWRAM_DATA u8 sRoom;
+static EWRAM_DATA u8 sRole;
 static EWRAM_DATA u8 sResult;
 static EWRAM_DATA bool8 sActive;
 static EWRAM_DATA bool8 sFinished;
@@ -202,13 +203,20 @@ static EWRAM_DATA u16 sBufferCounterOut;
 static EWRAM_DATA u8 sSynTransmitted;
 static EWRAM_DATA u8 sSynRequired;
 static EWRAM_DATA bool8 sHasTransmittedSyn;
+// Slave clock offset: in the reference communicator.c the slave's last chunk
+// completes one byte earlier than the master's.  Set when the first non-SYN
+// byte arrives after synchronisation (and cleared only by the stall recovery
+// or a fresh transfer), exactly like base_pos_out in communicator.c.
+static EWRAM_DATA u16 sBasePosOut;
 
-// Start-trade tables (master entity of communicator.c).  The room byte is
-// filled in by GbProtocol_Init().
+// Start-trade tables from communicator.c.  Index 1 (master) is the default and
+// keeps EonEmerald compatible with existing master sessions; index 0 (slave)
+// is selected when the link negotiation makes EonEmerald the clock slave.
+// The room byte is filled in by TcApplyRoleTables().
 static EWRAM_DATA u8 sEnterSend[4];
 static EWRAM_DATA u8 sEnterRecv[4];
-static const u8 sStartSend[5] = {START_TRADE_BYTE_GEN2, START_TRADE_BYTE_GEN2, 0x76, SEND_NO_INFO, SEND_NO_INFO};
-static const u8 sStartRecv[5] = {START_TRADE_BYTE_GEN2, 0x00, SYNCHRONIZE_BYTE, SEND_NO_INFO, SEND_NO_INFO};
+static EWRAM_DATA u8 sStartSend[5];
+static EWRAM_DATA u8 sStartRecv[5];
 
 static EWRAM_DATA u8 sStartState;
 static EWRAM_DATA u8 sTxByte;
@@ -295,6 +303,69 @@ static void BeginExit(u8 exitValue);
 static void FinishExit(void);
 static bool8 TcParseReceivedBlock(void);
 static void TcComputeSuccessValue(void);
+static void ProcessByteInner(u8 byte);
+
+static bool8 TcIsSlave(void)
+{
+    return sRole == TIME_CAPSULE_ROLE_SLAVE;
+}
+
+// Port of the role-dependent tables in communicator.c:
+//   gen2_start_trade_enter_room / _next
+//   gen2_start_trade_start_trade_procedure / _next
+// The slave starts replying with 0x02 when it sees the master's 0x01 probe,
+// expects 0x01 in its enter table and shifts the 0x76 start handshake by one
+// byte.  Master behaviour is identical to the tables used before roles were
+// introduced.
+static void TcApplyRoleTables(void)
+{
+    u8 roomByte = 0xD0 | sRoom;
+
+    if (TcIsSlave())
+    {
+        sEnterSend[0] = 0x02;
+        sEnterSend[1] = 0x61;
+        sEnterSend[2] = roomByte;
+        sEnterSend[3] = 0x00;
+        sEnterRecv[0] = 0x01;
+        sEnterRecv[1] = 0x61;
+        sEnterRecv[2] = roomByte;
+        sEnterRecv[3] = 0x00;
+
+        sStartSend[0] = START_TRADE_BYTE_GEN2;
+        sStartSend[1] = START_TRADE_BYTE_GEN2;
+        sStartSend[2] = 0x00;
+        sStartSend[3] = 0x76;
+        sStartSend[4] = 0x76;
+        sStartRecv[0] = START_TRADE_BYTE_GEN2;
+        sStartRecv[1] = START_TRADE_BYTE_GEN2;
+        sStartRecv[2] = 0x76;
+        sStartRecv[3] = 0x76;
+        sStartRecv[4] = 0x76;
+    }
+    else
+    {
+        sEnterSend[0] = 0x01;
+        sEnterSend[1] = 0x61;
+        sEnterSend[2] = roomByte;
+        sEnterSend[3] = 0x00;
+        sEnterRecv[0] = 0x61;
+        sEnterRecv[1] = roomByte;
+        sEnterRecv[2] = 0x00;
+        sEnterRecv[3] = 0x00;
+
+        sStartSend[0] = START_TRADE_BYTE_GEN2;
+        sStartSend[1] = START_TRADE_BYTE_GEN2;
+        sStartSend[2] = 0x76;
+        sStartSend[3] = SEND_NO_INFO;
+        sStartSend[4] = SEND_NO_INFO;
+        sStartRecv[0] = START_TRADE_BYTE_GEN2;
+        sStartRecv[1] = 0x00;
+        sStartRecv[2] = SYNCHRONIZE_BYTE;
+        sStartRecv[3] = SEND_NO_INFO;
+        sStartRecv[4] = SEND_NO_INFO;
+    }
+}
 
 #if TIME_CAPSULE_DEBUG_LOG
 static void TcFormatBytes(char *dst, const u8 *bytes, u8 count)
@@ -551,6 +622,7 @@ static void TcResetTransferBetweenSync(void)
 static void TcInitTransferData(void)
 {
     sBasePos = 0;
+    sBasePosOut = 0;
     sSizesIndex = 0;
     TcResetTransferBetweenSync();
     sStartState = TC_START_PAR;
@@ -577,9 +649,97 @@ static u8 TcCheckIfContinue(u8 data, const u8 *sends, const u8 *recvs,
     return sends[sBufferCounter];
 }
 
+// Faithful port of communicate_buffer(data, is_master = 0) from
+// Pokemon-Gen3-to-Gen-X/source/communicator.c.  The slave's SIO stream is
+// displaced by one byte: base_pos_out becomes 1 with the first real data byte
+// and the last chunk finishes at size - base_pos_out.  If the master never
+// synchronises, syn_transmitted exceeds MAX_WAIT_FOR_SYN and the slave accepts
+// the first non-SYN byte as the start of the data stream without the offset.
+static u8 TcCommunicateBufferSlave(u8 data)
+{
+    bool8 ignoreData = FALSE;
+
+    if (!sHasTransmittedSyn)
+    {
+        if (sSynTransmitted > MAX_WAIT_FOR_SYN)
+        {
+            if (data == SYNCHRONIZE_BYTE)
+            {
+                sBasePosOut = 0;
+                ignoreData = TRUE;
+            }
+            else
+            {
+                sHasTransmittedSyn = TRUE;
+            }
+        }
+        else
+        {
+            if (sSynTransmitted < MIN_WAIT_FOR_SYN)
+            {
+                if (data != SEND_NO_INFO && data == SYNCHRONIZE_BYTE)
+                    sSynTransmitted++;
+                return SYNCHRONIZE_BYTE;
+            }
+
+            if (data != SEND_NO_INFO && data != SYNCHRONIZE_BYTE)
+            {
+                sHasTransmittedSyn = TRUE;
+                sBasePosOut = 1;
+            }
+            else
+            {
+                if (data != SEND_NO_INFO)
+                    sSynTransmitted++;
+                return SYNCHRONIZE_BYTE;
+            }
+        }
+    }
+
+    if (!ignoreData && data != SEND_NO_INFO)
+    {
+        sIn[sBufferCounter + sBasePos] = data;
+        sBufferCounter++;
+
+        if (sBufferCounter == sSizes[sSizesIndex]
+         || (sSizesIndex == TC_MAX_CHUNKS - 1
+          && sBufferCounter == sSizes[sSizesIndex] - sBasePosOut))
+        {
+            sBasePos += sSizes[sSizesIndex];
+            sSizesIndex++;
+            TcResetTransferBetweenSync();
+#if TIME_CAPSULE_DEBUG_LOG
+            DebugPrintfLevel(MGBA_LOG_ERROR, "TC slave chunk done: next=%u base=%u rx=%02X syn=%u off=%u",
+                             sSizesIndex, sBasePos, data, sSynTransmitted, sBasePosOut);
+#endif
+
+            if (sSizesIndex >= TC_MAX_CHUNKS)
+            {
+                sStartState = TC_START_DON;
+                sTradingState = TC_TRADE_NO_INFO;
+                if (!TcParseReceivedBlock())
+                    return SEND_NO_INFO;
+            }
+
+            if (sBufferCounterOut < sSizes[sSizesIndex - 1])
+                return sOut[sBasePos - 1];
+            return SEND_0_INFO;
+        }
+    }
+
+    sBufferCounterOut++;
+    if (sBufferCounterOut > sSizes[sSizesIndex])
+        sBufferCounterOut = sSizes[sSizesIndex];
+
+    return sOut[sBufferCounterOut - 1 + sBasePos];
+}
+
 static u8 TcCommunicateBuffer(u8 data)
 {
     bool8 ignoreData = FALSE;
+
+    if (TcIsSlave())
+        return TcCommunicateBufferSlave(data);
 
     if (!sHasTransmittedSyn)
     {
@@ -874,14 +1034,17 @@ static void TcProcessTradeMenu(u8 data)
     if (sGen == TIME_CAPSULE_GEN_2 && (data == 0x61 || data == 0x62))
     {
         sStartState = TC_START_ENT;
-        sBufferCounter = 0;
+        // The slave enter table has already consumed the master probe
+        // (0x01) and expects the receptionist 0x61 at index 1; the master
+        // table still expects the receptionist at index 0.
+        sBufferCounter = TcIsSlave() ? 1 : 0;
         sPartyReady = FALSE;
         sTradingState = TC_TRADE_NO_INFO;
         sPeerCancelPending = FALSE;
         sAcceptPending = FALSE;
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
-        sTxByte = 0x01;
+        sTxByte = TcIsSlave() ? sEnterSend[1] : 0x01;
         return;
     }
 
@@ -902,7 +1065,7 @@ static void TcProcessTradeMenu(u8 data)
         sAcceptPending = FALSE;
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
-        sTxByte = data;
+        sTxByte = TcIsSlave() ? sEnterSend[2] : data;
         return;
     }
 
@@ -919,7 +1082,7 @@ static void TcProcessTradeMenu(u8 data)
         sReexchangeStarted = TRUE;
         sStartState = TC_START_STA;
         sBufferCounter = 0;
-        sStartReexchangeGuard = 1;
+        sStartReexchangeGuard = TcIsSlave() ? 0 : 1;
         sTradingState = TC_TRADE_NO_INFO;
         sTxByte = START_TRADE_BYTE_GEN2;
 #if TIME_CAPSULE_DEBUG_LOG
@@ -1060,6 +1223,63 @@ static void TcProcessTradeMenu(u8 data)
 
 static void TcProcessIdle(u8 data)
 {
+    if (TcIsSlave())
+    {
+        // Port of the slave's default branch in process_data_arrived_gen2().
+        // A clock slave never initiates the 0x75/0x76 exchange: it waits for
+        // the GB master's CheckLinkTimeout, answering 0x02 to connection
+        // probes and 0x61/0x75 only once the master sends them.
+        if (data == 0x01 || data == 0x02)
+        {
+            sBufferCounter = 0;
+            sStartState = TC_START_ENT;
+            sTxByte = sEnterSend[0];
+            return;
+        }
+
+        if (data == 0x61 || data == 0x62 || data == 0x71 || data == 0x72)
+        {
+            // The GB master went back to the receptionist.
+            sBufferCounter = 1;
+            sStartState = TC_START_ENT;
+            sTxByte = sEnterSend[1];
+            return;
+        }
+
+        if (IsRoomSyncByte(data))
+        {
+            if ((data == 0xD1 || data == 0xD2) && data != (0xD0 | sRoom))
+            {
+                SetError(TIME_CAPSULE_ERR_WRONG_ROOM);
+                return;
+            }
+            if (data == 0xD1 || data == 0xD2)
+                sLinkEstablished = TRUE;
+            sBufferCounter = 2;
+            sStartState = TC_START_ENT;
+            sTxByte = sEnterSend[2];
+            return;
+        }
+
+        if (data == START_TRADE_BYTE_GEN2)
+        {
+            sBufferCounter = 0;
+            sStartState = TC_START_STA;
+            sTxByte = sStartSend[0];
+            return;
+        }
+
+        if (data == END_TRADE_BYTE_GEN2)
+        {
+            sPeerExited = TRUE;
+            BeginExit(data);
+            return;
+        }
+
+        sTxByte = SEND_NO_INFO;
+        return;
+    }
+
     if (data == 0x01 || data == 0x02)
     {
         // Establishment probe (USING_EXTERNAL_CLOCK / USING_INTERNAL_CLOCK).
@@ -1123,7 +1343,7 @@ static void TcProcessGen2(u8 data)
     switch (sStartState)
     {
     case TC_START_ENT:
-        if (sLinkEstablished && data == START_TRADE_BYTE_GEN2)
+        if (!TcIsSlave() && sLinkEstablished && data == START_TRADE_BYTE_GEN2)
         {
             // The GB already finished the room sync and moved on to
             // CheckLinkTimeout_Gen2 (0x75) while a late 0xD0/0xD4 retry had
@@ -1178,12 +1398,40 @@ static void TcProcessGen2(u8 data)
 
             data = 0xD0 | sRoom;
         }
+        else if (TcIsSlave() && sBufferCounter == 2 && IsRoomSyncByte(data))
+        {
+            // Slave enter table: recv[2] is the room byte (the master byte
+            // follows index 0 = 0x01 and index 1 = 0x61).
+            if ((data == 0xD1 || data == 0xD2) && data != (0xD0 | sRoom))
+            {
+                SetError(TIME_CAPSULE_ERR_WRONG_ROOM);
+                break;
+            }
+
+            if (data == 0xD1 || data == 0xD2)
+                sLinkEstablished = TRUE;
+
+            data = 0xD0 | sRoom;
+        }
 
         sTxByte = TcCheckIfContinue(data, sEnterSend, sEnterRecv, 4,
-                                    TC_START_WAI, sStartSend[0], 0);
+                                    TC_START_WAI,
+                                    TcIsSlave() ? SEND_NO_INFO : sStartSend[0],
+                                    0);
         break;
 
     case TC_START_STA:
+        if (TcIsSlave())
+        {
+            // Direct port of the slave row of
+            // gen2_start_trade_start_trade_procedure / _next:
+            //   send 0x75 0x75 0x00 0x76 0x76
+            //   recv 0x75 0x75 0x76 0x76 0x76
+            sTxByte = TcCheckIfContinue(data, sStartSend, sStartRecv, 5,
+                                        TC_START_SYN, SEND_NO_INFO, 0);
+            break;
+        }
+
         if (sStartReexchangeGuard)
         {
             // Entered from the success fallback.  Crystal's previous 0x00
@@ -1280,10 +1528,24 @@ static void TcProcessGen2(u8 data)
         break;
 
     case TC_START_SYN:
-        // The master does not wait for anything here: it initialises the
-        // transfer state and starts the synchronisation phase.
-        TcInitTransferData();
-        sTxByte = SEND_NO_INFO;
+        if (TcIsSlave())
+        {
+            // The slave only starts the transfer once it sees the master's
+            // 0xFD preamble (or after MAX_WAIT_FOR_SYN bytes), matching
+            // process_data_arrived_gen2() with is_master = 0.
+            if (data == SYNCHRONIZE_BYTE || sBufferCounter == MAX_WAIT_FOR_SYN)
+                TcInitTransferData();
+            else
+                sBufferCounter++;
+            sTxByte = SEND_NO_INFO;
+        }
+        else
+        {
+            // The master does not wait for anything here: it initialises the
+            // transfer state and starts the synchronisation phase.
+            TcInitTransferData();
+            sTxByte = SEND_NO_INFO;
+        }
         break;
 
     case TC_START_PAR:
@@ -1562,13 +1824,17 @@ static void TcResetForNextExchange(void)
     sTradeMenuActive = FALSE;
     sFrameCounter = 0;
     sBufferCounter = 0;
+    sBasePosOut = 0;
     sStartState = TC_START_WAI;
-    sTxByte = sStartSend[0];
+    // A slave never initiates the next 0x75 exchange: it waits for the GB
+    // master's CheckLinkTimeout.
+    sTxByte = TcIsSlave() ? SEND_NO_INFO : sStartSend[0];
     if (sGen == TIME_CAPSULE_GEN_1)
     {
         sState = GB_STATE_GEN1_ROOM_WAIT;
         sStartState = TC_START_UNK;
-        sTxByte = (sRoom == TIME_CAPSULE_ROOM_TRADE) ? 0xD4 : 0xD5;
+        sTxByte = TcIsSlave() ? SEND_NO_INFO
+                              : ((sRoom == TIME_CAPSULE_ROOM_TRADE) ? 0xD4 : 0xD5);
     }
     else
     {
@@ -1596,6 +1862,21 @@ static void ProcessByteInner(u8 byte)
     switch (sState)
     {
     case GB_STATE_CONNECT:
+        if (TcIsSlave())
+        {
+            // A clock slave only answers the master's connection probes
+            // (0x01 / 0x02).  The 0x00 acknowledge frames from
+            // LinkDataReceived are ignored; the first real marker decides
+            // the generation below.
+            if (byte == 0x01 || byte == 0x02)
+            {
+                sTxByte = 0x02;
+                break;
+            }
+            if (byte == 0x00)
+                break;
+        }
+
         // Gen I markers first: they never run the Gen II handshake.
         if (byte == 0x60)
         {
@@ -1635,6 +1916,44 @@ static void ProcessByteInner(u8 byte)
             sStartState = TC_START_UNK;
             sBufferCounter = 0;
             sPartyCheckPending = TRUE;
+            if (TcIsSlave())
+            {
+                // Slave enter table recv[0] is the master probe (0x01),
+                // which CONNECT already answered with 0x02.  The first
+                // receptionist byte is therefore left unconsumed while the
+                // table is positioned at index 1 (0x61).  The master GB
+                // repeats it while its LinkTransfer waits.
+                if (byte == 0x61 || byte == 0x62 || byte == 0x71 || byte == 0x72)
+                {
+                    sStartState = TC_START_ENT;
+                    sBufferCounter = 1;
+                    sTxByte = sEnterSend[1];
+                }
+                else if (byte == START_TRADE_BYTE_GEN2)
+                {
+                    sStartState = TC_START_STA;
+                    sTxByte = sStartSend[0];
+                }
+                else if (byte == 0xD1 || byte == 0xD2)
+                {
+                    if (byte != (0xD0 | sRoom))
+                    {
+                        SetError(TIME_CAPSULE_ERR_WRONG_ROOM);
+                        break;
+                    }
+                    sStartState = TC_START_ENT;
+                    sBufferCounter = 2;
+                    sTxByte = sEnterSend[2];
+                    sLinkEstablished = TRUE;
+                }
+                else if (byte == END_TRADE_BYTE_GEN2)
+                {
+                    sPeerExited = TRUE;
+                    BeginExit(byte);
+                }
+                sFrameCounter = 0;
+                break;
+            }
             TcProcessGen2(byte);
             sFrameCounter = 0;
         }
@@ -1820,6 +2139,9 @@ void GbProtocol_Init(u8 room)
     sState = GB_STATE_CONNECT;
     sGen = TIME_CAPSULE_GEN_NONE;
     sRoom = room;
+    // EonEmerald defaults to the master role until the link negotiation
+    // resolves it with GbProtocol_ResolveRole()/GbProtocol_SetRole().
+    sRole = TIME_CAPSULE_ROLE_UNKNOWN;
     sResult = GB_PROTO_RESULT_ONGOING;
     sActive = TRUE;
     sFinished = FALSE;
@@ -1869,15 +2191,13 @@ void GbProtocol_Init(u8 room)
     sBufferCounter = 0;
     sSizesIndex = 0;
     sBasePos = 0;
+    sBasePosOut = 0;
+    sBufferCounterOut = 0;
+    sSynTransmitted = 0;
+    sSynRequired = MIN_WAIT_FOR_SYN;
+    sHasTransmittedSyn = FALSE;
 
-    sEnterSend[0] = 0x01;
-    sEnterSend[1] = 0x61;
-    sEnterSend[2] = 0xD0 | room;
-    sEnterSend[3] = 0x00;
-    sEnterRecv[0] = 0x61;
-    sEnterRecv[1] = 0xD0 | room;
-    sEnterRecv[2] = 0x00;
-    sEnterRecv[3] = 0x00;
+    TcApplyRoleTables();
 
     GbLink_Init();
 
@@ -1901,6 +2221,66 @@ void GbProtocol_Shutdown(void)
     sLinkEstablished = FALSE;
     sPostTradeReexchange = FALSE;
     sState = GB_STATE_IDLE;
+}
+
+void GbProtocol_SetRole(u8 role)
+{
+    if (role != TIME_CAPSULE_ROLE_UNKNOWN
+     && role != TIME_CAPSULE_ROLE_MASTER
+     && role != TIME_CAPSULE_ROLE_SLAVE)
+        return;
+
+    sRole = role;
+    TcApplyRoleTables();
+
+    if (sActive && sState == GB_STATE_CONNECT)
+    {
+        // Master compatibility is preserved when the role is unknown/master.
+        // A slave starts with 0xFE in its shift register (start_transfer()
+        // prepares SEND_NO_INFO) and answers 0x02 once it sees the probe.
+        sTxByte = TcIsSlave() ? SEND_NO_INFO : 0x01;
+    }
+}
+
+void GbProtocol_ResolveRole(bool8 clockedInternally, u8 received)
+{
+    u8 role = clockedInternally ? TIME_CAPSULE_ROLE_MASTER
+                                : TIME_CAPSULE_ROLE_SLAVE;
+
+    TC_LOGI("ROLE resolve %s rx=%02X", (role == TIME_CAPSULE_ROLE_MASTER) ? "master" : "slave", received);
+    GbProtocol_SetRole(role);
+
+    if (!sActive || sState != GB_STATE_CONNECT)
+        return;
+
+    if (TcIsSlave())
+    {
+        // The link layer clocked us externally: answer the master probe with
+        // 0x02 on the next exchange.  A probe byte itself is left for CONNECT
+        // handling; a real marker is dispatched immediately.
+        sTxByte = 0x02;
+        if (received != 0x00 && received != SEND_NO_INFO
+         && received != 0x01 && received != 0x02)
+            ProcessByteInner(received);
+    }
+    else
+    {
+        sTxByte = 0x01;
+        if (received != 0x00 && received != SEND_NO_INFO
+         && received != 0x01 && received != 0x02)
+            ProcessByteInner(received);
+    }
+}
+
+u8 GbProtocol_GetRole(void)
+{
+    return sRole;
+}
+
+bool8 GbProtocol_IsMaster(void)
+{
+    // UNKNOWN keeps the historical master-compatible behaviour.
+    return sRole != TIME_CAPSULE_ROLE_SLAVE;
 }
 
 void GbProtocol_Update(void)
@@ -2014,60 +2394,66 @@ void GbProtocol_Update(void)
     if (sSelectionHoldFrames)
         sSelectionHoldFrames--;
 
-    // The master clocks itself; one byte per ~14 scanlines, sixteen per frame.
-    for (i = 0; i < GB_LINK_BYTES_FRAME; i++)
+    // The master clocks itself; one byte per ~12 scanlines, six per frame.
+    // In slave mode the GB master drives the clock: the serial driver (Fase 2,
+    // gb_link.c) receives each externally clocked byte and feeds it to
+    // ProcessByte().  There is no master SIO burst to launch here.
+    if (!TcIsSlave())
     {
-        if (!sActive)
+        for (i = 0; i < GB_LINK_BYTES_FRAME; i++)
         {
+            if (!sActive)
+            {
 #if TIME_CAPSULE_DEBUG_LOG
-            traceStop = 4;
+                traceStop = 4;
 #endif
-            break;
-        }
+                break;
+            }
 
-        if (!GbLink_IsBusy())
-        {
-            // Re-derive the trade-menu byte from the current phase on every
-            // transfer.  This is what prevents a stale selection/accept byte
-            // from remaining on the wire while the other side is silent.
-            TcRefreshTradeTxByte();
+            if (!GbLink_IsBusy())
+            {
+                // Re-derive the trade-menu byte from the current phase on every
+                // transfer.  This is what prevents a stale selection/accept byte
+                // from remaining on the wire while the other side is silent.
+                TcRefreshTradeTxByte();
 
-            GbLink_WaitLines(GB_LINK_PACE_LINES);
-            GbLink_Start(sTxByte);
+                GbLink_WaitLines(GB_LINK_PACE_LINES);
+                GbLink_Start(sTxByte);
 #if TIME_CAPSULE_DEBUG_LOG
-            if (traceTxCount < ARRAY_COUNT(traceTx))
-                traceTx[traceTxCount++] = sTxByte;
+                if (traceTxCount < ARRAY_COUNT(traceTx))
+                    traceTx[traceTxCount++] = sTxByte;
 #endif
-        }
+            }
 
-        if (!WaitReply(&rx))
-        {
+            if (!WaitReply(&rx))
+            {
 #if TIME_CAPSULE_DEBUG_LOG
-            traceStop = 2;
+                traceStop = 2;
 #endif
-            break;
-        }
-        gotReply = TRUE;
+                break;
+            }
+            gotReply = TRUE;
 #if TIME_CAPSULE_DEBUG_LOG
-        if (traceRxCount < ARRAY_COUNT(traceRx))
-            traceRx[traceRxCount++] = rx;
-        if (rx == SEND_NO_INFO)
-            traceFeCount++;
-        else
-            traceData = TRUE;
+            if (traceRxCount < ARRAY_COUNT(traceRx))
+                traceRx[traceRxCount++] = rx;
+            if (rx == SEND_NO_INFO)
+                traceFeCount++;
+            else
+                traceData = TRUE;
 #endif
 
-        ProcessByte(rx);
-        sTxByte = (sState == GB_STATE_BULK) ? NextTxByteGen1() : sTxByte;
+            ProcessByte(rx);
+            sTxByte = (sState == GB_STATE_BULK) ? NextTxByteGen1() : sTxByte;
 
-        // Do not clock further bytes until the deferred party validation and
-        // block build have run at the next frame boundary.
-        if (sPartyCheckPending)
-        {
+            // Do not clock further bytes until the deferred party validation and
+            // block build have run at the next frame boundary.
+            if (sPartyCheckPending)
+            {
 #if TIME_CAPSULE_DEBUG_LOG
-            traceStop = 3;
+                traceStop = 3;
 #endif
-            break;
+                break;
+            }
         }
     }
 
@@ -2080,7 +2466,7 @@ void GbProtocol_Update(void)
     // serial IRQ, hence the generous windows.  Do not run this probe during
     // an active block exchange or the post-trade save (they have their own
     // timeouts and the GB may legitimately have interrupts busy).
-    if (sLinkEstablished && !sPeerExited
+    if (!TcIsSlave() && sLinkEstablished && !sPeerExited
      && sState != GB_STATE_CONNECT && sState != GB_STATE_EXIT
      && sState != GB_STATE_ERROR && sState != GB_STATE_DONE)
     {
@@ -2584,6 +2970,7 @@ void GbProtocol_StartReexchange(void)
 
     sSizesIndex = 0;
     sBasePos = 0;
+    sBasePosOut = 0;
     sHasTransmittedSyn = FALSE;
     sSynTransmitted = 0;
     sBufferCounterOut = 0;
@@ -2601,9 +2988,20 @@ void GbProtocol_StartReexchange(void)
 
     if (!sReexchangeStarted)
         sStartReexchangeGuard = 0;
-    sStartState = TC_START_STA;
     sBufferCounter = 0;
-    sTxByte = START_TRADE_BYTE_GEN2;
+    if (TcIsSlave())
+    {
+        // After saving, the GB master runs CheckLinkTimeout_Gen2 itself.
+        // The slave must not pre-empt it with 0x75; wait in WAI for the
+        // master's 0x75 and only then enter the start table.
+        sStartState = TC_START_WAI;
+        sTxByte = SEND_NO_INFO;
+    }
+    else
+    {
+        sStartState = TC_START_STA;
+        sTxByte = START_TRADE_BYTE_GEN2;
+    }
     sReexchangeStarted = FALSE;
 
 #if TIME_CAPSULE_DEBUG_LOG

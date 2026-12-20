@@ -20,4 +20,5 @@ TradeCenter_OnTransition::
 
 TradeCenter_EventScript_ShowTimeCapsulePartner::
 	clearflag FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER
+	special TimeCapsule_ConfigureTradeRoomPartner
 	end

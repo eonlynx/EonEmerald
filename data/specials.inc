@@ -56,6 +56,7 @@ gSpecials::
 	def_special TimeCapsule_StartBattle
 	def_special TimeCapsule_DoWarp
 	def_special TimeCapsule_GetAttendantLocalId
+	def_special TimeCapsule_ConfigureTradeRoomPartner
 	def_special ValidateMixingGameLanguage, waitstate=1
 	def_special CloseLink
 	def_special ColosseumPlayerSpotTriggered, waitstate=1

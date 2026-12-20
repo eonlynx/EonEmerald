@@ -45,9 +45,11 @@
 // cannot, so the friend is already seated at the other console (it is an
 // object event of the trade center map).
 //
-// The GBA is always the clock master, so the friend sits at the right
-// console, like pokecrystal does for the player that uses the internal clock
-// (maps/TradeCenter.asm, the "Chris" sprite at (6,4)).
+// The friend sits at the opposite console when the map loads.  Its side
+// follows the negotiated link role (TimeCapsule_ConfigureTradeRoomPartner):
+// as clock master the friend is on the right console, like pokecrystal does
+// for the internal-clock player; as clock slave it is on the left, like
+// pokecrystal's external-clock branch in CableClubCheckWhichChris.
 
 // The Gen I/II link does not send the trainer's gender, so the partner uses a
 // fixed sprite (see TIME_CAPSULE_PARTNER_IS_FEMALE in the config header).
@@ -618,6 +620,35 @@ static void SetTradePartnerGraphics(void)
 
     if (objectEventId != OBJECT_EVENTS_COUNT)
         ObjectEventSetGraphicsId(&gObjectEvents[objectEventId], TIME_CAPSULE_PARTNER_GFX);
+}
+
+// The friend sits at the console opposite the player, depending on which side
+// drives the GB clock:
+//   - master (EonEmerald clocks the link): player on the left (4,5), friend on
+//     the right (7,5) facing left, like pokecrystal's internal-clock player;
+//   - slave (the GB clocks the link): friend on the left (4,5) facing right,
+//     like pokecrystal's CableClubCheckWhichChris branch for an external-clock
+//     player.
+// The object event template is modified before the map spawns its objects
+// (TradeCenter_OnTransition calls this through the script special), so the
+// sprite is created directly on the right tile.
+void TimeCapsule_ConfigureTradeRoomPartner(void)
+{
+    struct ObjectEventTemplate *partner =
+        &gSaveBlock1Ptr->objectEventTemplates[LOCALID_TRADE_CENTER_PARTNER - 1];
+
+    if (GbProtocol_IsMaster())
+    {
+        partner->x = 7;
+        partner->y = 5;
+        partner->movementType = MOVEMENT_TYPE_FACE_LEFT;
+    }
+    else
+    {
+        partner->x = 4;
+        partner->y = 5;
+        partner->movementType = MOVEMENT_TYPE_FACE_RIGHT;
+    }
 }
 
 // Both players canceled the trade menu: return to the Trade Center room (not

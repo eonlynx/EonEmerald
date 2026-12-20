@@ -12,9 +12,12 @@
 #include "constants/flags.h"
 #include "constants/map_groups.h"
 #include "constants/maps.h"
+#include "constants/map_event_ids.h"
 #include "constants/metatile_behaviors.h"
 #include "constants/moves.h"
 #include "constants/vars.h"
+#include "time_capsule.h"
+#include "time_capsule/gb_protocol.h"
 
 TEST("Script_HasNoEffect control flow")
 {
@@ -149,6 +152,41 @@ TEST("Trade Center hides follower and gates the Time Capsule partner")
     VarSet(VAR_CABLE_CLUB_STATE, savedState);
     FlagClear(FLAG_TEMP_HIDE_FOLLOWER);
     FlagClear(FLAG_HIDE_TRADE_CENTER_TIME_CAPSULE_PARTNER);
+}
+
+TEST("Time Capsule partner seat follows the link clock role")
+{
+    u16 savedState = VarGet(VAR_CABLE_CLUB_STATE);
+    struct ObjectEventTemplate savedPartner =
+        gSaveBlock1Ptr->objectEventTemplates[LOCALID_TRADE_CENTER_PARTNER - 1];
+    struct ObjectEventTemplate *partner =
+        &gSaveBlock1Ptr->objectEventTemplates[LOCALID_TRADE_CENTER_PARTNER - 1];
+
+    VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
+
+    // Master: EonEmerald clocks the link, so the partner sits on the right.
+    GbProtocol_SetRole(TIME_CAPSULE_ROLE_MASTER);
+    partner->x = 0;
+    partner->y = 0;
+    partner->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    RunScriptImmediately(TradeCenter_OnTransition);
+    EXPECT_EQ(partner->x, 7);
+    EXPECT_EQ(partner->y, 5);
+    EXPECT_EQ(partner->movementType, MOVEMENT_TYPE_FACE_LEFT);
+
+    // Slave: the GB clocks the link, so the partner sits on the left.
+    GbProtocol_SetRole(TIME_CAPSULE_ROLE_SLAVE);
+    partner->x = 0;
+    partner->y = 0;
+    partner->movementType = MOVEMENT_TYPE_FACE_DOWN;
+    RunScriptImmediately(TradeCenter_OnTransition);
+    EXPECT_EQ(partner->x, 4);
+    EXPECT_EQ(partner->y, 5);
+    EXPECT_EQ(partner->movementType, MOVEMENT_TYPE_FACE_RIGHT);
+
+    GbProtocol_SetRole(TIME_CAPSULE_ROLE_UNKNOWN);
+    *partner = savedPartner;
+    VarSet(VAR_CABLE_CLUB_STATE, savedState);
 }
 
 TEST("Time Capsule south exit uses the Cable Club leave confirmation")

@@ -24,6 +24,7 @@ void TimeCapsule_StartBattle(void);
 void TimeCapsule_DoWarp(void);
 void TimeCapsule_OnReturnToTradeRoom(void);
 u16 TimeCapsule_GetAttendantLocalId(void);
+void TimeCapsule_ConfigureTradeRoomPartner(void);
 bool8 TimeCapsule_HandlePeerExitInRoom(void);
 void TimeCapsule_LinkError(void);
 void TimeCapsule_UpdateLink(void);

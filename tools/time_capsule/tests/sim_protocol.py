@@ -40,18 +40,27 @@ LINKCMD_PARTNER_CANCEL_TRADE = 0xEECC
 
 
 class Gba:
-    def __init__(self):
+    def __init__(self, role="master", room=1):
+        self.role = role
+        self.is_master = role != "slave"
+        self.room = room
+        self.room_byte = 0xD0 | room
         self.sub = UNK
         self.idx = 0
-        self.tx = 0x01
-        self.enter_send = [0x01, 0x61, 0xD1, 0x00]
-        self.enter_recv = [0x61, 0xD1, 0x00, 0x00]
-        self.start_send = [START, START, 0x76, SEND_NO_INFO, SEND_NO_INFO]
-        self.start_recv = [START, 0x00, SYN, SEND_NO_INFO, SEND_NO_INFO]
+        self.start_send = []
+        self.start_recv = []
+        self.enter_send = []
+        self.enter_recv = []
+        self._configure_tables()
+        # Reference start_transfer(): the master preloads 0x01, the slave
+        # starts with SEND_NO_INFO and answers 0x02 once it sees the probe.
+        self.tx = 0x01 if self.is_master else SEND_NO_INFO
+        self.connect_state = not self.is_master
         self.sizes = [10, 444, 587]
         self.size_idx = 0
         self.bc = 0
         self.base = 0
+        self.base_pos_out = 0
         self.syn = 0
         self.syn_required = 6
         self.has_syn = False
@@ -82,6 +91,9 @@ class Gba:
         self.ack_frames = 0
         self.selection_hold = 0
         self.gen = 2
+        self.gen1_state = None
+        self.gen1_error = False
+        self.gen1_synced = False
         self.post_trade = False
         self.exiting = False
         self.exit_value = 0x7F
@@ -90,6 +102,40 @@ class Gba:
         self.exit_idle = 0
         self.exit_frames = 0
         self.finished = False
+
+    def _configure_tables(self):
+        """Port of the role tables in communicator.c (and gb_protocol.c)."""
+        if self.is_master:
+            self.enter_send = [0x01, 0x61, self.room_byte, 0x00]
+            self.enter_recv = [0x61, self.room_byte, 0x00, 0x00]
+            self.start_send = [START, START, 0x76, SEND_NO_INFO, SEND_NO_INFO]
+            self.start_recv = [START, 0x00, SYN, SEND_NO_INFO, SEND_NO_INFO]
+        else:
+            self.enter_send = [0x02, 0x61, self.room_byte, 0x00]
+            self.enter_recv = [0x01, 0x61, self.room_byte, 0x00]
+            self.start_send = [START, START, 0x00, 0x76, 0x76]
+            self.start_recv = [START, START, 0x76, 0x76, 0x76]
+
+    def set_role(self, role):
+        """C GbProtocol_SetRole(): reconfigure tables, keep CONNECT default."""
+        self.role = role
+        self.is_master = role != "slave"
+        self.connect_state = not self.is_master
+        self._configure_tables()
+        if self.sub == UNK:
+            self.tx = 0x01 if self.is_master else SEND_NO_INFO
+
+    def resolve_role(self, clocked_internally, received=0):
+        """C GbProtocol_ResolveRole(): clock owner decides master/slave."""
+        self.set_role("master" if clocked_internally else "slave")
+        if self.sub != UNK:
+            return
+        if self.is_master:
+            self.tx = 0x01
+        else:
+            self.tx = 0x02
+        if received not in (0x00, SEND_NO_INFO, 0x01, 0x02):
+            self.process(received)
 
     def check_if_continue(self, data, sends, recvs, size, new_state, new_send):
         if data == recvs[self.idx]:
@@ -100,33 +146,66 @@ class Gba:
                 return new_send
         return sends[self.idx]
 
-    def communicate(self, data):
-        if not self.has_syn:
-            if self.syn >= 30:
-                self.syn = 30
-            if self.syn < self.syn_required:
-                if data != SEND_NO_INFO and data == SYN:
-                    self.syn += 1
-                return SYN
-            if data != SEND_NO_INFO and data != SYN:
-                self.has_syn = True
-            else:
-                if data != SEND_NO_INFO:
-                    self.syn += 1
-                return SYN
+    def _reset_between_sync(self):
+        self.has_syn = False
+        self.syn = 0
+        self.syn_required = 6 if self.size_idx == 1 else 3
+        self.bc = 0
+        self.bcout = 0
 
-        if data != SEND_NO_INFO:
+    def communicate(self, data):
+        """C TcCommunicateBuffer(): master keeps its validated tuning; slave
+        follows communicate_buffer(data, is_master=0) literally, including
+        base_pos_out and the size - base_pos_out last-chunk completion."""
+        ignore = False
+
+        if not self.has_syn:
+            if not self.is_master:
+                if self.syn > 30:
+                    if data == SYN:
+                        self.base_pos_out = 0
+                        ignore = True
+                    else:
+                        self.has_syn = True
+                else:
+                    if self.syn < 3:
+                        if data != SEND_NO_INFO and data == SYN:
+                            self.syn += 1
+                        return SYN
+                    if data != SEND_NO_INFO and data != SYN:
+                        self.has_syn = True
+                        self.base_pos_out = 1
+                    else:
+                        if data != SEND_NO_INFO:
+                            self.syn += 1
+                        return SYN
+            else:
+                if self.syn >= 30:
+                    self.syn = 30
+                if self.syn < self.syn_required:
+                    if data != SEND_NO_INFO and data == SYN:
+                        self.syn += 1
+                    return SYN
+                if data != SEND_NO_INFO and data != SYN:
+                    self.has_syn = True
+                else:
+                    if data != SEND_NO_INFO:
+                        self.syn += 1
+                    return SYN
+
+        if not ignore and data != SEND_NO_INFO:
             self.in_data.append(data)
             self.bc += 1
-            if self.bc == self.sizes[self.size_idx]:
+            complete = (self.bc == self.sizes[self.size_idx])
+            if (not self.is_master
+                    and self.size_idx == len(self.sizes) - 1
+                    and self.bc == self.sizes[self.size_idx] - self.base_pos_out):
+                complete = True
+            if complete:
                 self.base += self.sizes[self.size_idx]
                 self.size_idx += 1
-                self.has_syn = False
-                self.syn = 0
-                self.syn_required = 6 if self.size_idx == 1 else 3
-                self.bc = 0
-                self.bcout = 0
-                if self.size_idx >= 3:
+                self._reset_between_sync()
+                if self.size_idx >= len(self.sizes):
                     self.block_done = True
                     return SEND_NO_INFO
                 if self.bcout < self.sizes[self.size_idx - 1]:
@@ -138,7 +217,134 @@ class Gba:
             self.bcout = self.sizes[self.size_idx]
         return self.out_data[self.bcout - 1 + self.base]
 
+    def process_slave_connect(self, data):
+        """C GB_STATE_CONNECT for a clock slave."""
+        if data in (0x01, 0x02):
+            self.tx = 0x02
+            return
+        if data == 0x00:
+            return
+        if data == 0x60:
+            self.gen = 1
+            self.gen1_state = "sync"
+            self.tx = 0x60
+            return
+        if data in (0xD4, 0xD5):
+            self.gen = 1
+            self.gen1_state = "room_wait"
+            self.tx = data
+            self.established = True
+            return
+        if data in (0x61, 0x62, 0x71, 0x72):
+            self.gen = 2
+            self.sub = ENT
+            self.idx = 1
+            self.tx = self.enter_send[1]  # 0x61, first marker not consumed
+            return
+        if data in (0xD1, 0xD2):
+            if data != self.room_byte:
+                return
+            self.gen = 2
+            self.sub = ENT
+            self.idx = 2
+            self.tx = self.enter_send[2]
+            self.established = True
+            return
+        if data == START:
+            self.gen = 2
+            self.sub = STA
+            self.idx = 0
+            self.tx = self.start_send[0]
+            return
+        if data == 0x7F:
+            self.request_exit(data)
+
+    def process_gen1(self, data):
+        if self.gen1_state == "sync":
+            if data == 0x60:
+                self.tx = 0x60
+            elif data in (0xD4, 0xD5):
+                wanted = 0xD4 if self.room == 1 else 0xD5
+                if data != wanted:
+                    self.gen1_error = True
+                    return
+                self.tx = data
+                self.established = True
+                self.gen1_state = "room_wait"
+            elif data == 0xD0:
+                self.tx = SEND_NO_INFO
+            elif data == 0xD6:
+                self.gen1_error = True
+        elif self.gen1_state == "room_wait":
+            if (data & 0xF0) == 0x60:
+                self.tx = 0x60
+            elif data == SYN:
+                self.gen1_state = "bulk"
+                self.gen1_synced = False
+                self.tx = SYN
+        elif self.gen1_state == "bulk":
+            if not self.gen1_synced and data == SYN:
+                self.gen1_synced = True
+            self.tx = SEND_NO_INFO
+
+    def _init_transfer_data(self):
+        self.base = 0
+        self.base_pos_out = 0
+        self.size_idx = 0
+        self.has_syn = False
+        self.syn = 0
+        self.syn_required = 3
+        self.bc = 0
+        self.bcout = 0
+        self.sub = PAR
+
     def idle(self, data):
+        if not self.is_master:
+            # Port of TcProcessIdle() slave branch: wait for the GB master,
+            # never start 0x75 proactively.
+            if data in (0x01, 0x02):
+                self.idx = 0
+                self.sub = ENT
+                self.tx = self.enter_send[0]
+                return
+            if data in (0x61, 0x62, 0x71, 0x72):
+                self.idx = 1
+                self.sub = ENT
+                self.tx = self.enter_send[1]
+                return
+            if (data & 0xF0) == 0xD0:
+                if data in (0xD1, 0xD2):
+                    if data != self.room_byte:
+                        return
+                    self.established = True
+                self.idx = 2
+                self.sub = ENT
+                self.tx = self.enter_send[2]
+                return
+            if data == START:
+                self.idx = 0
+                self.sub = STA
+                self.tx = self.start_send[0]
+                return
+            if data == 0x7F:
+                self.request_exit(data)
+                return
+            self.tx = SEND_NO_INFO
+            return
+
+        # Gen I markers never run the Gen II handshake.
+        if self.gen1_state is None and self.sub == UNK and data == 0x60:
+            self.gen = 1
+            self.gen1_state = "sync"
+            self.tx = 0x60
+            return
+        if (self.gen1_state is None and self.sub == UNK
+                and data in (0xD4, 0xD5)):
+            self.gen = 1
+            self.gen1_state = "room_wait"
+            self.tx = data
+            self.established = True
+            return
         if data in (0x61, 0x62, 0x71, 0x72):
             self.idx = 0
             self.sub = ENT
@@ -151,7 +357,7 @@ class Gba:
                 self.established = True
             self.idx = 2
             self.sub = ENT
-            self.tx = 0xD1
+            self.tx = self.room_byte
             return
         if data == START:
             self.idx = 0
@@ -308,7 +514,7 @@ class Gba:
         self.syn_tx = 0
         self.sub = WAI
         self.idx = 0
-        self.tx = START
+        self.tx = START if self.is_master else SEND_NO_INFO
 
     def _report(self, cmd, arg, data):
         self.last_cmd = cmd
@@ -548,8 +754,14 @@ class Gba:
                 self.exit_peer_active = True
                 self.exit_idle = 0
             return
+        if self.gen1_state is not None:
+            self.process_gen1(data)
+            return
+        if (not self.is_master and self.sub == UNK and self.connect_state):
+            self.process_slave_connect(data)
+            return
         if self.sub == ENT:
-            if self.established and data == START:
+            if self.is_master and self.established and data == START:
                 # A late room-sync retry returned us to ENT after the GB had
                 # already started CheckLinkTimeout_Gen2.
                 self.idx = 0
@@ -559,19 +771,36 @@ class Gba:
             if self.idx == 0 and (data & 0xF0) == 0xD0:
                 # Link_EnsureSync arrived before the receptionist byte.
                 if data in (0xD1, 0xD2):
+                    if data != self.room_byte:
+                        return
                     self.established = True
                 self.idx = 2
-                self.tx = 0xD1
+                self.tx = self.enter_send[2]
                 return
             if self.idx == 0 and data in (0x61, 0x62, 0x71, 0x72):
                 data = 0x61
             elif self.idx == 1 and (data & 0xF0) == 0xD0:
                 if data in (0xD1, 0xD2):
+                    if data != self.room_byte:
+                        return
                     self.established = True
-                data = 0xD1
+                data = self.room_byte
+            elif (not self.is_master and self.idx == 2
+                  and (data & 0xF0) == 0xD0):
+                if data in (0xD1, 0xD2):
+                    if data != self.room_byte:
+                        return
+                    self.established = True
+                data = self.room_byte
+            new_send = START if self.is_master else SEND_NO_INFO
             self.tx = self.check_if_continue(data, self.enter_send,
-                                             self.enter_recv, 4, WAI, START)
+                                             self.enter_recv, 4, WAI, new_send)
         elif self.sub == STA:
+            if not self.is_master:
+                self.tx = self.check_if_continue(data, self.start_send,
+                                                 self.start_recv, 5, SYN_ST,
+                                                 SEND_NO_INFO)
+                return
             if self.start_guard:
                 if data == 0x76:
                     self.start_guard = 0
@@ -607,15 +836,23 @@ class Gba:
                                              self.start_recv, 5, SYN_ST,
                                              SEND_NO_INFO)
         elif self.sub == SYN_ST:
-            self.base = 0
-            self.has_syn = False
-            self.syn = 0
-            self.syn_required = 3
-            self.bc = 0
-            self.bcout = 0
-            self.size_idx = 0
-            self.sub = PAR
-            self.tx = SEND_NO_INFO
+            if not self.is_master:
+                if data == SYN or self.idx == 30:
+                    self._init_transfer_data()
+                else:
+                    self.idx += 1
+                self.tx = SEND_NO_INFO
+            else:
+                self.base = 0
+                self.base_pos_out = 0
+                self.has_syn = False
+                self.syn = 0
+                self.syn_required = 3
+                self.bc = 0
+                self.bcout = 0
+                self.size_idx = 0
+                self.sub = PAR
+                self.tx = SEND_NO_INFO
         elif self.sub == PAR:
             self.tx = self.communicate(data)
         elif self.sub == DON:
@@ -752,6 +989,326 @@ class GbTrade:
                 self.phase = "done"
                 self.confirm_done = True
                 self.accept = self.peer_confirm != 1
+
+
+class GbMasterGen2:
+    """Crystal/GS as the Gen II clock master (GB internal clock).
+
+    EonEmerald runs the clock-slave protocol in this scenario.  The byte
+    exchange is simultaneous: the master samples the slave's preloaded byte
+    and the slave processes the master byte through Gba.process().
+    """
+
+    def __init__(self, room=1, base=0x70):
+        self.room = room
+        self.room_byte = 0xD0 | room
+        self.base = base
+        self.tx = SEND_NO_INFO
+        self.rx = SEND_NO_INFO
+        self.action = 0xFF
+        self.mode = 0xFF
+
+    def exchange(self, eon):
+        sent = self.tx
+        rx = eon.tx
+        eon.process(sent)
+        self.rx = rx
+        return rx
+
+    def connect(self, eon):
+        """WaitForLinkedFriend: internal-clock 0x01 probes + two 0x00 acks."""
+        established = False
+        for _ in range(20):
+            self.tx = 0x01
+            rx = self.exchange(eon)
+            if rx == 0x02:
+                established = True
+                break
+        for _ in range(2):
+            self.tx = 0x00
+            self.exchange(eon)
+        return established
+
+    def receptionist(self, eon):
+        """CheckLinkTimeout_Receptionist: action 1 (0x61) until our 0x6X."""
+        for _ in range(20):
+            self.tx = 0x61
+            rx = self.exchange(eon)
+            if (rx & 0xF0) == 0x60:
+                return True
+        return False
+
+    def room_sync(self, eon):
+        """Link_EnsureSync + CheckBothSelectedSameRoom byte sequence."""
+        got_room = False
+        for _ in range(2):
+            self.tx = self.room_byte
+            rx = self.exchange(eon)
+            if (rx & 0xF0) == 0xD0:
+                got_room = True
+        for _ in range(2):
+            self.tx = 0x00
+            self.exchange(eon)
+        return got_room
+
+    def _receive_action(self):
+        self.mode = self.rx
+        if (self.rx & 0xF0) == 0x70:
+            self.action = self.rx & 0x0F
+
+    def wait_link_transfer(self, eon, action, timeout_frames=20):
+        """pokecrystal WaitLinkTransfer as clock master.
+
+        LinkTransfer reads hSerialReceive from the previous exchange before
+        clocking the next byte, hence the one-frame action-detection lag.
+        """
+        self.action = 0xFF
+        pending = action
+        frames = 0
+        while self.action == 0xFF and frames < timeout_frames:
+            self._receive_action()
+            self.tx = self.base | pending
+            self.rx = self.exchange(eon)
+            frames += 1
+        for _ in range(10):  # .receive loop
+            self._receive_action()
+            self.tx = self.base | pending
+            self.rx = self.exchange(eon)
+        for _ in range(10):  # .acknowledge (LinkDataReceived sends 0x00)
+            self.tx = 0x00
+            self.rx = self.exchange(eon)
+        self.mode = self.action
+        return self.mode
+
+    def check_link_timeout(self, eon):
+        mode5 = self.wait_link_transfer(eon, 5)
+        # The GB master busy-waits between action 5 and action 6 without
+        # clocking the link.
+        mode6 = self.wait_link_transfer(eon, 6)
+        return mode5, mode6
+
+    def serial_exchange_bytes(self, eon, source):
+        """pokecrystal Serial_ExchangeBytes as master.
+
+        While hSerialIgnoringInitialData is set the source pointer does not
+        advance; the byte that finally receives 0xFD is sent once more before
+        payload reception begins.
+        """
+        received = []
+        idx = 0
+        ignoring = True
+        guard = 0
+        limit = len(source) * 8 + 1000
+        while len(received) < len(source) and guard < limit:
+            guard += 1
+            self.tx = source[idx] if idx < len(source) else SEND_NO_INFO
+            rx = self.exchange(eon)
+            if ignoring:
+                if rx == SYN:
+                    ignoring = False
+            else:
+                received.append(rx)
+                idx += 1
+        return received
+
+
+def test_role_negotiation():
+    """Clock ownership resolves master/slave and selects the right tables."""
+    # Default build stays master-compatible: tx=0x01 and master tables.
+    master = Gba()
+    ok = (master.role == "master" and master.is_master
+          and master.tx == 0x01
+          and master.enter_send == [0x01, 0x61, 0xD1, 0x00]
+          and master.start_send == [START, START, 0x76, SEND_NO_INFO,
+                                    SEND_NO_INFO])
+
+    # Slave starts with 0xFE preloaded (start_transfer) and answers 0x02 to
+    # the master probe; 0x00 acknowledge frames are ignored.
+    slave = Gba(role="slave")
+    ok = ok and (not slave.is_master and slave.tx == SEND_NO_INFO
+                 and slave.enter_send == [0x02, 0x61, 0xD1, 0x00]
+                 and slave.enter_recv == [0x01, 0x61, 0xD1, 0x00]
+                 and slave.start_send == [START, START, 0x00, 0x76, 0x76]
+                 and slave.start_recv == [START, START, 0x76, 0x76, 0x76])
+    slave.process(0x01)
+    probe_ok = slave.sub == UNK and slave.tx == 0x02
+    slave.process(0x00)
+    ignore_ok = slave.sub == UNK and slave.tx == 0x02
+    # First receptionist byte enters ENT with idx=1 and is not consumed.
+    slave.process(0x61)
+    entry_ok = (slave.sub == ENT and slave.idx == 1
+                and slave.tx == 0x61)
+    slave.process(0x61)
+    table_ok = slave.idx == 2 and slave.tx == slave.room_byte
+
+    # ResolveRole(): externally clocked -> slave, internally clocked -> master.
+    resolved_slave = Gba()
+    resolved_slave.resolve_role(False, 0x01)
+    rslave_ok = (resolved_slave.role == "slave"
+                 and resolved_slave.tx == 0x02)
+    resolved_master = Gba(role="slave")
+    resolved_master.resolve_role(True, 0x02)
+    rmaster_ok = (resolved_master.role == "master"
+                  and resolved_master.tx == 0x01)
+
+    ok = (ok and probe_ok and ignore_ok and entry_ok and table_ok
+          and rslave_ok and rmaster_ok)
+    print("role negotiation: default=%s probe=%s ignore=%s entry=%s "
+          "table=%s resolve=%s/%s %s" %
+          (master.role == "master", probe_ok, ignore_ok, entry_ok,
+           table_ok, rslave_ok, rmaster_ok, "OK" if ok else "FAIL"))
+    return ok
+
+
+def test_slave_gen2_full():
+    """Eon (Slave) <-> GB (Master): probe, room, timeout and Gen II chunks."""
+    eon = Gba(role="slave")
+    master = GbMasterGen2(room=1)
+
+    initial = eon.tx == SEND_NO_INFO
+    established = master.connect(eon)
+    probe_ok = established and eon.tx == 0x02 and eon.sub == UNK
+
+    receptionist = master.receptionist(eon)
+    room = master.room_sync(eon)
+    room_ok = (receptionist and room and eon.established
+               and eon.sub == WAI and eon.tx == SEND_NO_INFO)
+
+    # The slave must not initiate 0x75; it waits for the master's timeout.
+    waits_ok = eon.tx == SEND_NO_INFO
+    mode5, mode6 = master.check_link_timeout(eon)
+    timeout_ok = (mode5 == 5 and mode6 == 6
+                  and eon.sub == SYN_ST and not eon.block_done)
+    # Extra two 0x00 clocks after CheckLinkTimeout_Gen2 (internal clock path).
+    for _ in range(2):
+        master.tx = 0x00
+        master.exchange(eon)
+
+    payload = []
+    for size in eon.sizes:
+        chunk = []
+        for i in range(size):
+            value = (0x10 + i) & 0xFF
+            if value in (SYN, SEND_NO_INFO):
+                value = 0x55
+            chunk.append(value)
+        payload.append(chunk)
+    preambles = [7, 6, 3]
+    for idx in range(3):
+        source = [SYN] * preambles[idx] + payload[idx]
+        master.serial_exchange_bytes(eon, source)
+
+    # The slave's last chunk completes one byte early (base_pos_out=1),
+    # matching communicate_buffer(data, is_master=0).
+    expected = payload[0] + payload[1] + payload[2][:-1]
+    chunks_ok = eon.block_done and eon.in_data == expected
+    ok = (initial and probe_ok and room_ok and waits_ok and timeout_ok
+          and chunks_ok)
+    print("slave gen2: init=%s probe=%s room=%s wait=%s timeout=%s/%s "
+          "chunks=%s/%d/%d %s" %
+          (initial, probe_ok, room_ok, waits_ok, mode5, mode6,
+           eon.block_done, len(eon.in_data), len(expected),
+           "OK" if ok else "FAIL"))
+    if not chunks_ok:
+        for i, (a, b) in enumerate(zip(eon.in_data, expected)):
+            if a != b:
+                print("  first difference at %d: %02X != %02X" % (i, a, b))
+                break
+    return ok
+
+
+def test_gen1_handshake(role):
+    """Gen I clock probe, 0x60 sync, room byte and FD block preamble."""
+    gba = Gba(role=role)
+    ok = True
+    if role == "slave":
+        ok = ok and gba.tx == SEND_NO_INFO
+        gba.process(0x01)
+        ok = ok and gba.tx == 0x02 and gba.gen1_state is None
+        gba.process(0x00)
+        ok = ok and gba.tx == 0x02 and gba.gen1_state is None
+    else:
+        ok = ok and gba.tx == 0x01
+
+    gba.process(0x60)
+    sync_ok = (gba.gen == 1 and gba.tx == 0x60
+               and gba.gen1_state == "sync")
+    gba.process(0xD4)  # LinkMenu: Trade Center, A
+    room_ok = (gba.tx == 0xD4 and gba.established
+               and gba.gen1_state == "room_wait")
+    gba.process(0x60)
+    nybble_ok = gba.tx == 0x60
+    gba.process(SYN)
+    bulk_ok = gba.gen1_state == "bulk" and gba.tx == SYN
+    ok = ok and sync_ok and room_ok and nybble_ok and bulk_ok
+    print("gen1 %s: sync=%s room=%s nybble=%s bulk=%s %s" %
+          (role, sync_ok, room_ok, nybble_ok, bulk_ok,
+           "OK" if ok else "FAIL"))
+    return ok
+
+
+def test_slave_communicate_variants():
+    """Slave base_pos_out and size-base_pos_out for Gen I and Gen II sizes."""
+    ok = True
+    variants = [
+        ("gen1", [10, 418, 197]),
+        ("gen2", [10, 444, 587]),
+    ]
+    for name, sizes in variants:
+        gba = Gba(role="slave")
+        gba.sizes = sizes
+        total = sum(sizes)
+        gba.out_data = [((i * 7) + 3) & 0xFF for i in range(total)]
+        # Avoid preamble/no-data values in out_data (purely cosmetic for test).
+        gba.out_data = [0x11 if v in (SYN, SEND_NO_INFO) else v
+                        for v in gba.out_data]
+        gba.sub = SYN_ST
+        gba.idx = 0
+        gba.tx = SEND_NO_INFO
+
+        preambles = [7, 6, 3]
+        payload = []
+        for size in sizes:
+            chunk = []
+            for i in range(size):
+                v = (0x20 + i) & 0xFF
+                if v in (SYN, SEND_NO_INFO):
+                    v = 0x66
+                chunk.append(v)
+            payload.append(chunk)
+
+        for chunk in range(3):
+            wire = [SYN] * preambles[chunk] + payload[chunk]
+            send_idx = 0
+            ignore = True
+            done = False
+            guard = 0
+            while not done and guard < 100000:
+                guard += 1
+                if ignore:
+                    gb_out = wire[0]
+                elif send_idx < len(wire):
+                    gb_out = wire[send_idx]
+                else:
+                    gb_out = SEND_NO_INFO
+                gba.process(gb_out)
+                if ignore:
+                    if gba.tx == SYN:
+                        ignore = False
+                else:
+                    send_idx += 1
+                if (not ignore and send_idx >= len(wire)
+                        and gba.size_idx > chunk) or (
+                        not ignore and gba.block_done):
+                    done = True
+
+        expected = payload[0] + payload[1] + payload[2][:-1]
+        variant_ok = gba.block_done and gba.in_data == expected
+        ok = ok and variant_ok
+        print("slave communicate %s: done=%s got=%d expected=%d %s" %
+              (name, gba.block_done, len(gba.in_data), len(expected),
+               "OK" if variant_ok else "FAIL"))
+    return ok
 
 
 def run_trade_order(gba_slot, gba_select_frame, gba_confirm_frame,
@@ -1500,6 +2057,11 @@ def test_success_hold():
 
 
 def main():
+    ok = test_role_negotiation()
+    ok = test_slave_gen2_full() and ok
+    ok = test_gen1_handshake("master") and ok
+    ok = test_gen1_handshake("slave") and ok
+    ok = test_slave_communicate_variants() and ok
     ok = test_handshake()
     ok = test_room_sync_retry() and ok
     ok = test_late_sync_retry() and ok
