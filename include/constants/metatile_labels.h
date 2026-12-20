@@ -1102,4 +1102,5 @@
 #define METATILE_RSMossdeepGym_Switch_Up             0x238
 
 #define METATILE_PokemonCenter_Door_CableClub2 0x2F0
+#define METATILE_Lilycove_Door_House 0x35F
 #endif // GUARD_METATILE_LABELS_H

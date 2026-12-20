@@ -354,6 +354,9 @@ static const u8 sDoorAnimPalettes_TrainerTowerRoofElevator[] = {11, 11, 2, 2, 2,
 
 static const u8 sDoorAnimTiles_CableClub2[] = INCGFX_U8("graphics/door_anims/cable_club2.png", ".4bpp");
 static const u8 sDoorAnimPalettes_CableClub2[] = {6, 6, 6, 6, 6, 6, 6, 6};
+
+static const u8 sDoorAnimTiles_House[] = INCGFX_U8("graphics/door_anims/house.png", ".4bpp");
+static const u8 sDoorAnimPalettes_House[] = {8, 8, 8, 8, 8, 8, 8, 8};
 static const struct DoorGraphics sDoorAnimGraphicsTable[] =
 {
 #if !IS_FRLG
@@ -1174,6 +1177,14 @@ static const struct DoorGraphics sDoorAnimGraphicsTable[] =
         .size = DOOR_SIZE_1x2,
         .tiles = sDoorAnimTiles_CableClub2,
         .palettes = sDoorAnimPalettes_CableClub2,
+    },
+    {
+        .metatileNum = METATILE_Lilycove_Door_House,
+        .tileset = &gTileset_Lilycove,
+        .sound = DOOR_SOUND_NORMAL,
+        .size = DOOR_SIZE_1x2,
+        .tiles = sDoorAnimTiles_House,
+        .palettes = sDoorAnimPalettes_House,
     },
     {},
 };
