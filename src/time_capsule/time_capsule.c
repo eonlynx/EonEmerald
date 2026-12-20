@@ -152,7 +152,11 @@ static void FacePlayerAtTradeConsole(u8 seat)
     struct ObjectEvent *playerObjEvent = &gObjectEvents[gPlayerAvatar.objectEventId];
 
     SetObjectEventDirection(playerObjEvent, dir);
-    PlayerFaceDirection(dir);
+    // Turn the sprite directly (like the script `turnobject` command).
+    // PlayerFaceDirection() silently does nothing while the step that
+    // triggered the chair coord event is still marked as active, and the
+    // field controls are locked while the script waits on the special.
+    ObjectEventTurn(playerObjEvent, dir);
 }
 
 // Ends the current `special` and returns to the script.  Only a clean session
@@ -336,17 +340,28 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         // The vanilla Cable Club shows "PLEASE WAIT FOR LINK..." while the
         // player takes a seat and waits for the other player.
         ShowFieldMessage(gText_PleaseWaitForLink);
+        tTimer = 0;
         tState = 1;
     }
 
     if (tState == 1)
     {
         // The chair trigger runs while the step onto the tile may still be
-        // active, and PlayerFaceDirection ignores a held movement.  Turn the
-        // sprite toward the console once the walk animation has finished,
-        // exactly like the vanilla Cable Club's forced chair facing.
-        if (!ObjectEventIsMovementOverridden(&gObjectEvents[gPlayerAvatar.objectEventId]))
+        // active.  Because the script is waiting on the special, the finished
+        // walk held movement is never cleared by the normal field input
+        // path, which made ObjectEventIsMovementOverridden() stay true and
+        // PlayerFaceDirection() do nothing.  Clear it once finished and turn
+        // the sprite toward the console; with a bounded fallback so a stuck
+        // animation can never block the trade menu.
+        struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
+
+        if (ObjectEventIsMovementOverridden(player))
+            ObjectEventClearHeldMovementIfFinished(player);
+
+        if (!ObjectEventIsMovementOverridden(player) || ++tTimer > 30)
         {
+            if (ObjectEventIsMovementOverridden(player))
+                ObjectEventClearHeldMovement(player);
             FacePlayerAtTradeConsole(data[2]);
             tState = 2;
         }
@@ -364,13 +379,19 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         return;
     }
 
-    if (tState >= 2
-     && (GbProtocol_IsReady() || GbProtocol_IsExchangeStarted()))
+    if (GbProtocol_IsReady() || GbProtocol_IsExchangeStarted())
     {
         // As soon as the GB starts the trade-menu exchange, leave the field
         // "Please wait / B cancel" message and open the trade menu, which
         // shows its own "Communication standby. Please wait." screen while
-        // the party block finishes streaming.
+        // the party block finishes streaming.  Make sure the chair facing
+        // was applied before the field controls are released.
+        if (tState < 2)
+        {
+            ObjectEventClearHeldMovement(&gObjectEvents[gPlayerAvatar.objectEventId]);
+            FacePlayerAtTradeConsole(data[2]);
+            tState = 2;
+        }
         HideFieldMessageBox();
         gTimeCapsuleGeneration = GbProtocol_GetGeneration();
         TC_LOGI("EXCHANGE start gen=%u ready=%u started=%u", gTimeCapsuleGeneration,
