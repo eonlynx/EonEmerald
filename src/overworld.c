@@ -1979,6 +1979,15 @@ static const struct DnsLightingColour sDnsLightingColours[] =
     {12, 10, RGB2(20, 6, 0), NULL},
     {12, 11, RGB2(30, 3, 3), NULL},
     {12, 12, RGB2(30, 18, 0), NULL},
+    // Lilycove windows use dedicated palette banks 6 and 10. Only glass
+    // colours (slots 1/9/10 and 2/3/4 respectively) are lit; roof and wall
+    // colours stay out of this table so they only receive the night tint.
+    {6, 1, RGB2(31, 31, 24), &gTileset_Lilycove},
+    {6, 9, RGB2(30, 30, 22), &gTileset_Lilycove},
+    {6, 10, RGB2(30, 30, 14), &gTileset_Lilycove},
+    {10, 2, RGB2(30, 30, 22), &gTileset_Lilycove},
+    {10, 3, RGB2(31, 31, 24), &gTileset_Lilycove},
+    {10, 4, RGB2(30, 30, 14), &gTileset_Lilycove},
     // Battle Frontier Outside West windows. Color 14 is also used by the
     // fountain, so the window shadow was moved to the unused index 12.
     {7, 12, RGB2(30, 30, 22), &gTileset_BattleFrontierOutsideWestSouth},
