@@ -1739,8 +1739,8 @@ writes flash.
 `include/config/time_capsule.h`:
 
 ```c
-// TRUE in development builds, FALSE under `make release` (NDEBUG).
-#define TIME_CAPSULE_DEBUG_LOG           (!defined(NDEBUG))
+// FALSE by default; `make TIME_CAPSULE_LOG=1` defines it as TRUE.
+#define TIME_CAPSULE_DEBUG_LOG           FALSE
 #define TIME_CAPSULE_DEFAULT_MET_LOCATION METLOC_IN_GAME_TRADE
 #define TIME_CAPSULE_PARTNER_IS_FEMALE   FALSE
 ```
@@ -1887,10 +1887,13 @@ The script exits with a non-zero code on failure, so it can be wired into CI.
 
 ### 8.4 Traces and debugging
 
-`TIME_CAPSULE_DEBUG_LOG` (TRUE by default in development builds, FALSE under
-`make release`/`NDEBUG`) emits a complete trace through mGBA's debug register at
-`MGBA_LOG_ERROR`, so it is captured even if the emulator log filter hides
-info/debug messages.  Every line starts with `TC f=<frame>`; `f` is
+`TIME_CAPSULE_DEBUG_LOG` is FALSE by default.  Build a logging ROM with
+`make TIME_CAPSULE_LOG=1` (it uses a separate `build/emerald-tclog` object
+directory and writes `pokeemerald-tclog.gba`, so toggling the flag does not mix
+objects or outputs); a normal `make` builds `pokeemerald.gba` without the
+trace.  When enabled it emits a complete trace through mGBA's debug
+register at `MGBA_LOG_ERROR`, so it is captured even if the emulator log filter
+hides info/debug messages.  Every line starts with `TC f=<frame>`; `f` is
 `gTcLogFrame`, incremented once per rendered frame by
 `TimeCapsule_UpdateLink()`.  Capture the mGBA log and filter for `TC `.
 

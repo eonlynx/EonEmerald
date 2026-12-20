@@ -65,9 +65,10 @@ static EWRAM_DATA u8 sTradeSeat;
 bool8 gTimeCapsuleActive;
 u8 gTimeCapsuleGeneration;
 u8 gTimeCapsuleRoom;
+#if TIME_CAPSULE_DEBUG_LOG
 u32 gTcLogFrame;
-
 #define TC_FRAME_NOW() (gTcLogFrame)
+#endif
 
 #define tState data[0]
 #define tTimer data[1]
@@ -95,7 +96,9 @@ static void SetPartyCheckMessage(u8 result, u16 arg1, u16 arg2);
 // structurally harmless; no callback has to remember to recreate a task.
 void TimeCapsule_UpdateLink(void)
 {
+#if TIME_CAPSULE_DEBUG_LOG
     gTcLogFrame++;
+#endif
     if (!gTimeCapsuleActive || !GbProtocol_IsActive()
      || GbProtocol_IsFinished() || GbProtocol_IsError())
         return;

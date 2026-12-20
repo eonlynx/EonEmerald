@@ -3,11 +3,9 @@
 
 // Time Capsule (GBA <-> Gen I/II link) configuration.
 
-// Debug logging of TX/RX bytes. Enabled in development builds, disabled by
-// `make release` (NDEBUG).
-#ifndef NDEBUG
-#define TIME_CAPSULE_DEBUG_LOG             TRUE
-#else
+// Debug logging of TX/RX bytes. Disabled by default; enable with
+// `make TIME_CAPSULE_LOG=1` (or define TIME_CAPSULE_DEBUG_LOG to TRUE).
+#ifndef TIME_CAPSULE_DEBUG_LOG
 #define TIME_CAPSULE_DEBUG_LOG             FALSE
 #endif
 

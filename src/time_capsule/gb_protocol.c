@@ -1524,8 +1524,10 @@ static void ProcessByteInner(u8 byte)
 
 static void ProcessByte(u8 byte)
 {
+#if TIME_CAPSULE_DEBUG_LOG
     u8 oldState = sState;
     u8 oldSub = sStartState;
+#endif
 
     // SERIAL_NO_DATA_BYTE: the other side had nothing to send on this
     // exchange.  The reference only feeds non-0xFE bytes to the protocol, so
