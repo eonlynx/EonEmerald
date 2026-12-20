@@ -297,6 +297,7 @@ static bool32 IsRfuLegacyBlockedActivity(u32 activity)
     case ACTIVITY_POKEMON_JUMP:
     case ACTIVITY_BERRY_CRUSH:
     case ACTIVITY_BERRY_PICK:
+    case ACTIVITY_SPIN_TRADE:
     case ACTIVITY_CONTEST_COOL:
     case ACTIVITY_CONTEST_BEAUTY:
     case ACTIVITY_CONTEST_CUTE:

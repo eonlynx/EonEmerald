@@ -97,6 +97,7 @@ extern struct SaveSectorLocation gRamSaveSectorLocations[];
 extern struct SaveSector gSaveDataBuffer;
 
 void ClearSaveData(void);
+void VanillaSave_InvalidateSpecialSectors(void);
 void Save_ResetSaveCounters(void);
 u8 HandleSavingData(u8 saveType);
 u8 TrySavingData(u8 saveType);

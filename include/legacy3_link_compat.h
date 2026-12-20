@@ -176,6 +176,21 @@ void Legacy3WonderNewsMetadataFromVanilla(struct WonderNewsMetadata *metadata);
 void Legacy3StampToVanilla(u16 *stamp);
 void Legacy3StampFromVanilla(u16 *stamp);
 
+// Mystery Gift / legacy save structures.
+void Legacy3_MysteryGiftFixCrcs(struct MysteryGiftSave *save);
+void Legacy3_RecordMixingGiftFromVanilla(struct RecordMixingGift *gift);
+void Legacy3_RecordMixingGiftToVanilla(struct RecordMixingGift *gift);
+
+// Battle Tower / Trainer Hill / e-Reader records. Only
+// BattleTowerPokemon.species, heldItem and moves carry Gen 3 IDs.
+struct TrainerHillTrainer;
+void Legacy3_BattleTowerPokemonFromVanilla(struct BattleTowerPokemon *mon);
+void Legacy3_BattleTowerPokemonToVanilla(struct BattleTowerPokemon *mon);
+void Legacy3_TrainerHillTrainerFromVanilla(struct TrainerHillTrainer *trainer);
+void Legacy3_TrainerHillTrainerToVanilla(struct TrainerHillTrainer *trainer);
+bool8 Legacy3_BattleTowerEReaderTrainerFromVanilla(struct BattleTowerEReaderTrainer *trainer);
+void Legacy3_BattleTowerEReaderTrainerToVanilla(struct BattleTowerEReaderTrainer *trainer);
+
 // Eon capability marker and peer detection.
 bool8 Legacy3_IsEonLinkPlayer(const struct LinkPlayer *player);
 bool8 Legacy3_IsEonRfuCompatibility(const struct RfuGameCompatibilityData *compat);

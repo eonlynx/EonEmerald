@@ -1,6 +1,7 @@
 #ifndef GUARD_MYSTERY_GIFT_SERVER_H
 #define GUARD_MYSTERY_GIFT_SERVER_H
 
+#include "global.h"
 #include "mystery_gift_link.h"
 
 // Return values for Server_* functions.
@@ -91,6 +92,7 @@ struct MysteryGiftServer
     u32 clientScriptSize;
     u32 stamp;
     u32 stampForSend;
+    struct BattleTowerEReaderTrainer ereaderTrainerForSend;
     struct MysteryGiftLink link;
 };
 

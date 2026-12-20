@@ -16,6 +16,7 @@
 #include "util.h"
 #include "mystery_event_msg.h"
 #include "pokemon_storage_system.h"
+#include "legacy3_link_compat.h"
 
 extern ScrCmdFunc gMysteryEventScriptCmdTable[];
 extern ScrCmdFunc gMysteryEventScriptCmdTableEnd[];
@@ -306,7 +307,7 @@ bool8 MEScrCmd_setrecordmixinggift(struct ScriptContext *ctx)
 {
     u8 unk = ScriptReadByte(ctx);
     u8 quantity = ScriptReadByte(ctx);
-    enum Item itemId = ScriptReadHalfword(ctx);
+    enum Item itemId = (enum Item)Legacy3ItemFromVanilla(ScriptReadHalfword(ctx));
     SetRecordMixingGift(unk, quantity, itemId);
     return FALSE;
 }
@@ -314,14 +315,19 @@ bool8 MEScrCmd_setrecordmixinggift(struct ScriptContext *ctx)
 bool8 MEScrCmd_givepokemon(struct ScriptContext *ctx)
 {
     struct Mail mail;
+    struct Legacy3Mail vanillaMail;
     struct Pokemon pokemon;
+    struct Legacy3Pokemon vanillaPokemon;
     enum Species species;
     enum Item heldItem;
     u32 data = ScriptReadWord(ctx) - ctx->mOffset + ctx->mScriptBase;
     void *pokemonPtr = (void *)data;
     void *mailPtr = (void *)(data + sizeof(struct Pokemon));
 
-    pokemon = *(struct Pokemon *)pokemonPtr;
+    memcpy(&vanillaPokemon, pokemonPtr, sizeof(vanillaPokemon));
+    memcpy(&vanillaMail, mailPtr, sizeof(vanillaMail));
+    Legacy3Mon_FromVanilla(&vanillaPokemon, &pokemon);
+    Legacy3Mail_FromVanilla(&vanillaMail, &mail);
     species = GetMonData(&pokemon, MON_DATA_SPECIES_OR_EGG);
 
     if (species == SPECIES_EGG)
@@ -336,8 +342,7 @@ bool8 MEScrCmd_givepokemon(struct ScriptContext *ctx)
     }
     else
     {
-        memcpy(&gParties[B_TRAINER_PLAYER][GetMaxPartySize() - 1], pokemonPtr, sizeof(struct Pokemon));
-        memcpy(&mail, mailPtr, sizeof(struct Mail));
+        memcpy(&gParties[B_TRAINER_PLAYER][GetMaxPartySize() - 1], &pokemon, sizeof(pokemon));
 
         if (species != SPECIES_EGG)
         {
@@ -363,6 +368,7 @@ bool8 MEScrCmd_addtrainer(struct ScriptContext *ctx)
 #if FREE_BATTLE_TOWER_E_READER == FALSE
     u32 data = ScriptReadWord(ctx) - ctx->mOffset + ctx->mScriptBase;
     memcpy(&gSaveBlock2Ptr->frontier.ereaderTrainer, (void *)data, sizeof(gSaveBlock2Ptr->frontier.ereaderTrainer));
+    (void)Legacy3_BattleTowerEReaderTrainerFromVanilla(&gSaveBlock2Ptr->frontier.ereaderTrainer);
     ValidateEReaderTrainer();
     StringExpandPlaceholders(gStringVar4, gText_MysteryEventNewTrainer);
     ctx->mStatus = MEVENT_STATUS_SUCCESS;

@@ -10,6 +10,7 @@
 #include "task.h"
 #include "util.h"
 #include "trainer_hill.h"
+#include "legacy3_link_compat.h"
 #include "constants/trainers.h"
 #include "constants/moves.h"
 #include "constants/items.h"
@@ -440,16 +441,19 @@ static bool32 TryWriteTrainerHill_Internal(struct EReaderTrainerHillSet *hillSet
 
     for (i = 0; i < hillSet->numTrainers; i++)
     {
+        struct TrainerHillTrainer trainer = hillSet->trainers[i].trainer;
+
+        Legacy3_TrainerHillTrainerFromVanilla(&trainer);
         if (!(i & 1))
         {
             challenge->floors[i / HILL_TRAINERS_PER_FLOOR].trainerNum1 = hillSet->trainers[i].trainerNum;
             challenge->floors[i / HILL_TRAINERS_PER_FLOOR].map = hillSet->trainers[i].map;
-            challenge->floors[i / HILL_TRAINERS_PER_FLOOR].trainers[0] = hillSet->trainers[i].trainer;
+            challenge->floors[i / HILL_TRAINERS_PER_FLOOR].trainers[0] = trainer;
         }
         else
         {
             challenge->floors[i / HILL_TRAINERS_PER_FLOOR].trainerNum2 = hillSet->trainers[i].trainerNum;
-            challenge->floors[i / HILL_TRAINERS_PER_FLOOR].trainers[1] = hillSet->trainers[i].trainer;
+            challenge->floors[i / HILL_TRAINERS_PER_FLOOR].trainers[1] = trainer;
         }
     }
 

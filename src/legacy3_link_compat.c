@@ -1,5 +1,7 @@
 #include "global.h"
 #include "legacy3_link_compat.h"
+#include "trainer_hill.h"
+#include "util.h"
 
 #include "vanilla_save_tables.h"
 #include "legacy3_link_tables.h"
@@ -703,6 +705,144 @@ void Legacy3StampToVanilla(u16 *stamp)
 void Legacy3StampFromVanilla(u16 *stamp)
 {
     stamp[0] = Legacy3SpeciesFromVanilla(stamp[0]);
+}
+
+void Legacy3_MysteryGiftFixCrcs(struct MysteryGiftSave *save)
+{
+    save->newsCrc = CalcCRC16WithTable((const u8 *)&save->news, sizeof(save->news));
+    save->cardCrc = CalcCRC16WithTable((const u8 *)&save->card, sizeof(save->card));
+    save->cardMetadataCrc = CalcCRC16WithTable((const u8 *)&save->cardMetadata, sizeof(save->cardMetadata));
+}
+
+static s32 RecordMixingGiftChecksum(const struct RecordMixingGift *gift)
+{
+    const u8 *data = (const u8 *)&gift->data;
+    s32 checksum = 0;
+    u32 i;
+
+    for (i = 0; i < sizeof(gift->data); i++)
+        checksum += data[i];
+    return checksum;
+}
+
+void Legacy3_RecordMixingGiftFromVanilla(struct RecordMixingGift *gift)
+{
+    u16 itemId;
+
+    if (gift->data.itemId == ITEM_NONE)
+        return;
+    itemId = Legacy3ItemFromVanilla(gift->data.itemId);
+    if (itemId == ITEM_NONE)
+    {
+        memset(gift, 0, sizeof(*gift));
+        return;
+    }
+    gift->data.itemId = (enum Item)itemId;
+    gift->checksum = RecordMixingGiftChecksum(gift);
+}
+
+void Legacy3_RecordMixingGiftToVanilla(struct RecordMixingGift *gift)
+{
+    u16 itemId;
+
+    if (gift->data.itemId == ITEM_NONE)
+        return;
+    itemId = Legacy3ItemToVanilla(gift->data.itemId);
+    if (itemId == LEGACY3_INVALID_ID)
+    {
+        memset(gift, 0, sizeof(*gift));
+        return;
+    }
+    gift->data.itemId = (enum Item)itemId;
+    gift->checksum = RecordMixingGiftChecksum(gift);
+}
+
+void Legacy3_BattleTowerPokemonFromVanilla(struct BattleTowerPokemon *mon)
+{
+    u32 i;
+
+    mon->species = (enum Species)Legacy3SpeciesFromVanilla(mon->species);
+    mon->heldItem = (enum Item)Legacy3ItemFromVanilla(mon->heldItem);
+    for (i = 0; i < MAX_MON_MOVES; i++)
+        mon->moves[i] = (enum Move)Legacy3MoveFromVanilla(mon->moves[i]);
+}
+
+void Legacy3_BattleTowerPokemonToVanilla(struct BattleTowerPokemon *mon)
+{
+    u16 mapped;
+    u32 i;
+
+    mapped = Legacy3SpeciesToVanilla(mon->species);
+    mon->species = (enum Species)(mapped == LEGACY3_INVALID_ID ? SPECIES_NONE : mapped);
+    mapped = Legacy3ItemToVanilla(mon->heldItem);
+    mon->heldItem = (enum Item)(mapped == LEGACY3_INVALID_ID ? ITEM_NONE : mapped);
+    for (i = 0; i < MAX_MON_MOVES; i++)
+    {
+        mapped = Legacy3MoveToVanilla(mon->moves[i]);
+        mon->moves[i] = (enum Move)(mapped == LEGACY3_INVALID_ID ? MOVE_NONE : mapped);
+    }
+}
+
+void Legacy3_TrainerHillTrainerFromVanilla(struct TrainerHillTrainer *trainer)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(trainer->mons); i++)
+        Legacy3_BattleTowerPokemonFromVanilla(&trainer->mons[i]);
+}
+
+void Legacy3_TrainerHillTrainerToVanilla(struct TrainerHillTrainer *trainer)
+{
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(trainer->mons); i++)
+        Legacy3_BattleTowerPokemonToVanilla(&trainer->mons[i]);
+}
+
+STATIC_ASSERT(offsetof(struct BattleTowerEReaderTrainer, checksum) + sizeof(u32)
+              == sizeof(struct BattleTowerEReaderTrainer), Legacy3EReaderChecksumLast);
+
+static bool8 BattleTowerEReaderTrainerChecksumWords(const struct BattleTowerEReaderTrainer *trainer,
+                                                    u32 *sum, u32 *any)
+{
+    const u32 *words = (const u32 *)trainer;
+    u32 i;
+
+    *sum = 0;
+    *any = 0;
+    for (i = 0; i < (sizeof(*trainer) - sizeof(trainer->checksum)) / sizeof(u32); i++)
+    {
+        *sum += words[i];
+        *any |= words[i];
+    }
+    return TRUE;
+}
+
+bool8 Legacy3_BattleTowerEReaderTrainerFromVanilla(struct BattleTowerEReaderTrainer *trainer)
+{
+    u32 sum, any, i;
+
+    BattleTowerEReaderTrainerChecksumWords(trainer, &sum, &any);
+    if (any == 0 || trainer->checksum != sum)
+        return FALSE;
+
+    for (i = 0; i < ARRAY_COUNT(trainer->party); i++)
+        Legacy3_BattleTowerPokemonFromVanilla(&trainer->party[i]);
+    trainer->checksum = 0;
+    BattleTowerEReaderTrainerChecksumWords(trainer, &sum, &any);
+    trainer->checksum = sum;
+    return TRUE;
+}
+
+void Legacy3_BattleTowerEReaderTrainerToVanilla(struct BattleTowerEReaderTrainer *trainer)
+{
+    u32 sum, any, i;
+
+    for (i = 0; i < ARRAY_COUNT(trainer->party); i++)
+        Legacy3_BattleTowerPokemonToVanilla(&trainer->party[i]);
+    trainer->checksum = 0;
+    BattleTowerEReaderTrainerChecksumWords(trainer, &sum, &any);
+    trainer->checksum = sum;
 }
 
 bool8 Legacy3_IsEonLinkPlayer(const struct LinkPlayer *player)

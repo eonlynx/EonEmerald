@@ -359,8 +359,7 @@ static void ConvertSaveBlock2(struct SaveBlock2 *sb2)
         ConvertBattleTowerRecord(&sb2->frontier.towerRecords[i]);
     sb2->frontier.towerInterview.playerSpecies = (enum Species)MapSpecies(sb2->frontier.towerInterview.playerSpecies);
     sb2->frontier.towerInterview.opponentSpecies = (enum Species)MapSpecies(sb2->frontier.towerInterview.opponentSpecies);
-    for (i = 0; i < (s32)ARRAY_COUNT(sb2->frontier.ereaderTrainer.party); i++)
-        ConvertBattleTowerMon(&sb2->frontier.ereaderTrainer.party[i]);
+    (void)Legacy3_BattleTowerEReaderTrainerFromVanilla(&sb2->frontier.ereaderTrainer);
     for (i = 0; i < FRONTIER_LVL_MODE_COUNT; i++)
         for (j = 0; j < PYRAMID_BAG_ITEMS_COUNT; j++)
             sb2->frontier.pyramidBag.itemId[i][j] = (enum Item)MapItem(sb2->frontier.pyramidBag.itemId[i][j]);
@@ -470,10 +469,13 @@ static void ConvertSaveBlock1(struct SaveBlock2 *sb2, struct SaveBlock1 *sb1)
             p->heldItems[j] = (enum Item)MapItem(p->heldItems[j]);
         }
     }
-    sb1->recordMixingGift.data.itemId = (enum Item)MapItem(sb1->recordMixingGift.data.itemId);
+    for (i = 0; i < BERRY_TREES_COUNT; i++)
+        sb1->berryTrees[i].berry = Legacy3BerryFromVanilla(sb1->berryTrees[i].berry);
+    Legacy3_RecordMixingGiftFromVanilla(&sb1->recordMixingGift);
     sb1->mysteryGift.card.iconSpecies = (enum Species)MapSpecies(sb1->mysteryGift.card.iconSpecies);
     Legacy3WonderCardMetadataFromVanilla(&sb1->mysteryGift.cardMetadata);
     sb1->mysteryGift.newsMetadata.berry = Legacy3BerryFromVanilla(sb1->mysteryGift.newsMetadata.berry);
+    Legacy3_MysteryGiftFixCrcs(&sb1->mysteryGift);
 
     // TV content stores many species/move/item IDs in union variants; clear it safely.
     memset(sb1->tvShows, 0, sizeof(sb1->tvShows));

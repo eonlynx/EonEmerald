@@ -6,8 +6,14 @@
 #include "malloc.h"
 #include "trainer_card.h"
 #include "pokemon.h"
+#include "battle_tower.h"
+#include "trainer_hill.h"
+#include "util.h"
+#include "vanilla_save_compat.h"
+#include "save.h"
 #include "test/test.h"
 #include "constants/items.h"
+#include "constants/moves.h"
 #include "constants/mystery_gift.h"
 
 #include "legacy3_ref_mons.h"
@@ -58,7 +64,7 @@ TEST("RfuGameData matches vanilla Gen 3 wire layout")
     EXPECT_EQ(((const u8 *)&data)[9], 0x56);
     EXPECT_EQ(((const u8 *)&data)[10] & 0x7F, 0x2A);
     EXPECT_EQ(((const u8 *)&data)[10] >> 7, 1);
-    EXPECT_EQ(((const u8 *)&data)[11] & 0x7F, 37);
+    EXPECT_EQ(((const u8 *)&data)[11], 74); // playerGender:1, then tradeLevel:7
     EXPECT_EQ(((const u8 *)&data)[12], 0);
 }
 
@@ -405,6 +411,341 @@ TEST("Mystery Gift species, stamp and berry IDs convert between Eon and vanilla"
     EXPECT_EQ(stamp[1], 0x55AA);
 }
 
+static s32 BridgeTest_RecordGiftChecksum(const struct RecordMixingGift *gift)
+{
+    const u8 *data = (const u8 *)&gift->data;
+    s32 sum = 0;
+    u32 i;
+
+    for (i = 0; i < sizeof(gift->data); i++)
+        sum += data[i];
+    return sum;
+}
+
+static u32 BridgeTest_EReaderChecksum(const struct BattleTowerEReaderTrainer *trainer)
+{
+    const u32 *words = (const u32 *)trainer;
+    u32 sum = 0;
+    u32 i;
+
+    for (i = 0; i < (sizeof(*trainer) - sizeof(trainer->checksum)) / sizeof(u32); i++)
+        sum += words[i];
+    return sum;
+}
+
+TEST("Mystery Gift CRCs are recalculated after ID conversions")
+{
+    struct MysteryGiftSave save;
+    u32 expected;
+
+    memset(&save, 0, sizeof(save));
+    memset(&save.news, 0x5A, sizeof(save.news));
+    save.card.flagId = 1234;
+    save.card.iconSpecies = SPECIES_TREECKO;
+    save.card.idNumber = 0x12345678;
+    save.cardMetadata.iconSpecies = SPECIES_TREECKO;
+    save.cardMetadata.stampData[STAMP_SPECIES][0] = SPECIES_TREECKO;
+    save.cardMetadata.stampData[STAMP_ID][0] = 77;
+    save.newsMetadata.berry = BERRY_ID_LIECHI;
+    save.newsCrc = 0xDEADBEEF;
+    save.cardCrc = 0xDEADBEEF;
+    save.cardMetadataCrc = 0xDEADBEEF;
+
+    Legacy3_MysteryGiftFixCrcs(&save);
+    expected = CalcCRC16WithTable((const u8 *)&save.news, sizeof(save.news));
+    EXPECT_EQ(save.newsCrc, expected);
+    expected = CalcCRC16WithTable((const u8 *)&save.card, sizeof(save.card));
+    EXPECT_EQ(save.cardCrc, expected);
+    expected = CalcCRC16WithTable((const u8 *)&save.cardMetadata, sizeof(save.cardMetadata));
+    EXPECT_EQ(save.cardMetadataCrc, expected);
+
+    Legacy3WonderCardToVanilla(&save.card);
+    Legacy3WonderCardMetadataToVanilla(&save.cardMetadata);
+    Legacy3WonderNewsMetadataToVanilla(&save.newsMetadata);
+    EXPECT_EQ((u16)save.card.iconSpecies, 277);
+    EXPECT_EQ(save.newsMetadata.berry, 36);
+    Legacy3_MysteryGiftFixCrcs(&save);
+    expected = CalcCRC16WithTable((const u8 *)&save.card, sizeof(save.card));
+    EXPECT_EQ(save.cardCrc, expected);
+    expected = CalcCRC16WithTable((const u8 *)&save.cardMetadata, sizeof(save.cardMetadata));
+    EXPECT_EQ(save.cardMetadataCrc, expected);
+
+    Legacy3WonderCardFromVanilla(&save.card);
+    Legacy3WonderCardMetadataFromVanilla(&save.cardMetadata);
+    Legacy3WonderNewsMetadataFromVanilla(&save.newsMetadata);
+    EXPECT_EQ(save.card.iconSpecies, SPECIES_TREECKO);
+    EXPECT_EQ(save.newsMetadata.berry, BERRY_ID_LIECHI);
+    Legacy3_MysteryGiftFixCrcs(&save);
+    expected = CalcCRC16WithTable((const u8 *)&save.card, sizeof(save.card));
+    EXPECT_EQ(save.cardCrc, expected);
+}
+
+TEST("Record mixing gifts convert items and checksums between Eon and vanilla")
+{
+    struct RecordMixingGift gift;
+
+    memset(&gift, 0, sizeof(gift));
+    gift.data.unk0 = 1;
+    gift.data.quantity = 5;
+    gift.data.itemId = ITEM_POTION;
+    gift.checksum = 0x12345678;
+    Legacy3_RecordMixingGiftToVanilla(&gift);
+    EXPECT_EQ(gift.data.unk0, 1);
+    EXPECT_EQ(gift.data.quantity, 5);
+    EXPECT_EQ((u16)gift.data.itemId, 13);
+    EXPECT_EQ(gift.checksum, BridgeTest_RecordGiftChecksum(&gift));
+    Legacy3_RecordMixingGiftFromVanilla(&gift);
+    EXPECT_EQ(gift.data.itemId, ITEM_POTION);
+    EXPECT_EQ(gift.checksum, BridgeTest_RecordGiftChecksum(&gift));
+
+    // Enigma Berry is a real vanilla item (175) and must survive the trip.
+    memset(&gift, 0, sizeof(gift));
+    gift.data.unk0 = 1;
+    gift.data.quantity = 3;
+    gift.data.itemId = ITEM_ENIGMA_BERRY;
+    Legacy3_RecordMixingGiftToVanilla(&gift);
+    EXPECT_EQ((u16)gift.data.itemId, 175);
+    EXPECT_EQ(gift.checksum, BridgeTest_RecordGiftChecksum(&gift));
+    Legacy3_RecordMixingGiftFromVanilla(&gift);
+    EXPECT_EQ(gift.data.itemId, ITEM_ENIGMA_BERRY);
+    EXPECT_EQ(gift.checksum, BridgeTest_RecordGiftChecksum(&gift));
+
+    // Eon-only berries have no vanilla ID: the gift is cleared instead of
+    // leaking a bogus item ID to a vanilla peer.
+    memset(&gift, 0, sizeof(gift));
+    gift.data.unk0 = 1;
+    gift.data.quantity = 3;
+    gift.data.itemId = ITEM_ENIGMA_BERRY_E_READER;
+    gift.checksum = 99;
+    Legacy3_RecordMixingGiftToVanilla(&gift);
+    EXPECT_EQ(gift.data.unk0, 0);
+    EXPECT_EQ(gift.data.quantity, 0);
+    EXPECT_EQ(gift.data.itemId, ITEM_NONE);
+    EXPECT_EQ(gift.checksum, 0);
+
+    // Conversely an unmapped vanilla item is cleared when importing.
+    memset(&gift, 0, sizeof(gift));
+    gift.data.unk0 = 1;
+    gift.data.quantity = 3;
+    gift.data.itemId = (enum Item)52; // unassigned in vanilla
+    gift.checksum = 99;
+    Legacy3_RecordMixingGiftFromVanilla(&gift);
+    EXPECT_EQ(gift.data.unk0, 0);
+    EXPECT_EQ(gift.data.quantity, 0);
+    EXPECT_EQ(gift.data.itemId, ITEM_NONE);
+    EXPECT_EQ(gift.checksum, 0);
+}
+
+TEST("Battle Tower and Trainer Hill records convert Gen 3 IDs")
+{
+    struct BattleTowerPokemon mon;
+    struct TrainerHillTrainer trainer;
+
+    memset(&mon, 0, sizeof(mon));
+    mon.species = (enum Species)277; // vanilla Treecko
+    mon.heldItem = (enum Item)13; // vanilla Potion
+    mon.moves[0] = MOVE_POUND;
+    mon.level = 50;
+    Legacy3_BattleTowerPokemonFromVanilla(&mon);
+    EXPECT_EQ(mon.species, SPECIES_TREECKO);
+    EXPECT_EQ(mon.heldItem, ITEM_POTION);
+    EXPECT_EQ(mon.moves[0], MOVE_POUND);
+    EXPECT_EQ(mon.level, 50);
+    Legacy3_BattleTowerPokemonToVanilla(&mon);
+    EXPECT_EQ((u16)mon.species, 277);
+    EXPECT_EQ((u16)mon.heldItem, 13);
+    EXPECT_EQ(mon.moves[0], MOVE_POUND);
+
+    memset(&trainer, 0, sizeof(trainer));
+    trainer.mons[0].species = (enum Species)277;
+    trainer.mons[0].heldItem = (enum Item)13;
+    trainer.mons[1].species = (enum Species)304; // vanilla Zigzagoon
+    trainer.mons[1].heldItem = (enum Item)175; // Enigma Berry
+    Legacy3_TrainerHillTrainerFromVanilla(&trainer);
+    EXPECT_EQ(trainer.mons[0].species, SPECIES_TREECKO);
+    EXPECT_EQ(trainer.mons[0].heldItem, ITEM_POTION);
+    EXPECT_EQ((u16)trainer.mons[1].species, Legacy3SpeciesFromVanilla(304));
+    EXPECT_EQ(trainer.mons[1].heldItem, ITEM_ENIGMA_BERRY);
+    Legacy3_TrainerHillTrainerToVanilla(&trainer);
+    EXPECT_EQ((u16)trainer.mons[0].species, 277);
+    EXPECT_EQ((u16)trainer.mons[0].heldItem, 13);
+    EXPECT_EQ((u16)trainer.mons[1].species, 304);
+    EXPECT_EQ((u16)trainer.mons[1].heldItem, 175);
+}
+
+TEST("Battle Tower e-Reader trainers validate vanilla checksums and convert to Eon")
+{
+    struct BattleTowerEReaderTrainer vanilla;
+    struct BattleTowerEReaderTrainer converted;
+    struct BattleTowerEReaderTrainer rejected;
+    u32 before[sizeof(struct BattleTowerEReaderTrainer) / sizeof(u32)];
+
+    memset(&vanilla, 0, sizeof(vanilla));
+    vanilla.unk0 = 1;
+    vanilla.facilityClass = 2;
+    vanilla.winStreak = 7;
+    memcpy(vanilla.name, "EREADER", 8);
+    vanilla.greeting[0] = 0x1111;
+    vanilla.farewellPlayerLost[0] = 0x2222;
+    vanilla.party[0].species = (enum Species)277;
+    vanilla.party[0].heldItem = (enum Item)13;
+    vanilla.party[0].moves[0] = MOVE_POUND;
+    vanilla.party[0].level = 50;
+    vanilla.party[1].species = (enum Species)304;
+    vanilla.party[1].heldItem = (enum Item)175;
+    vanilla.party[1].moves[0] = MOVE_POUND;
+    vanilla.party[1].level = 60;
+    vanilla.checksum = BridgeTest_EReaderChecksum(&vanilla);
+
+    converted = vanilla;
+    EXPECT(Legacy3_BattleTowerEReaderTrainerFromVanilla(&converted));
+    EXPECT_EQ(converted.party[0].species, SPECIES_TREECKO);
+    EXPECT_EQ(converted.party[0].heldItem, ITEM_POTION);
+    EXPECT_EQ((u16)converted.party[1].species, Legacy3SpeciesFromVanilla(304));
+    EXPECT_EQ(converted.party[1].heldItem, ITEM_ENIGMA_BERRY);
+    EXPECT_EQ(converted.checksum, BridgeTest_EReaderChecksum(&converted));
+
+    Legacy3_BattleTowerEReaderTrainerToVanilla(&converted);
+    EXPECT_EQ(memcmp(&converted, &vanilla, sizeof(vanilla)), 0);
+
+    rejected = vanilla;
+    rejected.checksum ^= 1;
+    memcpy(before, &rejected, sizeof(rejected));
+    EXPECT(!Legacy3_BattleTowerEReaderTrainerFromVanilla(&rejected));
+    EXPECT_EQ(memcmp(&rejected, before, sizeof(rejected)), 0);
+
+    memset(&rejected, 0, sizeof(rejected));
+    EXPECT(!Legacy3_BattleTowerEReaderTrainerFromVanilla(&rejected));
+}
+
+TEST("Vanilla save migration converts berries, gifts, Mystery Gifts and e-Reader trainers")
+{
+    struct SaveBlock2 *sb2 = AllocZeroed(sizeof(*sb2));
+    struct SaveBlock1 *sb1 = AllocZeroed(sizeof(*sb1));
+    struct PokemonStorage *storage = AllocZeroed(sizeof(*storage));
+    struct BerryTree *vanTrees;
+    struct RecordMixingGift *vanGift;
+    struct MysteryGiftSave *vanMg;
+    struct BattleTowerEReaderTrainer *vanEreader;
+    struct MysteryGiftSave *eonMg;
+    u32 expected;
+
+    EXPECT(sb2 != NULL);
+    EXPECT(sb1 != NULL);
+    EXPECT(storage != NULL);
+    if (sb2 == NULL || sb1 == NULL || storage == NULL)
+    {
+        if (sb2 != NULL) Free(sb2);
+        if (sb1 != NULL) Free(sb1);
+        if (storage != NULL) Free(storage);
+        return;
+    }
+
+    // Prepare vanilla-layout records at the vanilla save offsets.
+    vanTrees = (struct BerryTree *)((u8 *)sb1 + 0x169C);
+    memset(vanTrees, 0, BERRY_TREES_COUNT * sizeof(*vanTrees));
+    vanTrees[0].berry = 36; // vanilla Liechi
+    vanTrees[0].stage = 2;
+    vanTrees[1].berry = 44; // unmapped vanilla berry
+    vanTrees[1].stage = 3;
+
+    vanGift = (struct RecordMixingGift *)((u8 *)sb1 + 0x3B14);
+    memset(vanGift, 0, sizeof(*vanGift));
+    vanGift->data.unk0 = 1;
+    vanGift->data.quantity = 4;
+    vanGift->data.itemId = (enum Item)13; // vanilla Potion
+    vanGift->checksum = 0x1234;
+
+    vanMg = (struct MysteryGiftSave *)((u8 *)sb1 + 0x322C);
+    memset(vanMg, 0, sizeof(*vanMg));
+    memset(&vanMg->news, 0x3C, sizeof(vanMg->news));
+    vanMg->card.flagId = 1234;
+    vanMg->card.iconSpecies = (enum Species)277;
+    vanMg->card.idNumber = 0x12345678;
+    vanMg->cardMetadata.iconSpecies = (enum Species)277;
+    vanMg->cardMetadata.stampData[STAMP_SPECIES][0] = 277;
+    vanMg->cardMetadata.stampData[STAMP_ID][0] = 9;
+    vanMg->newsMetadata.berry = 36;
+    vanMg->newsCrc = 0xDEAD;
+    vanMg->cardCrc = 0xBEEF;
+    vanMg->cardMetadataCrc = 0xCAFE;
+
+    vanEreader = &sb2->frontier.ereaderTrainer;
+    memset(vanEreader, 0, sizeof(*vanEreader));
+    vanEreader->unk0 = 1;
+    vanEreader->winStreak = 3;
+    vanEreader->party[0].species = (enum Species)277;
+    vanEreader->party[0].heldItem = (enum Item)13;
+    vanEreader->party[0].moves[0] = MOVE_POUND;
+    vanEreader->party[0].level = 50;
+    vanEreader->checksum = BridgeTest_EReaderChecksum(vanEreader);
+
+    VanillaSave_Convert(sb2, sb1, storage);
+
+    EXPECT_EQ((u32)sb1->berryTrees[0].berry, BERRY_ID_LIECHI);
+    EXPECT_EQ((u32)sb1->berryTrees[0].stage, 2);
+    EXPECT_EQ((u32)sb1->berryTrees[1].berry, BERRY_ID_NONE);
+    EXPECT_EQ((u32)sb1->berryTrees[1].stage, 3);
+
+    EXPECT_EQ(sb1->recordMixingGift.data.unk0, 1);
+    EXPECT_EQ(sb1->recordMixingGift.data.quantity, 4);
+    EXPECT_EQ(sb1->recordMixingGift.data.itemId, ITEM_POTION);
+    EXPECT_EQ(sb1->recordMixingGift.checksum, BridgeTest_RecordGiftChecksum(&sb1->recordMixingGift));
+
+    eonMg = &sb1->mysteryGift;
+    EXPECT_EQ(eonMg->card.flagId, 1234);
+    EXPECT_EQ(eonMg->card.iconSpecies, SPECIES_TREECKO);
+    EXPECT_EQ(eonMg->card.idNumber, 0x12345678);
+    EXPECT_EQ(eonMg->cardMetadata.iconSpecies, SPECIES_TREECKO);
+    EXPECT_EQ(eonMg->cardMetadata.stampData[STAMP_SPECIES][0], SPECIES_TREECKO);
+    EXPECT_EQ(eonMg->cardMetadata.stampData[STAMP_ID][0], 9);
+    EXPECT_EQ(eonMg->newsMetadata.berry, BERRY_ID_LIECHI);
+    expected = CalcCRC16WithTable((const u8 *)&eonMg->news, sizeof(eonMg->news));
+    EXPECT_EQ(eonMg->newsCrc, expected);
+    expected = CalcCRC16WithTable((const u8 *)&eonMg->card, sizeof(eonMg->card));
+    EXPECT_EQ(eonMg->cardCrc, expected);
+    expected = CalcCRC16WithTable((const u8 *)&eonMg->cardMetadata, sizeof(eonMg->cardMetadata));
+    EXPECT_EQ(eonMg->cardMetadataCrc, expected);
+
+    EXPECT_EQ(sb2->frontier.ereaderTrainer.party[0].species, SPECIES_TREECKO);
+    EXPECT_EQ(sb2->frontier.ereaderTrainer.party[0].heldItem, ITEM_POTION);
+    EXPECT_EQ(sb2->frontier.ereaderTrainer.checksum, BridgeTest_EReaderChecksum(&sb2->frontier.ereaderTrainer));
+
+    Free(sb2);
+    Free(sb1);
+    Free(storage);
+}
+
+TEST("Vanilla save migration invalidates Trainer Hill and recorded battle sectors")
+{
+    u8 *src = AllocZeroed(SECTOR_SIZE);
+    u8 *dst = AllocZeroed(SECTOR_SIZE);
+
+    EXPECT(src != NULL);
+    EXPECT(dst != NULL);
+    if (src == NULL || dst == NULL)
+    {
+        if (src != NULL) Free(src);
+        if (dst != NULL) Free(dst);
+        return;
+    }
+
+    memset(src, 0xA5, SECTOR_SIZE);
+    EXPECT_EQ(TryWriteSpecialSaveSector(SECTOR_ID_TRAINER_HILL, src), SAVE_STATUS_OK);
+    EXPECT_EQ(TryWriteSpecialSaveSector(SECTOR_ID_RECORDED_BATTLE, src), SAVE_STATUS_OK);
+    EXPECT_EQ(TryReadSpecialSaveSector(SECTOR_ID_TRAINER_HILL, dst), SAVE_STATUS_OK);
+    EXPECT_EQ(dst[0], 0xA5);
+    EXPECT_EQ(TryReadSpecialSaveSector(SECTOR_ID_RECORDED_BATTLE, dst), SAVE_STATUS_OK);
+    EXPECT_EQ(dst[0], 0xA5);
+
+    VanillaSave_InvalidateSpecialSectors();
+    EXPECT_NE(TryReadSpecialSaveSector(SECTOR_ID_TRAINER_HILL, dst), SAVE_STATUS_OK);
+    EXPECT_NE(TryReadSpecialSaveSector(SECTOR_ID_RECORDED_BATTLE, dst), SAVE_STATUS_OK);
+
+    Free(src);
+    Free(dst);
+}
+
 static void BridgeTest_Write16(u8 *p, u16 v)
 {
     p[0] = v;
@@ -559,10 +900,10 @@ static void BridgeTest_MakeParty(struct Pokemon *mon, enum Species species, u32 
 
 TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
 {
-    static struct Legacy3GcnMergeScratch sScratch;
     const u32 key = 0x11223344;
     u8 *eonRaw = Alloc(LEGACY3_EON_RAW_SIZE);
     u8 *vanRaw = Alloc(LEGACY3_VANILLA_RAW_SIZE);
+    struct Legacy3GcnMergeScratch *scratch = AllocZeroed(sizeof(*scratch));
     u8 *eSb2;
     u8 *eSb1;
     u8 *eSto;
@@ -579,12 +920,15 @@ TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
 
     EXPECT(eonRaw != NULL);
     EXPECT(vanRaw != NULL);
-    if (eonRaw == NULL || vanRaw == NULL)
+    EXPECT(scratch != NULL);
+    if (eonRaw == NULL || vanRaw == NULL || scratch == NULL)
     {
         if (eonRaw != NULL)
             Free(eonRaw);
         if (vanRaw != NULL)
             Free(vanRaw);
+        if (scratch != NULL)
+            Free(scratch);
         return;
     }
     memset(eonRaw, 0, LEGACY3_EON_RAW_SIZE);
@@ -647,6 +991,34 @@ TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
         eSb3[i] = (u8)(0x40 + i);
     BridgeTest_Write32(eSb3, 0x454F4E33);
 
+    {
+        struct BerryTree *eonTrees = (struct BerryTree *)(eSb1 + 0x16A0);
+        struct RecordMixingGift *eonGift = (struct RecordMixingGift *)(eSb1 + 0x3A9C);
+        struct MysteryGiftSave *eonMg = (struct MysteryGiftSave *)(eSb1 + 0x3230);
+
+        memset(eonTrees, 0, BERRY_TREES_COUNT * sizeof(*eonTrees));
+        eonTrees[0].berry = BERRY_ID_LIECHI;
+        eonTrees[0].stage = 2;
+        eonTrees[1].berry = BERRY_ID_OCCA; // Eon-only berry
+        eonTrees[1].stage = 3;
+
+        memset(eonGift, 0, sizeof(*eonGift));
+        eonGift->data.unk0 = 1;
+        eonGift->data.quantity = 5;
+        eonGift->data.itemId = ITEM_ENIGMA_BERRY;
+        eonGift->checksum = BridgeTest_RecordGiftChecksum(eonGift);
+
+        memset(eonMg, 0, sizeof(*eonMg));
+        memset(&eonMg->news, 0x5A, sizeof(eonMg->news));
+        eonMg->card.flagId = 1234;
+        eonMg->card.iconSpecies = SPECIES_TREECKO;
+        eonMg->card.idNumber = 0x12345678;
+        eonMg->cardMetadata.iconSpecies = SPECIES_TREECKO;
+        eonMg->cardMetadata.stampData[STAMP_SPECIES][0] = SPECIES_TREECKO;
+        eonMg->cardMetadata.stampData[STAMP_ID][0] = 9;
+        eonMg->newsMetadata.berry = BERRY_ID_LIECHI;
+    }
+
     Legacy3GcnBridge_BuildVanillaFromRaw(eonRaw, vanRaw);
 
     EXPECT_EQ(vSb1[0x234], 2);
@@ -662,6 +1034,36 @@ TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
     EXPECT(BridgeTest_GetBit(vSb1 + 0x3B24, 251));
     EXPECT_EQ(BridgeTest_Read32(vSb2 + 0xA8), 0);
     EXPECT_EQ(vSb1[0x31C7 + 2], 0);
+
+    {
+        const struct BerryTree *vTrees = (const struct BerryTree *)(vSb1 + 0x169C);
+        const struct RecordMixingGift *vGift = (const struct RecordMixingGift *)(vSb1 + 0x3B14);
+        const struct MysteryGiftSave *vMg = (const struct MysteryGiftSave *)(vSb1 + 0x322C);
+        u32 zero = 0;
+        u32 expected;
+
+        EXPECT_EQ((u32)vTrees[0].berry, 36);
+        EXPECT_EQ((u32)vTrees[0].stage, 2);
+        for (i = 0; i < sizeof(vTrees[1]); i++)
+            zero |= ((const u8 *)&vTrees[1])[i];
+        EXPECT_EQ(zero, 0);
+
+        EXPECT_EQ(vGift->data.unk0, 1);
+        EXPECT_EQ(vGift->data.quantity, 5);
+        EXPECT_EQ((u16)vGift->data.itemId, 175);
+        EXPECT_EQ(vGift->checksum, BridgeTest_RecordGiftChecksum(vGift));
+
+        EXPECT_EQ((u16)vMg->card.iconSpecies, 277);
+        EXPECT_EQ((u16)vMg->cardMetadata.iconSpecies, 277);
+        EXPECT_EQ(vMg->cardMetadata.stampData[STAMP_SPECIES][0], 277);
+        EXPECT_EQ(vMg->newsMetadata.berry, 36);
+        expected = CalcCRC16WithTable((const u8 *)&vMg->news, sizeof(vMg->news));
+        EXPECT_EQ(vMg->newsCrc, expected);
+        expected = CalcCRC16WithTable((const u8 *)&vMg->card, sizeof(vMg->card));
+        EXPECT_EQ(vMg->cardCrc, expected);
+        expected = CalcCRC16WithTable((const u8 *)&vMg->cardMetadata, sizeof(vMg->cardMetadata));
+        EXPECT_EQ(vMg->cardMetadataCrc, expected);
+    }
 
     // Simulate GCN session: Jirachi event flags, coupons, flag/var changes and party/box moves.
     BridgeTest_Write32(vSb2 + 0xA8, 0x12345678);
@@ -703,7 +1105,20 @@ TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
     memcpy(vSb1 + 0x238 + 100, &vanJ, 100);
     vSb1[0x234] = 2;
 
-    EXPECT(Legacy3GcnBridge_MergeVanilla(eonRaw, vanRaw, eonRaw, &sScratch));
+    // Exercise GCN Mystery Gift fallback: zero IDs/stamp/berry must be
+    // restored from the Eon baseline and the Eon CRCs recomputed.
+    {
+        struct MysteryGiftSave *vMg = (struct MysteryGiftSave *)(vSb1 + 0x322C);
+
+        vMg->card.flagId = 4321;
+        vMg->card.idNumber = 0x87654321;
+        vMg->card.iconSpecies = 0;
+        vMg->cardMetadata.iconSpecies = 0;
+        vMg->cardMetadata.stampData[STAMP_SPECIES][0] = 0;
+        vMg->newsMetadata.berry = 0;
+    }
+
+    EXPECT(Legacy3GcnBridge_MergeVanilla(eonRaw, vanRaw, eonRaw, scratch));
 
     EXPECT_EQ(BridgeTest_Read32(eSb2 + 0xA8), 0x12345678);
     EXPECT_EQ(BridgeTest_Read32(eSb2 + 0xAC), key);
@@ -739,7 +1154,11 @@ TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
         EXPECT_EQ(eSb1[0x3CB0 + i], 0x3C);
     for (i = 0; i < 6; i++)
         EXPECT_EQ(eSb1[0x9C2 + i], 0x77);
-    for (i = 0; i < LEGACY3_EON_SB3_SIZE; i++)
+    EXPECT_EQ(eSb3[0], 0x33);
+    EXPECT_EQ(eSb3[1], 0x4E);
+    EXPECT_EQ(eSb3[2], 0x4F);
+    EXPECT_EQ(eSb3[3], 0x45);
+    for (i = 4; i < LEGACY3_EON_SB3_SIZE; i++)
         EXPECT_EQ(eSb3[i], (u8)(0x40 + i));
     for (i = 0; i < 7; i++)
         EXPECT_EQ(eSb1[0x31AC + i], vSb1[0x31A8 + i]);
@@ -795,6 +1214,33 @@ TEST("GCN bridge exports a vanilla save and merges GCN changes back into Eon")
         }
     }
 
+    {
+        const struct BerryTree *eTrees = (const struct BerryTree *)(eSb1 + 0x16A0);
+        const struct RecordMixingGift *eGift = (const struct RecordMixingGift *)(eSb1 + 0x3A9C);
+        const struct MysteryGiftSave *eMg = (const struct MysteryGiftSave *)(eSb1 + 0x3230);
+        u32 expected;
+
+        EXPECT_EQ((u32)eTrees[0].berry, BERRY_ID_LIECHI);
+        EXPECT_EQ((u32)eTrees[1].berry, BERRY_ID_OCCA);
+        EXPECT_EQ(eGift->data.itemId, ITEM_ENIGMA_BERRY);
+        EXPECT_EQ(eGift->data.quantity, 5);
+        EXPECT_EQ(eGift->checksum, BridgeTest_RecordGiftChecksum(eGift));
+
+        EXPECT_EQ(eMg->card.flagId, 4321);
+        EXPECT_EQ(eMg->card.idNumber, 0x87654321);
+        EXPECT_EQ(eMg->card.iconSpecies, SPECIES_TREECKO);
+        EXPECT_EQ(eMg->cardMetadata.iconSpecies, SPECIES_TREECKO);
+        EXPECT_EQ(eMg->cardMetadata.stampData[STAMP_SPECIES][0], SPECIES_TREECKO);
+        EXPECT_EQ(eMg->newsMetadata.berry, BERRY_ID_LIECHI);
+        expected = CalcCRC16WithTable((const u8 *)&eMg->news, sizeof(eMg->news));
+        EXPECT_EQ(eMg->newsCrc, expected);
+        expected = CalcCRC16WithTable((const u8 *)&eMg->card, sizeof(eMg->card));
+        EXPECT_EQ(eMg->cardCrc, expected);
+        expected = CalcCRC16WithTable((const u8 *)&eMg->cardMetadata, sizeof(eMg->cardMetadata));
+        EXPECT_EQ(eMg->cardMetadataCrc, expected);
+    }
+
     Free(eonRaw);
     Free(vanRaw);
+    Free(scratch);
 }

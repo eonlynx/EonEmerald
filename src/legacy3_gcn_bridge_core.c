@@ -409,8 +409,8 @@ static void ConvertSaveBlock2ToVanilla(const u8 *eonSb2, const u8 *eonSb1, u8 *v
     WriteU16(vanillaSb2 + FRONTIER_TOWER_INTERVIEW_OFFSET, MapSpeciesToVanilla(ReadU16(vanillaSb2 + FRONTIER_TOWER_INTERVIEW_OFFSET)));
     WriteU16(vanillaSb2 + FRONTIER_TOWER_INTERVIEW_OFFSET + 2, MapSpeciesToVanilla(ReadU16(vanillaSb2 + FRONTIER_TOWER_INTERVIEW_OFFSET + 2)));
 
-    for (i = 0; i < FRONTIER_EREADER_PARTY_COUNT; i++)
-        ConvertTowerMonToVanilla(vanillaSb2 + FRONTIER_EREADER_TRAINER_OFFSET + FRONTIER_EREADER_PARTY_OFFSET + i * FRONTIER_TOWER_MON_SIZE);
+    Legacy3_BattleTowerEReaderTrainerToVanilla(
+        (struct BattleTowerEReaderTrainer *)(vanillaSb2 + FRONTIER_EREADER_TRAINER_OFFSET));
 
     for (i = 0; i < FRONTIER_PYRAMID_BAG_ITEMS; i++)
         WriteU16(vanillaSb2 + FRONTIER_PYRAMID_BAG_OFFSET + i * 2,
@@ -537,6 +537,7 @@ static void ConvertMysteryGiftToVanilla(const u8 *eonGift, u8 *vanillaGift)
     }
     vanillaGift[MYSTERY_GIFT_NEWS_METADATA_BERRY_OFFSET] =
         Legacy3BerryToVanilla(vanillaGift[MYSTERY_GIFT_NEWS_METADATA_BERRY_OFFSET]);
+    Legacy3_MysteryGiftFixCrcs((struct MysteryGiftSave *)vanillaGift);
 }
 
 static void ConvertMysteryGiftToEon(const u8 *vanillaGift, u8 *eonGift)
@@ -556,6 +557,7 @@ static void ConvertMysteryGiftToEon(const u8 *vanillaGift, u8 *eonGift)
     }
     eonGift[MYSTERY_GIFT_NEWS_METADATA_BERRY_OFFSET] =
         Legacy3BerryFromVanilla(eonGift[MYSTERY_GIFT_NEWS_METADATA_BERRY_OFFSET]);
+    Legacy3_MysteryGiftFixCrcs((struct MysteryGiftSave *)eonGift);
 }
 
 static void BuildVanillaFlags(const u8 *eonFlags, u8 *vanillaFlags)
@@ -623,7 +625,31 @@ static void BuildVanillaSaveBlock1(const u8 *eonSb1, u8 *vanillaSb1)
                  ReadU16(eonSb1 + E_SB1_VARS + i));
     memcpy(vanillaSb1 + V_SB1_GAME_STATS, eonSb1 + E_SB1_GAME_STATS, 0x100);
 
-    memcpy(vanillaSb1 + V_SB1_BERRY_TREES, eonSb1 + E_SB1_BERRY_TREES, E_SB1_TV_SHOWS - E_SB1_BERRY_TREES);
+    {
+        const struct BerryTree *eonTrees = (const struct BerryTree *)(eonSb1 + E_SB1_BERRY_TREES);
+        struct BerryTree *vanTrees = (struct BerryTree *)(vanillaSb1 + V_SB1_BERRY_TREES);
+        u32 remapped;
+
+        for (i = 0; i < BERRY_TREES_COUNT; i++)
+        {
+            if (eonTrees[i].berry == BERRY_ID_NONE)
+            {
+                vanTrees[i] = eonTrees[i];
+                continue;
+            }
+            remapped = Legacy3BerryToVanilla(eonTrees[i].berry);
+            if (remapped == 0)
+            {
+                // Eon-only berries have no vanilla ID: present an empty tree.
+                memset(&vanTrees[i], 0, sizeof(vanTrees[i]));
+            }
+            else
+            {
+                vanTrees[i] = eonTrees[i];
+                vanTrees[i].berry = remapped;
+            }
+        }
+    }
     ConvertSecretBasesToVanilla(vanillaSb1);
 
     // TV shows and PokeNews use lots of internal enum unions. The Eon data is
@@ -672,6 +698,7 @@ static void BuildVanillaSaveBlock1(const u8 *eonSb1, u8 *vanillaSb1)
     memcpy(vanillaSb1 + V_SB1_TRAINER_HILL_TIMES, eonSb1 + E_SB1_TRAINER_HILL_TIMES, 16);
     memcpy(vanillaSb1 + V_SB1_RAM_SCRIPT, eonSb1 + E_SB1_RAM_SCRIPT, 0x3EC);
     memcpy(vanillaSb1 + V_SB1_RECORD_MIXING_GIFT, eonSb1 + E_SB1_RECORD_MIXING_GIFT, 16);
+    Legacy3_RecordMixingGiftToVanilla((struct RecordMixingGift *)(vanillaSb1 + V_SB1_RECORD_MIXING_GIFT));
     memcpy(vanillaSb1 + V_SB1_LILYCOVE_LADY, eonSb1 + E_SB1_LILYCOVE_LADY, 0x40);
     memcpy(vanillaSb1 + V_SB1_TRAINER_NAME_RECORDS, eonSb1 + E_SB1_TRAINER_NAME_RECORDS, 0xF0);
     memcpy(vanillaSb1 + V_SB1_REGISTERED_TEXTS, eonSb1 + E_SB1_REGISTERED_TEXTS, 0xD2);
@@ -1393,6 +1420,7 @@ static void MergeMysteryGift(const u8 *baseSb1, const u8 *vanSb1, u8 *outSb1)
     }
     if (vanGift[MYSTERY_GIFT_NEWS_METADATA_BERRY_OFFSET] == 0)
         outGift[MYSTERY_GIFT_NEWS_METADATA_BERRY_OFFSET] = baseBerry;
+    Legacy3_MysteryGiftFixCrcs((struct MysteryGiftSave *)outGift);
 }
 
 static void MergeSaveBlock1(const u8 *baseSb1, const u8 *vanSb1, u8 *outSb1, u32 oldKey, u32 newKey)

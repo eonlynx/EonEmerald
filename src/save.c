@@ -733,6 +733,16 @@ static u8 GetVanillaSaveValidStatus(void)
     return SAVE_STATUS_CORRUPT;
 }
 
+void VanillaSave_InvalidateSpecialSectors(void)
+{
+    // Trainer Hill and recorded battle use separate special sectors and
+    // carry vanilla IDs / vanilla struct Pokemon. They are not part of the
+    // 14-sector save slot, so invalidate them instead of letting Eon read
+    // them with its own enums and layouts.
+    EraseFlashSector(SECTOR_ID_TRAINER_HILL);
+    EraseFlashSector(SECTOR_ID_RECORDED_BATTLE);
+}
+
 static void LoadVanillaSaveSlotData(void)
 {
     static const struct
@@ -778,6 +788,7 @@ static void LoadVanillaSaveSlotData(void)
     VanillaSave_Convert(gSaveBlock2Ptr, gSaveBlock1Ptr, gPokemonStoragePtr);
     ClearSav3();
     SetDefaultChallengeSettings();
+    VanillaSave_InvalidateSpecialSectors();
 }
 
 static u8 TryLoadSaveSector(u8 sectorId, u8 *data, u16 size)
