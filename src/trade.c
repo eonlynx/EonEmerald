@@ -334,8 +334,9 @@ static void Task_AnimateWirelessSignal(u8);
 static void Task_OpenCenterWhiteColumn(u8);
 static void Task_CloseCenterWhiteColumn(u8);
 static void CB2_SaveAndEndWirelessTrade(void);
-static void ExitTimeCapsuleTradeMenuToTerminateLink(void);
+static void ExitTimeCapsuleTradeMenuWithLinkError(void);
 static void ExitTimeCapsuleTradeMenuToRoom(void);
+static EWRAM_DATA bool8 sTimeCapsuleMenuLinkError;
 
 #include "data/trade.h"
 
@@ -462,6 +463,11 @@ void CB2_StartCreateTradeMenu(void)
     gMain.callback1 = NULL;
     if (!gTimeCapsuleActive)
         gPartiesCount[B_TRAINER_OPPONENT_A] = 0;
+    else
+    {
+        sTimeCapsuleMenuLinkError = FALSE;
+        GbProtocol_SetTradeMenuActive(TRUE);
+    }
 }
 
 static void CB2_CreateTradeMenu(void)
@@ -580,9 +586,10 @@ static void CB2_CreateTradeMenu(void)
         if (gTimeCapsuleActive
          && (GbProtocol_PeerLeft() || GbProtocol_IsError() || GbProtocol_IsFinished()))
         {
-            // The GB game left / stopped answering while we were waiting on
-            // the "Communication standby" screen.  Do not freeze there.
-            ExitTimeCapsuleTradeMenuToTerminateLink();
+            // The GB game disconnected while we were waiting on the
+            // "Communication standby" screen.  Show the wired Cable Club
+            // communication error screen like a normal link trade.
+            ExitTimeCapsuleTradeMenuWithLinkError();
             return;
         }
         if (BufferTradeParties())
@@ -1452,20 +1459,22 @@ static void CB1_UpdateLink(void)
     {
         GbTrade_Update();
 
-        // The other game left the trade room or stopped answering, or the
-        // both-cancel / exit exchange already started.  Trigger the exit
-        // transition once: re-assigning CB_INIT_EXIT_CANCELED_TRADE on every
-        // frame would keep overriding CB_EXIT_CANCELED_TRADE after the fade
-        // and leave the trade menu frozen.
+        // The other game disconnected / stopped answering.  Inside the trade
+        // menu that is shown as the wired Cable Club communication error
+        // screen (unlike the room, where it terminates the link and escorts
+        // the player out).  Trigger the transition once: re-assigning it on
+        // every frame would keep overriding CB_EXIT_CANCELED_TRADE and leave
+        // the trade menu frozen.
         if (GbProtocol_IsExiting() || GbProtocol_PeerLeft()
          || GbProtocol_IsError() || GbProtocol_IsFinished())
         {
             if (sTradeMenu->callbackId != CB_INIT_EXIT_CANCELED_TRADE
              && sTradeMenu->callbackId != CB_EXIT_CANCELED_TRADE)
             {
-                TC_LOGI("MENU exit trigger exiting=%u peerleft=%u err=%u fin=%u res=%u",
+                TC_LOGI("MENU link error trigger exiting=%u peerleft=%u err=%u fin=%u res=%u",
                         GbProtocol_IsExiting(), GbProtocol_PeerLeft(),
                         GbProtocol_IsError(), GbProtocol_IsFinished(), GbProtocol_GetResult());
+                sTimeCapsuleMenuLinkError = TRUE;
                 sTradeMenu->callbackId = CB_INIT_EXIT_CANCELED_TRADE;
             }
             return;
@@ -1876,18 +1885,14 @@ static void CB_InitExitCanceledTrade(void)
     }
 }
 
-static void ExitTimeCapsuleTradeMenuToTerminateLink(void)
+static void ExitTimeCapsuleTradeMenuWithLinkError(void)
 {
-    TC_LOGI("MENU exit canceled trade");
-    // The link is terminated: the other game left the room, stopped
-    // answering, or both players canceled.  The other game is told with the
-    // Gen I/II exit byte when it is still there and the player is escorted
-    // out of the room, like the vanilla Cable Club does.
-    GbTrade_RequestExit();
-    // CB1_UpdateLink is the trade-menu link pump, not the overworld pump.
-    // Leaving it installed after sTradeMenu is freed both dereferences the
-    // freed menu and drives the normal GBA Cable Club link state machine,
-    // which can raise CB2_LinkError instead of returning to the room.
+    TC_LOGI("MENU link error exit");
+    // The GB game was turned off / disconnected inside the trade menu.
+    // Show the same wired Cable Club communication error screen as a normal
+    // link trade instead of silently staying in the menu.
+    GbProtocol_SetTradeMenuActive(FALSE);
+    sTimeCapsuleMenuLinkError = FALSE;
     ClearLinkCallback_2();
     gMain.callback1 = NULL;
     Free(sMenuTextTileBuffer);
@@ -1896,9 +1901,7 @@ static void ExitTimeCapsuleTradeMenuToTerminateLink(void)
     sTradeMenu = NULL;
     FreeAllWindowBuffers();
     gMain.state = 0;
-    SetMainCallback2(CB2_ReturnToField);
-    SetMainCallback1(CB1_Overworld);
-    ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
+    TimeCapsule_LinkError();
 }
 
 static void ExitTimeCapsuleTradeMenuToRoom(void)
@@ -1907,6 +1910,8 @@ static void ExitTimeCapsuleTradeMenuToRoom(void)
     // Both players canceled.  Close the trade menu and return to the Trade
     // Center room without terminating the link: the next chair use starts
     // another console exchange with the other game.
+    GbProtocol_SetTradeMenuActive(FALSE);
+    sTimeCapsuleMenuLinkError = FALSE;
     ClearLinkCallback_2();
     gMain.callback1 = NULL;
     Free(sMenuTextTileBuffer);
@@ -1925,9 +1930,10 @@ static void CB_ExitCanceledTrade(void)
 {
     if (gTimeCapsuleActive)
     {
-        if (GbProtocol_PeerLeft() || GbProtocol_IsError()
+        if (sTimeCapsuleMenuLinkError
+         || GbProtocol_PeerLeft() || GbProtocol_IsError()
          || GbProtocol_IsFinished() || GbProtocol_IsExiting())
-            ExitTimeCapsuleTradeMenuToTerminateLink();
+            ExitTimeCapsuleTradeMenuWithLinkError();
         else
             ExitTimeCapsuleTradeMenuToRoom();
         return;
@@ -3025,6 +3031,8 @@ void CB2_LinkTrade(void)
     {
     case 0:
         TC_LOGI("ANIM start active=%u", gTimeCapsuleActive);
+        if (gTimeCapsuleActive)
+            GbProtocol_SetTradeMenuActive(FALSE);
         if (!gReceivedRemoteLinkPlayers && !gTimeCapsuleActive)
         {
             gLinkType = LINKTYPE_TRADE_DISCONNECTED;

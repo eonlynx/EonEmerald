@@ -23,6 +23,8 @@ void TimeCapsule_CheckPartyPreflight(void);
 void TimeCapsule_StartBattle(void);
 void TimeCapsule_DoWarp(void);
 void TimeCapsule_OnReturnToTradeRoom(void);
+bool8 TimeCapsule_HandlePeerExitInRoom(void);
+void TimeCapsule_LinkError(void);
 void TimeCapsule_UpdateLink(void);
 void TimeCapsule_PollBlocked(void);
 

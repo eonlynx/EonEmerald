@@ -67,6 +67,7 @@
 #include "start_menu.h"
 #include "string_util.h"
 #include "task.h"
+#include "time_capsule.h"
 #include "tileset_anims.h"
 #include "time_events.h"
 #include "tilesets.h"
@@ -1720,6 +1721,11 @@ static void DoCB1_Overworld(u16 newKeys, u16 heldKeys)
     struct FieldInput inputStruct;
 
     UpdatePlayerAvatarTransitionState();
+    // If the GB left the room / disconnected while the player is anywhere in
+    // the Time Capsule trade room, start the Cable Club escort-out script
+    // immediately (not only when seated).
+    if (TimeCapsule_HandlePeerExitInRoom())
+        return;
     FieldClearPlayerInput(&inputStruct);
     FieldGetPlayerInput(&inputStruct, newKeys, heldKeys);
     CancelSignPostMessageBox(&inputStruct);

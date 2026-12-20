@@ -12,6 +12,7 @@ void GbProtocol_Shutdown(void);
 
 bool8 GbProtocol_IsActive(void);
 void GbProtocol_SetWaitingAtSeat(bool8 waiting);
+void GbProtocol_SetTradeMenuActive(bool8 active);
 bool8 GbProtocol_IsReady(void);       // handshake + party exchange complete
 bool8 GbProtocol_IsExchangeStarted(void); // the GB started the trade-menu exchange
 bool8 GbProtocol_IsLinkEstablished(void); // generation + room selected

@@ -240,6 +240,9 @@ static EWRAM_DATA bool8 sIgnorePeerCancel;  // leftover 0xF while Crystal finish
 static EWRAM_DATA bool8 sCancelAckSeen;     // partner sent the 0x00 cancel acknowledge
 static EWRAM_DATA u16 sPostCancelFrames;
 static EWRAM_DATA bool8 sWaitingAtSeat;
+static EWRAM_DATA bool8 sTradeMenuActive;
+static EWRAM_DATA u16 sMenuSilentFrames;
+static EWRAM_DATA bool8 sGotDataFrame;
 static EWRAM_DATA u8 sLastPeerAction;
 static EWRAM_DATA u16 sTradeCmd;
 static EWRAM_DATA u16 sTradeArg;
@@ -1554,6 +1557,9 @@ static void TcResetForNextExchange(void)
     sNoDataFrames = 0;
     sNoReplyFrames = 0;
     sNoArmedFrames = 0;
+    sMenuSilentFrames = 0;
+    sGotDataFrame = FALSE;
+    sTradeMenuActive = FALSE;
     sFrameCounter = 0;
     sBufferCounter = 0;
     sStartState = TC_START_WAI;
@@ -1573,6 +1579,16 @@ static void TcResetForNextExchange(void)
 void GbProtocol_SetWaitingAtSeat(bool8 waiting)
 {
     sWaitingAtSeat = waiting;
+}
+
+void GbProtocol_SetTradeMenuActive(bool8 active)
+{
+    sTradeMenuActive = active;
+    if (!active)
+    {
+        sMenuSilentFrames = 0;
+        sGotDataFrame = FALSE;
+    }
 }
 
 static void ProcessByteInner(u8 byte)
@@ -1717,6 +1733,7 @@ static void ProcessByte(u8 byte)
         return;
 
     sNoDataFrames = 0;
+    sGotDataFrame = TRUE;
     ProcessByteInner(byte);
 
 #if TIME_CAPSULE_DEBUG_LOG
@@ -1824,6 +1841,9 @@ void GbProtocol_Init(u8 room)
     sNoDataFrames = 0;
     sNoReplyFrames = 0;
     sNoArmedFrames = 0;
+    sMenuSilentFrames = 0;
+    sGotDataFrame = FALSE;
+    sTradeMenuActive = FALSE;
     sSuccessDone = FALSE;
     sSuccessHoldFrames = 0;
     sStartReexchangeGuard = 0;
@@ -1902,6 +1922,8 @@ void GbProtocol_Update(void)
 
     if (!sActive || sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
         return;
+
+    sGotDataFrame = FALSE;
 
     // Party validation and block building are deferred to the next frame
     // boundary.  Doing GetMonData/party conversion inside the 14-byte SIO
@@ -2062,11 +2084,14 @@ void GbProtocol_Update(void)
      && sState != GB_STATE_CONNECT && sState != GB_STATE_EXIT
      && sState != GB_STATE_ERROR && sState != GB_STATE_DONE)
     {
-        bool8 waitingForPlayer = sWaitingAtSeat
-            && ((sState == GB_STATE_GEN2 && sStartState == TC_START_WAI)
-             || sState == GB_STATE_GEN1_ROOM_WAIT);
+        bool8 roomWaiting =
+            (sState == GB_STATE_GEN2 && sStartState == TC_START_WAI)
+         || sState == GB_STATE_GEN1_ROOM_WAIT;
+        bool8 menuWaiting = sTradeMenuActive
+            && sState == GB_STATE_GEN2 && sStartState == TC_START_DON;
+        bool8 menuStreaming = sTradeMenuActive && !menuWaiting;
 
-        if (waitingForPlayer)
+        if (roomWaiting || menuWaiting)
         {
             if (gotReply)
             {
@@ -2074,20 +2099,26 @@ void GbProtocol_Update(void)
             }
             else if (++sNoReplyFrames > GB_NO_REPLY_LEFT_FRAMES)
             {
-                MarkPeerLeft();
+                if (menuWaiting)
+                    SetError(TIME_CAPSULE_ERR_LINK_LOST);
+                else
+                    MarkPeerLeft();
                 return;
             }
 
             // Also verify that the GB still arms the external-clock
-            // transfers.  A GB that walked out of the room resets its
-            // serial connection and stops arming them.
+            // transfers.  A GB that walked out of the room (or was turned
+            // off) resets its serial connection and stops arming them.
             if (GbLink_ProbePeerReady(12))
             {
                 sNoArmedFrames = 0;
             }
             else if (++sNoArmedFrames > GB_NO_ARMED_LEFT_FRAMES)
             {
-                MarkPeerLeft();
+                if (menuWaiting)
+                    SetError(TIME_CAPSULE_ERR_LINK_LOST);
+                else
+                    MarkPeerLeft();
                 return;
             }
         }
@@ -2095,6 +2126,26 @@ void GbProtocol_Update(void)
         {
             sNoReplyFrames = 0;
             sNoArmedFrames = 0;
+        }
+
+        // In the trade menu but still inside the initial trade-menu exchange
+        // (start-timeout handshake / party block streaming): data bytes must
+        // keep arriving.  The GB streams continuously there, unlike the idle
+        // menu where only 0xFE is sent, so a sustained absence means the GB
+        // was turned off or disconnected -> Communication error screen.
+        if (menuStreaming)
+        {
+            if (sGotDataFrame)
+                sMenuSilentFrames = 0;
+            else if (++sMenuSilentFrames > GB_NO_REPLY_LEFT_FRAMES)
+            {
+                SetError(TIME_CAPSULE_ERR_LINK_LOST);
+                return;
+            }
+        }
+        else
+        {
+            sMenuSilentFrames = 0;
         }
     }
 

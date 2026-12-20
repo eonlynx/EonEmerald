@@ -143,6 +143,53 @@ static void RemoveTradePartner(void)
                                       gSaveBlock1Ptr->location.mapGroup);
 }
 
+static EWRAM_DATA bool8 sPeerExitTriggered;
+
+// Starts the Cable Club "Terminating link..." escort-out script when the GB
+// abandons the room or disconnects while EonEmerald is still in the Trade
+// Center room (walking around, seated, or waiting at the console).  The
+// field loop calls this every frame; the seated wait task calls it too.
+bool8 TimeCapsule_HandlePeerExitInRoom(void)
+{
+    if (!gTimeCapsuleActive || sPeerExitTriggered || !GbProtocol_PeerLeft())
+        return FALSE;
+    if (gSaveBlock1Ptr->location.mapGroup != MAP_GROUP(MAP_TRADE_CENTER)
+     || gSaveBlock1Ptr->location.mapNum != MAP_NUM(MAP_TRADE_CENTER))
+        return FALSE;
+    if (VarGet(VAR_CABLE_CLUB_STATE) != USING_TIME_CAPSULE_TRADE)
+        return FALSE;
+
+    sPeerExitTriggered = TRUE;
+    // If the player is still seated waiting for the link, stop that task
+    // before showing the script message: otherwise it would run after the
+    // script in the same frame and hide the "Terminating link..." message.
+    {
+        u8 taskId = FindTaskIdByFunc(Task_TimeCapsuleExchange);
+        if (taskId != TASK_NONE)
+            DestroyTask(taskId);
+    }
+    GbProtocol_SetWaitingAtSeat(FALSE);
+    HideFieldMessageBox();
+    ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
+    LockPlayerFieldControls();
+    return TRUE;
+}
+
+// Wired Cable Club communication error screen for a Time Capsule session
+// (for example the GB console was turned off inside the trade menu).
+void TimeCapsule_LinkError(void)
+{
+    TC_LOGI("LINK ERROR screen");
+    GbProtocol_Shutdown();
+    GbProtocol_SetWaitingAtSeat(FALSE);
+    GbProtocol_SetTradeMenuActive(FALSE);
+    gTimeCapsuleActive = FALSE;
+    RemoveTradePartner();
+    HideFieldMessageBox();
+    SetLinkErrorBuffer(0, 0, 0, FALSE);
+    SetMainCallback2(CB2_LinkError);
+}
+
 // The player sits down at the console of the trade room.  Like the vanilla
 // Cable Club (GetDirectionForEventScript in overworld.c) the sprite turns
 // towards the machine.
@@ -171,12 +218,7 @@ static void FinishSession(u8 taskId, u8 result)
     // "Communication error" screen as the vanilla Cable Club.
     if (result == TIME_CAPSULE_ERR_LINK_LOST)
     {
-        GbProtocol_Shutdown();
-        gTimeCapsuleActive = FALSE;
-        RemoveTradePartner();
-        HideFieldMessageBox();
-        SetLinkErrorBuffer(0, 0, 0, FALSE);
-        SetMainCallback2(CB2_LinkError);
+        TimeCapsule_LinkError();
         DestroyTask(taskId);
         return;
     }
@@ -248,7 +290,9 @@ void TimeCapsule_TryConnect(void)
     gTimeCapsuleGeneration = TIME_CAPSULE_GEN_NONE;
     gTimeCapsuleActive = TRUE;
     sTradeSeat = TIME_CAPSULE_SEAT_UNKNOWN;
+    sPeerExitTriggered = FALSE;
     GbProtocol_SetWaitingAtSeat(FALSE);
+    GbProtocol_SetTradeMenuActive(FALSE);
 
     // A Time Capsule session uses raw GB SIO, not the GBA link state
     // machine.  Drop any stale GBA link callback/error from a previous
@@ -376,9 +420,8 @@ static void Task_TimeCapsuleExchange(u8 taskId)
         // does when the link is terminated.
         TC_LOGI("EXCHANGE peer left");
         GbProtocol_SetWaitingAtSeat(FALSE);
-        HideFieldMessageBox();
         DestroyTask(taskId);
-        ScriptContext_SetupScript(TimeCapsule_EventScript_TerminateLink);
+        TimeCapsule_HandlePeerExitInRoom();
         return;
     }
 
@@ -558,6 +601,7 @@ static void SetTradePartnerGraphics(void)
 // around and sit down again for another trade with the other game.
 void TimeCapsule_OnReturnToTradeRoom(void)
 {
+    sPeerExitTriggered = FALSE;
     FieldCB_ReturnToFieldNoScriptCheckMusic();
     SetTradePartnerGraphics();
 }
