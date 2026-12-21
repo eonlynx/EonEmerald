@@ -178,6 +178,22 @@ static u16 ItemGen2ToExpansion(u8 item)
     return gTimeCapsuleItemFromGen2[item];
 }
 
+static u8 ItemExpansionToGen1(u16 item)
+{
+    if (item >= ITEMS_COUNT)
+        return 0;
+
+    item = gTimeCapsuleItemToGen1[item];
+    if (item == 0xFE || item == 0xFF)
+        return 0;
+    return item;
+}
+
+static u16 ItemGen1ToExpansion(u8 item)
+{
+    return gTimeCapsuleItemFromGen1[item];
+}
+
 // ---------------------------------------------------------------------------
 // Stats
 // ---------------------------------------------------------------------------
@@ -681,7 +697,7 @@ bool8 GbMon_BuildGen1(struct Pokemon *mon, u8 *dst)
     dst[4] = status;
     dst[5] = gGen1Types[internal * 2];
     dst[6] = gGen1Types[internal * 2 + 1];
-    dst[7] = ItemExpansionToGen2(GetMonData(mon, MON_DATA_HELD_ITEM));
+    dst[7] = ItemExpansionToGen1(GetMonData(mon, MON_DATA_HELD_ITEM));
 
     hp = GetMonData(mon, MON_DATA_HP);
     WriteBe16(dst + 1, hp);
@@ -983,7 +999,7 @@ bool8 GbMon_CreateFromGen1(const u8 *src, const u8 *otNameSrc, const u8 *nicknam
     SetMonData(mon, MON_DATA_PP_BONUSES, &ppBonuses);
 
     {
-        u16 item = ItemGen2ToExpansion(src[7]);
+        u16 item = ItemGen1ToExpansion(src[7]);
         u8 friendship = 70;
         u8 pokerus = 0;
 
@@ -1037,9 +1053,11 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
         struct Pokemon *mon = &gParties[B_TRAINER_PLAYER][i];
         u16 species = GetMonData(mon, MON_DATA_SPECIES);
         u16 national = SpeciesToNationalPokedexNum(species);
+        u16 heldItem = GetMonData(mon, MON_DATA_HELD_ITEM);
         u8 mail = GetMonData(mon, MON_DATA_MAIL);
         bool8 isEgg = GetMonData(mon, MON_DATA_IS_EGG);
         u8 j;
+        bool8 hasValidMove = FALSE;
 
         if (species == SPECIES_NONE)
             continue;
@@ -1058,52 +1076,76 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
         if (mail != 0xFF)
             return TIME_CAPSULE_ERR_MAIL;
 
+        // Species availability comes from the actual pokered/pokecrystal
+        // lists generated into tables.h, instead of a hard-coded range.
         if (gen == 1)
         {
+            u16 internal;
+
             if (isEgg)
                 return TIME_CAPSULE_ERR_EGG;
-            if (species > GB_LAST_GEN1_SPECIES || gNatToGen1Species[national] == 0)
+            if (national > GB_LAST_GEN1_SPECIES)
+                return TIME_CAPSULE_ERR_SPECIES;
+            internal = gNatToGen1Species[national];
+            if (internal == 0 || !gGen1SpeciesValid[internal])
                 return TIME_CAPSULE_ERR_SPECIES;
         }
         else
         {
-            if (national <= 1 || national > GB_LAST_GEN2_SPECIES)
+            if (national > GB_LAST_GEN2_SPECIES || !gGen2SpeciesValid[national])
                 return TIME_CAPSULE_ERR_SPECIES;
         }
 
+        // Held items must exist in the target game.  The allow lists and item
+        // ids are generated from the pokered/pokecrystal item names so renamed
+        // items are matched and only truly unavailable items are rejected.
+        if (heldItem != ITEM_NONE)
+        {
+            bool8 itemValid;
+
+            if (heldItem >= ITEMS_COUNT)
+                itemValid = FALSE;
+            else if (gen == 1)
+                itemValid = gTimeCapsuleGen1ItemValid[heldItem] != 0
+                         && ItemExpansionToGen1(heldItem) != 0;
+            else
+                itemValid = gTimeCapsuleGen2ItemValid[heldItem] != 0
+                         && ItemExpansionToGen2(heldItem) != 0;
+            if (!itemValid)
+            {
+                if (arg2 != NULL)
+                    *arg2 = heldItem;
+                return TIME_CAPSULE_ERR_ITEM;
+            }
+        }
+
+        // Any move absent from the target game's move list makes the whole
+        // Pokemon incompatible, matching Crystal's
+        // CheckTimeCapsuleCompatibility instead of silently dropping moves.
         for (j = 0; j < 4; j++)
         {
             u16 move = GetMonData(mon, MON_DATA_MOVE1 + j);
-            u16 limit = (gen == 1) ? GB_LAST_GEN1_MOVE : GB_LAST_GEN2_MOVE;
+            bool8 moveValid;
 
             if (move == 0)
                 continue;
-            if (move <= limit && move != GB_STRUGGLE)
-                continue;
-
-            // The reference silently drops moves that do not exist in the
-            // target generation.  Only reject the PokÃ©mon when none of its
-            // moves can be represented, otherwise the trade would fail for a
-            // single Hoenn move.
-            if (arg2 != NULL && *arg2 == 0)
-                *arg2 = move;
-        }
-
-        {
-            u8 validMoves = 0;
-            u16 limit = (gen == 1) ? GB_LAST_GEN1_MOVE : GB_LAST_GEN2_MOVE;
-
-            for (j = 0; j < 4; j++)
+            if (move >= 256)
+                moveValid = FALSE;
+            else if (gen == 1)
+                moveValid = gGen1MovesValid[move] != 0;
+            else
+                moveValid = gGen2MovesValid[move] != 0;
+            if (!moveValid)
             {
-                u16 move = GetMonData(mon, MON_DATA_MOVE1 + j);
-
-                if (move != 0 && move <= limit && move != GB_STRUGGLE)
-                    validMoves++;
-            }
-
-            if (validMoves == 0)
+                if (arg2 != NULL)
+                    *arg2 = move;
                 return TIME_CAPSULE_ERR_MOVE;
+            }
+            hasValidMove = TRUE;
         }
+
+        if (!hasValidMove)
+            return TIME_CAPSULE_ERR_MOVE;
 
         // Female shiny with a 7:1 ratio cannot be represented in Gen II.
         if (IsMonShiny(mon) && GetMonGender(mon) == MON_FEMALE)

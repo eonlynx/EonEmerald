@@ -16,6 +16,12 @@
 //   pokemon_stats.bin                        2138f731c717e44f8f962aad70b46e51cebdc1ca
 //   pokemon_stats_gen1.bin                   c6d98a8380e46875dccf3f1f2b01c16b5832c463
 //   pokemon_moves_pp.bin                     a2f209f5b752e52e825fc692aa2b7ab3e35c529f
+//
+// Species/move availability lists parsed from:
+//   pokecrystal/constants/pokemon_constants.asm
+//   pokecrystal/constants/move_constants.asm
+//   pokered/constants/pokemon_constants.asm
+//   pokered/constants/move_constants.asm
 
 #ifndef GUARD_TIME_CAPSULE_TABLES_H
 #define GUARD_TIME_CAPSULE_TABLES_H
@@ -31,5 +37,9 @@ extern const u8 gGen2BaseStats[2670];
 extern const u8 gGen1BaseStats[1280];
 extern const u8 gGen12MovePp[355];
 extern const u8 gNatToGen1Species[252];
+extern const u8 gGen1SpeciesValid[256];
+extern const u8 gGen2SpeciesValid[256];
+extern const u8 gGen1MovesValid[256];
+extern const u8 gGen2MovesValid[256];
 
 #endif // GUARD_TIME_CAPSULE_TABLES_H

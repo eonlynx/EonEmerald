@@ -26,5 +26,8 @@
 // The player pressed B at the seat prompt ("Please wait... B Button: Cancel").
 // Cancel the wait and give control back to the room; the link stays alive.
 #define TIME_CAPSULE_WAIT_CANCELLED    16
+// At least one Pokemon is holding an item that did not exist in the
+// target generation (pokered for Gen I, pokecrystal for Gen II).
+#define TIME_CAPSULE_ERR_ITEM          17
 
 #endif // GUARD_CONSTANTS_TIME_CAPSULE_H

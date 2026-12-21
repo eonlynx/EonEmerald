@@ -5,16 +5,22 @@ not run these; they are kept for reproducibility.
 
 ## `generate_tables.py`
 
-Regenerates `src/data/time_capsule/tables.h` from the binary tables in
-`Pokemon-Gen3-to-Gen-X/data` (MIT licensed). The generated header includes the
-source SHA-1 checksums and the command used to generate it.
+Regenerates `src/data/time_capsule/tables.h` and `src/time_capsule/gb_tables.c`
+from the binary tables in `Pokemon-Gen3-to-Gen-X/data` (MIT licensed) and the
+species/move availability lists in `pokecrystal` and `pokered`. The generated
+files include source checksums and are committed, so builds do not need the
+reference repositories.
 
 ```sh
 python tools/time_capsule/generate_tables.py
+python tools/time_capsule/generate_item_map.py
 ```
 
-The reference project must be present next to `pokeemerald-expansion` when the
-script is run. The generated header is committed, so builds do not need it.
+`generate_item_map.py` similarly cross-checks `item_gen3_to_12.bin` against the
+pokecrystal and pokered item-name lists, producing the Gen I/II conversion maps
+and the item allow lists (`gTimeCapsuleGen1ItemValid` / `Gen2ItemValid`).
+The reference repositories must be next to the repository or inside
+`../pokeemerald-expansion/` when the scripts are run.
 
 ## `add_npc_to_maps.py`
 

@@ -1146,17 +1146,23 @@ cable check; the games' own link timeouts remain the protocol timers.
 ### 4.1 Gen II profile (what Crystal sees)
 
 - Gen II party format (48 bytes/mon).
-- Species 1..251; Egg = `0xFD`.
-- Moves 1..251 (Struggle = 165 cannot be offered).
-- Items: Gen3 → Gen2 table; Mail forbidden.
+- Species: those present in `pokecrystal/constants/pokemon_constants.asm`
+  (1..251); Egg = `0xFD`.
+- Moves: those present in `pokecrystal/constants/move_constants.asm`
+  (1..251, Struggle = 165 cannot be offered).
+- Items: those present in `pokecrystal/data/items/names.asm` (mapped by name,
+  see `tools/time_capsule/generate_item_map.py`); Mail forbidden.
 - Eggs allowed.
 - Mail block present in Trade Center.
 - Restrictions:
   - no Bad Egg;
   - no Mail data (the mail block is sent empty);
   - no species > 251 / regional or alternative forms;
-  - moves > 251 are **dropped**; if no valid move remains, the Pokémon is
-    rejected;
+  - any move not in pokecrystal rejects the Pokémon (showing the move
+    name, like Crystal's `CheckTimeCapsuleCompatibility`); it is not
+    silently dropped;
+  - any held item not in pokecrystal rejects the Pokémon (showing the
+    item name); it is not silently stripped;
   - Unown `?` and `!` (letters 26/27) do not exist in Gen II;
   - shiny Unown only I and V;
   - female shiny with a 7:1 ratio is not representable;
@@ -1165,13 +1171,17 @@ cable check; the games' own link timeouts remain the protocol timers.
 ### 4.2 Gen I profile (what RBY sees)
 
 - Gen I party format (44 bytes/mon).
-- Species: Gen I internal index (inverse `gen1_to_3_conv_table.bin`); only
-  1..151.
-- Moves 1..165; Struggle (165) not allowed.
+- Species: Gen I internal index (inverse `gen1_to_3_conv_table.bin`); allowed
+  only if present in `pokered/constants/pokemon_constants.asm` (1..151, no
+  glitch entries).
+- Moves: allowed only if present in `pokered/constants/move_constants.asm`;
+  Struggle (165) not allowed.
 - No Eggs.
 - No Mail.
-- “Items”: byte 7 is catch rate; the mapped Gen II item can be used for the
-  round-trip, or 0 / base catch rate.
+- Items: allowed only if present in `pokered/data/items/names.asm` (including
+  TMs/HMs). Byte 7 (catch rate in Gen I) is used as the item field for the
+  round-trip, now serialized with the pokered item id (`gTimeCapsuleItemToGen1`
+  / `gTimeCapsuleItemFromGen1`).
 - Types: Gen I has no Dark/Steel. Only Magnemite/Magneton change
   (Electric/Steel in Gen II → Electric in Gen I). The rest of species ≤151 have
   no new types.
@@ -1233,12 +1243,13 @@ non-representable forms.
 1. **Validate** (see §4.1).
 2. **Species**: national 1..251; regional/alternative forms are rejected. If >
    251 → error.
-3. **Moves**: for each move, if `move <= 251` and `move != STRUGGLE`, keep it;
-   otherwise drop it. If none remain → error (“no valid moves”).  PP = base PP
-   + 20% per PP Up, capped at `40 + 7*bonus` so the six-bit Gen II PP field and
-   the two PP-Up bits cannot overflow.
-4. **Item**: full `item_gen3_to_12` table by item name. Invalid held items,
-   items above Gen III item 348, and items with no Gen II equivalent → 0.
+3. **Moves**: every move must exist in pokecrystal (1..251, not STRUGGLE);
+   otherwise the party check rejects the Pokémon.  PP = base PP
+   + 20% per PP Up, capped at `40 + 7*bonus` so the six-bit Gen II PP field
+   and the two PP-Up bits cannot overflow.
+4. **Item**: mapped by name against pokecrystal items (with aliases for
+   renamed items such as the Apricorn colours); an item absent from
+   pokecrystal rejects the Pokémon.
 5. **OT ID**: the low 16 bits of the Gen3 OT ID (TID), big-endian.
 6. **Level/exp**: level = Gen3 level (2..100). Exp = the Gen3 exp adjusted so
    the calculated level is the same; the **nature is stored in the exp**
@@ -1271,8 +1282,8 @@ Same as Gen2, with:
 - no Mail (error);
 - Gen I types from `pokemon_types_gen1.bin` (Magnemite/Magneton → Electric);
 - Gen I base stats from `pokemon_stats_gen1.bin` (single Special);
-- byte 7 = mapped Gen2 item (the reference calls this field `item`; in the Gen I
-  party struct it is the catch-rate byte);
+- byte 7 = matched pokered item id (the reference calls this field `item`; in
+  the Gen I party struct it is the catch-rate byte);
 - names/OT converted the same way.
 
 
@@ -1342,10 +1353,12 @@ encounter tables.  Not needed for a trade whose met location is
 |---|---|
 | Gen I internal species ↔ national | `gen1_to_3_conv_table.bin` and its inverse |
 | Gen II species | national 1..251; Egg `0xFD`; empty `0xFF` |
-| Gen3 ↔ Gen2 moves | IDs 1..354 match Gen3; only filter ≤251 |
-| Gen1 moves | IDs 1..165; Struggle 165 invalid |
-| Gen3 → Gen2 items | `item_gen3_to_12.bin` matched by item name against the expansion's item list; invalid held items stripped |
-| Gen2 → Gen3 items | `item_gen12_to_3.bin` matched the same way |
+| Gen3 ↔ Gen2 moves | IDs 1..354 match Gen3; allow list from `pokecrystal/constants/move_constants.asm` (≤251, Struggle invalid) |
+| Gen1 moves | allow list from `pokered/constants/move_constants.asm` (Struggle invalid) |
+| Gen3 → Gen2 items | `item_gen3_to_12.bin` plus pokecrystal item names (includes Gen II-only items such as Apricorn Balls); matched by name against the expansion's item list |
+| Gen2 → Gen3 items | `item_gen12_to_3.bin` plus pokecrystal names matched the same way |
+| Gen1 items | pokered item names (regular items, TMs and HMs) matched to the expansion list (`gTimeCapsuleItemToGen1` / `FromGen1`) |
+| Species/item allow lists | `gGen1SpeciesValid`, `gGen2SpeciesValid`, `gTimeCapsuleGen1ItemValid`, `gTimeCapsuleGen2ItemValid` generated from pokered/pokecrystal |
 | Invalid items | `invalid_held_items.bin` and `LAST_VALID_GEN_3_ITEM = 348` |
 | Gen3 ↔ Gen1/2 text INT | `text_gen3_to_gen12_int.bin`, `text_gen12_to_gen3_int.bin` |
 | Gen II gender | `pokemon_gender.bin` (per-species thresholds) |

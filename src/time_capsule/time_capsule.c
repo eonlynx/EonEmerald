@@ -14,6 +14,7 @@
 #include "event_object_movement.h"
 #include "event_scripts.h"
 #include "field_control_avatar.h"
+#include "item.h"
 #include "fieldmap.h"
 #include "field_message_box.h"
 #include "field_player_avatar.h"
@@ -543,8 +544,9 @@ static void Task_TimeCapsuleClose(u8 taskId)
 static bool8 IsPartyRejectError(u8 result)
 {
     return result == TIME_CAPSULE_ERR_SPECIES || result == TIME_CAPSULE_ERR_MOVE
-        || result == TIME_CAPSULE_ERR_MAIL || result == TIME_CAPSULE_ERR_EGG
-        || result == TIME_CAPSULE_ERR_SHINY || result == TIME_CAPSULE_ERR_BAD_EGG;
+        || result == TIME_CAPSULE_ERR_ITEM || result == TIME_CAPSULE_ERR_MAIL
+        || result == TIME_CAPSULE_ERR_EGG || result == TIME_CAPSULE_ERR_SHINY
+        || result == TIME_CAPSULE_ERR_BAD_EGG;
 }
 
 static void SetPartyCheckMessage(u8 result, u16 arg1, u16 arg2)
@@ -554,7 +556,12 @@ static void SetPartyCheckMessage(u8 result, u16 arg1, u16 arg2)
         if (arg1 != 0)
             StringCopy(gStringVar1, GetSpeciesName(arg1));
         if (arg2 != 0)
-            StringCopy(gStringVar2, GetMoveName(arg2));
+        {
+            if (result == TIME_CAPSULE_ERR_ITEM)
+                StringCopy(gStringVar2, GetItemName(arg2));
+            else
+                StringCopy(gStringVar2, GetMoveName(arg2));
+        }
     }
 }
 

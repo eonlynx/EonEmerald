@@ -54,9 +54,10 @@ u16 GbConvert_BuildTradeBlock(u8 gen, u8 room, u8 *out);
 // Returns TRUE on success.
 bool8 GbConvert_ParseTradeBlock(u8 gen, u8 room, const u8 *in, u16 size);
 
-// Compatibility check for the player's party. Returns TIME_CAPSULE_OK or one
-// of the TIME_CAPSULE_ERR_* codes. `arg1`/`arg2` receive the offending
-// species/move for the message.
+// Compatibility check for the player's party against the pokered/pokecrystal
+// data lists. Returns TIME_CAPSULE_OK or one of the TIME_CAPSULE_ERR_* codes.
+// `arg1` receives the offending species; `arg2` receives the offending move
+// or item id for the message.
 u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2);
 
 #endif // GUARD_TIME_CAPSULE_GB_CONVERT_H

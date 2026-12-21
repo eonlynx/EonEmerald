@@ -21,13 +21,32 @@ import struct
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-REF = os.path.join(ROOT, "Pokemon-Gen3-to-Gen-X")
+
+
+def find_reference_dir(name):
+    candidates = [
+        os.path.join(ROOT, name),
+        os.path.join(ROOT, "..", "pokeemerald-expansion", name),
+        os.path.join(ROOT, "..", name),
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return os.path.abspath(path)
+    sys.exit(
+        "Missing reference directory: %s\n"
+        "Expected it next to the repository or in ../pokeemerald-expansion/." % name
+    )
+
+
+REF = find_reference_dir("Pokemon-Gen3-to-Gen-X")
+POKECRYSTAL = find_reference_dir("pokecrystal")
+POKERED = find_reference_dir("pokered")
 CONSTANTS = os.path.join(ROOT, "include", "constants", "items.h")
 ITEM_DATA = os.path.join(ROOT, "src", "data", "items.h")
 OUTPUT = os.path.join(ROOT, "src", "data", "time_capsule", "item_map.h")
 
-# Names that were changed between Gen III and the current expansion.
-# official Gen III name -> expansion name
+# Names that differ between the reference games and the current expansion.
+# reference name -> expansion name
 _ALIAS_PAIRS = {
     "Parlyz Heal": "Paralyze Heal",
     "EnergyPowder": "Energy Powder",
@@ -44,26 +63,47 @@ _ALIAS_PAIRS = {
     "Stick": "Leek",
     "DeepSeaTooth": "Deep Sea Tooth",
     "DeepSeaScale": "Deep Sea Scale",
+    "Max Elixer": "Max Elixir",
+    "Elixer": "Elixir",
+    # Abbreviated colour names in the Gen II ROM.
+    "BLU Apricorn": "Blue Apricorn",
+    "YLW Apricorn": "Yellow Apricorn",
+    "GRN Apricorn": "Green Apricorn",
+    "WHT Apricorn": "White Apricorn",
+    "BLK Apricorn": "Black Apricorn",
+    "PNK Apricorn": "Pink Apricorn",
+    # Renamed key items in the expansion.
+    "Itemfinder": "Dowsing Machine",
+    "Bicycle": "Bike",
+    "Oak's Parcel": "Parcel",
+    # Gen II berries and bows were renamed in Gen III.
+    "PSNCUREBERRY": "Pecha Berry",
+    "PRZCUREBERRY": "Cheri Berry",
+    "BURNT BERRY": "Rawst Berry",
+    "ICE BERRY": "Aspear Berry",
+    "BITTER BERRY": "Persim Berry",
+    "MINT BERRY": "Chesto Berry",
+    "BERRY": "Oran Berry",
+    "GOLD BERRY": "Sitrus Berry",
+    "MIRACLEBERRY": "Lum Berry",
+    "MYSTERYBERRY": "Leppa Berry",
+    "PINK BOW": "Silk Scarf",
+    "POLKADOT BOW": "Silk Scarf",
 }
 
 
-def _norm_alias(name):
-    name = name.replace("\u00e9", "e").replace("\u00c9", "E")
-    name = name.replace("\u2019", "'").replace("\u2018", "'")
-    name = name.replace("-", " ").replace(".", "").replace("'", "")
-    name = re.sub(r"\s+", " ", name).strip().lower()
-    return name
-
-
-ALIASES = {_norm_alias(k): _norm_alias(v) for k, v in _ALIAS_PAIRS.items()}
-
-
 def norm(name):
+    # Text encoding uses '#' for the POKé glyph.  Ignore spaces, punctuation
+    # and case so names such as "Exp.Share" and "Exp. Share" compare equal.
     name = name.replace("\u00e9", "e").replace("\u00c9", "E")
     name = name.replace("\u2019", "'").replace("\u2018", "'")
-    name = name.replace("-", " ").replace(".", "").replace("'", "")
-    name = re.sub(r"\s+", " ", name).strip().lower()
+    name = name.replace("#", "poke")
+    name = name.lower()
+    name = re.sub(r"[^a-z0-9]", "", name)
     return name
+
+
+ALIASES = {norm(k): norm(v) for k, v in _ALIAS_PAIRS.items()}
 
 
 def parse_enum():
@@ -150,6 +190,11 @@ def decode_official_names():
     return names
 
 
+def parse_li_names(filename):
+    text = open(filename, encoding="utf-8").read()
+    return [m.group(1) for m in re.finditer(r'^\s*li\s+"([^"]*)"', text, re.M)]
+
+
 def main():
     values = parse_enum()
     exp_names = parse_names(values)
@@ -207,9 +252,9 @@ def main():
         else:
             misses.append((official_id, official[official_id]))
 
-    # Sanity checks against well-known items.
+    # Sanity checks against well-known items (Gen II item ids).
     checks = [
-        ("Poke Ball", 4), ("Great Ball", 3), ("Ultra Ball", 2),
+        ("Poke Ball", 5), ("Great Ball", 4), ("Ultra Ball", 2),
         ("Master Ball", 1), ("Potion", 18), ("Antidote", 9),
         ("Full Restore", 14), ("Max Potion", 15), ("Revive", 39),
         ("Rare Candy", 32), ("PP Up", 62), ("Ether", 63),
@@ -237,6 +282,67 @@ def main():
         if exp_id and is_valid_held(official_id):
             to_gen2[exp_id] = fwd[official_id]
 
+    # Cross-check against the actual item lists shipped by pokecrystal and
+    # pokered.  Besides fixing names that the official Gen III table does not
+    # cover (for example the Apricorn Balls, which exist in Crystal but not in
+    # Gen III), this produces the mappings and allow lists used by the Time
+    # Capsule validation/conversion so only items that really exist in the
+    # target generation are accepted.
+    placeholders = {"", "?", "?????", "TERU-SAMA"}
+
+    pc_item_names = parse_li_names(os.path.join(POKECRYSTAL, "data", "items", "names.asm"))
+    gen2_valid = [0] * item_count
+    for idx, ref_name in enumerate(pc_item_names):
+        if ref_name in placeholders:
+            continue
+        exp_id = find_exp(ref_name)
+        if not exp_id:
+            continue
+        gen2_id = idx + 1
+        if gen2_id > 0xFF:
+            continue
+        if to_gen2[exp_id] == 0:
+            to_gen2[exp_id] = gen2_id
+        if from_gen2[gen2_id] == 0:
+            from_gen2[gen2_id] = exp_id
+        gen2_valid[exp_id] = 1
+    # The official Gen III -> Gen II table is already a subset of pokecrystal:
+    # any item it maps is a real Gen II item even if the display name needed an
+    # expansion-specific alias.
+    for exp_id, gen2_id in enumerate(to_gen2):
+        if gen2_id:
+            gen2_valid[exp_id] = 1
+            if from_gen2[gen2_id] == 0:
+                from_gen2[gen2_id] = exp_id
+
+    # pokered item ids: 1..NUM_ITEMS come from the name list (the trailing
+    # floor entries start after "assert_list_length NUM_ITEMS"); HMs are
+    # $C4..$C8 and TMs $C9..$FA (constants/item_constants.asm).
+    pr_names = []
+    for line in open(os.path.join(POKERED, "data", "items", "names.asm"), encoding="utf-8"):
+        if "assert_list_length NUM_ITEMS" in line:
+            break
+        m = re.match(r'^\s*li\s+"([^"]*)"', line)
+        if m:
+            pr_names.append(m.group(1))
+    pr_items = [(idx + 1, name) for idx, name in enumerate(pr_names)]
+    pr_items += [(0xC4 + n - 1, "HM%02d" % n) for n in range(1, 6)]
+    pr_items += [(0xC9 + n - 1, "TM%02d" % n) for n in range(1, 51)]
+    to_gen1 = [0] * item_count
+    from_gen1 = [0] * 256
+    gen1_valid = [0] * item_count
+    for gen1_id, ref_name in pr_items:
+        if ref_name in placeholders or re.fullmatch(r"\d+F", ref_name):
+            continue
+        exp_id = find_exp(ref_name)
+        if not exp_id or gen1_id > 0xFF:
+            continue
+        if to_gen1[exp_id] == 0:
+            to_gen1[exp_id] = gen1_id
+        if from_gen1[gen1_id] == 0:
+            from_gen1[gen1_id] = exp_id
+        gen1_valid[exp_id] = 1
+
     print("item_count", item_count)
     print("unmatched official items", len(set(misses)))
     for official_id, name in sorted(set(misses))[:20]:
@@ -260,8 +366,29 @@ def main():
         for i in range(0, 256, 8):
             out.write("    " + ", ".join("0x%03X" % b for b in from_gen2[i:i + 8]) + ",\n")
         out.write("};\n\n")
+        out.write("// expansion item id -> pokered item id (0 = does not exist in Gen I)\n")
+        out.write("static const u8 gTimeCapsuleItemToGen1[ITEMS_COUNT] = {\n")
+        for i in range(0, len(to_gen1), 16):
+            out.write("    " + ", ".join("0x%02X" % b for b in to_gen1[i:i + 16]) + ",\n")
+        out.write("};\n\n")
+        out.write("// pokered item id -> expansion item id (0 = no equivalent)\n")
+        out.write("static const u16 gTimeCapsuleItemFromGen1[256] = {\n")
+        for i in range(0, 256, 8):
+            out.write("    " + ", ".join("0x%03X" % b for b in from_gen1[i:i + 8]) + ",\n")
+        out.write("};\n\n")
+        out.write("// Expansion item ids that exist in pokered / pokecrystal.\n")
+        out.write("static const u8 gTimeCapsuleGen1ItemValid[ITEMS_COUNT] = {\n")
+        for i in range(0, len(gen1_valid), 16):
+            out.write("    " + ", ".join("0x%02X" % b for b in gen1_valid[i:i + 16]) + ",\n")
+        out.write("};\n\n")
+        out.write("static const u8 gTimeCapsuleGen2ItemValid[ITEMS_COUNT] = {\n")
+        for i in range(0, len(gen2_valid), 16):
+            out.write("    " + ", ".join("0x%02X" % b for b in gen2_valid[i:i + 16]) + ",\n")
+        out.write("};\n\n")
         out.write("#endif // GUARD_TIME_CAPSULE_ITEM_MAP_H\n")
 
+    print("valid items: gen1=%d gen2=%d" %
+          (sum(gen1_valid), sum(gen2_valid)))
     print("Wrote", OUTPUT)
 
 

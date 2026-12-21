@@ -15,11 +15,32 @@ tables or the generator change.
 
 import hashlib
 import os
+import re
 import sys
 
 # Repository root: this file lives in <root>/tools/time_capsule/.
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SOURCE_DIR = os.path.join(ROOT, "Pokemon-Gen3-to-Gen-X", "data")
+
+
+def find_reference_dir(name):
+    candidates = [
+        os.path.join(ROOT, name),
+        os.path.join(ROOT, "..", "pokeemerald-expansion", name),
+        os.path.join(ROOT, "..", name),
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return os.path.abspath(path)
+    sys.exit(
+        "Missing reference directory: %s\n"
+        "Expected it next to the repository or in ../pokeemerald-expansion/." % name
+    )
+
+
+REF_DIR = find_reference_dir("Pokemon-Gen3-to-Gen-X")
+POKECRYSTAL = find_reference_dir("pokecrystal")
+POKERED = find_reference_dir("pokered")
+SOURCE_DIR = os.path.join(REF_DIR, "data")
 OUTPUT_H = os.path.join(ROOT, "src", "data", "time_capsule", "tables.h")
 OUTPUT_C = os.path.join(ROOT, "src", "time_capsule", "gb_tables.c")
 
@@ -49,6 +70,42 @@ def read_table(filename):
     return data, hashlib.sha1(data).hexdigest()
 
 
+def parse_consts_until(path, stop_prefix):
+    """Parse const_def/const/const_skip up to the NUM_* marker in an rgbds file."""
+    entries = []
+    value = 0
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            line = raw.split(";", 1)[0].strip()
+            if line.startswith(stop_prefix):
+                break
+            m = re.match(r"const_def(?:\s+(\d+))?$", line)
+            if m:
+                value = int(m.group(1)) if m.group(1) is not None else 0
+                continue
+            m = re.match(r"const\s+([A-Za-z_][A-Za-z0-9_]*)$", line)
+            if m:
+                entries.append((value, m.group(1)))
+                value += 1
+                continue
+            if line.startswith("const_skip"):
+                tokens = line.split()
+                value += int(tokens[1], 0) if len(tokens) > 1 else 1
+    return entries
+
+
+def parse_li_names(path, stop_at=None):
+    names = []
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            if stop_at and stop_at in raw:
+                break
+            m = re.match(r'^\s*li\s+"([^"]*)"', raw)
+            if m:
+                names.append(m.group(1))
+    return names
+
+
 def write_array(out, storage, name, data):
     out.write("%s u8 %s[%d] = {\n" % (storage, name, len(data)))
     for i in range(0, len(data), 16):
@@ -72,9 +129,69 @@ def main():
             nat_to_gen1[national] = internal
     tables["gNatToGen1Species"] = bytes(nat_to_gen1)
 
+    # Availability lists taken from the actual target games.  Species and
+    # moves use the same numeric ids as the expansion for Gen I/II; these
+    # tables are the source of truth for validation instead of hard-coded
+    # ranges/renamed constants.
+    pc_species = parse_consts_until(
+        os.path.join(POKECRYSTAL, "constants", "pokemon_constants.asm"),
+        "DEF NUM_POKEMON")
+    gen2_species = bytearray(256)
+    for value, name in pc_species:
+        if 1 <= value <= 251 and name not in ("EGG", "MISSINGNO"):
+            gen2_species[value] = 1
+
+    pr_species = parse_consts_until(
+        os.path.join(POKERED, "constants", "pokemon_constants.asm"),
+        "DEF NUM_POKEMON_INDEXES")
+    gen1_species = bytearray(256)
+    for value, name in pr_species:
+        if name == "NO_MON" or name == "MON_GHOST" or name.startswith("FOSSIL_"):
+            continue
+        if "MISSINGNO" in name or not (1 <= value <= 255):
+            continue
+        gen1_species[value] = 1
+
+    pc_moves = parse_consts_until(
+        os.path.join(POKECRYSTAL, "constants", "move_constants.asm"),
+        "DEF NUM_ATTACKS")
+    gen2_moves = bytearray(256)
+    for value, name in pc_moves:
+        if 1 <= value <= 255 and name not in ("NO_MOVE", "STRUGGLE"):
+            gen2_moves[value] = 1
+
+    pr_moves = parse_consts_until(
+        os.path.join(POKERED, "constants", "move_constants.asm"),
+        "DEF NUM_ATTACKS")
+    gen1_moves = bytearray(256)
+    for value, name in pr_moves:
+        if 1 <= value <= 255 and name not in ("NO_MOVE", "STRUGGLE"):
+            gen1_moves[value] = 1
+
+    for label, arr, expected in (
+        ("Gen II species", gen2_species, 251),
+        ("Gen I species", gen1_species, 151),
+        ("Gen II moves", gen2_moves, 250),
+        ("Gen I moves", gen1_moves, 164),
+    ):
+        if sum(arr) != expected:
+            sys.exit("Unexpected %s count: %d (expected %d)" %
+                     (label, sum(arr), expected))
+
+    tables["gGen1SpeciesValid"] = bytes(gen1_species)
+    tables["gGen2SpeciesValid"] = bytes(gen2_species)
+    tables["gGen1MovesValid"] = bytes(gen1_moves)
+    tables["gGen2MovesValid"] = bytes(gen2_moves)
+
     os.makedirs(os.path.dirname(OUTPUT_H), exist_ok=True)
     os.makedirs(os.path.dirname(OUTPUT_C), exist_ok=True)
-    all_tables = list(TABLES) + ["gNatToGen1Species"]
+    all_tables = list(TABLES) + [
+        "gNatToGen1Species",
+        "gGen1SpeciesValid",
+        "gGen2SpeciesValid",
+        "gGen1MovesValid",
+        "gGen2MovesValid",
+    ]
 
     with open(OUTPUT_H, "w", encoding="utf-8", newline="\n") as out:
         out.write("// AUTO-GENERATED FILE - DO NOT EDIT BY HAND.\n")
@@ -89,6 +206,12 @@ def main():
         out.write("// Source file SHA-1 checksums:\n")
         for name, filename in TABLES.items():
             out.write("//   %-40s %s\n" % (filename, hashes[name]))
+        out.write("//\n")
+        out.write("// Species/move availability lists parsed from:\n")
+        out.write("//   pokecrystal/constants/pokemon_constants.asm\n")
+        out.write("//   pokecrystal/constants/move_constants.asm\n")
+        out.write("//   pokered/constants/pokemon_constants.asm\n")
+        out.write("//   pokered/constants/move_constants.asm\n")
         out.write("\n")
         out.write("#ifndef GUARD_TIME_CAPSULE_TABLES_H\n")
         out.write("#define GUARD_TIME_CAPSULE_TABLES_H\n\n")

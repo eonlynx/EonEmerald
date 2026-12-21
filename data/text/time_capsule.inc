@@ -23,6 +23,12 @@ TimeCapsule_Text_RejectMove:
 	.string "with a {STR_VAR_2}.\p"
 	.string "It didn't exist back then.$"
 
+@ Crystal: "You can't take the [MON] that has a new item."
+TimeCapsule_Text_RejectItem:
+	.string "You can't take the {STR_VAR_1}\n"
+	.string "with a {STR_VAR_2}.\p"
+	.string "It didn't exist back then.$"
+
 @ Crystal: "You can't take the [MON] that has MAIL with you."
 TimeCapsule_Text_RejectMail:
 	.string "You can't take the {STR_VAR_1}\n"

@@ -43,6 +43,7 @@ TimeCapsule_EventScript_Connect::
 	switch VAR_RESULT
 	case TIME_CAPSULE_OK, TimeCapsule_EventScript_SaveAndConnect
 	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+	case TIME_CAPSULE_ERR_ITEM, TimeCapsule_EventScript_PreflightBadItem
 	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
 	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
 	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_PreflightBadEgg
@@ -65,6 +66,7 @@ TimeCapsule_EventScript_SaveAndConnect::
 	case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
 	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_PreflightBadSpecies
 	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_PreflightBadMove
+	case TIME_CAPSULE_ERR_ITEM, TimeCapsule_EventScript_PreflightBadItem
 	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_PreflightBadMail
 	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_PreflightBadEgg
 	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_PreflightBadEgg
@@ -87,6 +89,7 @@ TimeCapsule_EventScript_AwaitLinkup::
 	case TIME_CAPSULE_ERR_WRONG_ROOM, TimeCapsule_EventScript_WrongRoom
 	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_Timeout
+	case TIME_CAPSULE_ERR_ITEM, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_Timeout
 	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_Timeout
@@ -140,6 +143,7 @@ TimeCapsule_EventScript_CheckParty::
 	case TIME_CAPSULE_OK, TimeCapsule_EventScript_TakeSeat
 	case TIME_CAPSULE_ERR_SPECIES, TimeCapsule_EventScript_BadSpecies
 	case TIME_CAPSULE_ERR_MOVE, TimeCapsule_EventScript_BadMove
+	case TIME_CAPSULE_ERR_ITEM, TimeCapsule_EventScript_BadItem
 	case TIME_CAPSULE_ERR_MAIL, TimeCapsule_EventScript_BadMail
 	case TIME_CAPSULE_ERR_EGG, TimeCapsule_EventScript_BadEgg
 	case TIME_CAPSULE_ERR_BAD_EGG, TimeCapsule_EventScript_BadEgg
@@ -164,6 +168,12 @@ TimeCapsule_EventScript_BadMove::
 	special TimeCapsule_CloseLink
 TimeCapsule_EventScript_PreflightBadMove::
 	msgbox TimeCapsule_Text_RejectMove, MSGBOX_DEFAULT
+	goto TimeCapsule_EventScript_Abort
+
+TimeCapsule_EventScript_BadItem::
+	special TimeCapsule_CloseLink
+TimeCapsule_EventScript_PreflightBadItem::
+	msgbox TimeCapsule_Text_RejectItem, MSGBOX_DEFAULT
 	goto TimeCapsule_EventScript_Abort
 
 TimeCapsule_EventScript_BadMail::
