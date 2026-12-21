@@ -131,8 +131,16 @@ enum
 // palette rotation) before sending its final 0x00, so the window has to cover
 // the whole cleanup as well as the remaining acknowledge frames.
 #define GB_SLAVE_ROOM_GRACE_FRAMES    120 // ~2 s
-#define GB_SLAVE_ROOM_SILENT_FRAMES   900 // ~15 s
-#define GB_SLAVE_MENU_SILENT_FRAMES   600 // ~10 s
+// Fallback only: the bridge delivers an out-of-band 0xFF completion when the
+// GB core resets/detaches (handled in GbProtocol_OnSlaveByte()).  On real
+// hardware a powered-off console / cable pull produces no byte at all, so
+// these timers still bound the idle wait generously (2 minutes).
+#define GB_SLAVE_ROOM_SILENT_FRAMES   7200
+#define GB_SLAVE_MENU_SILENT_FRAMES   7200
+// Out-of-band slave completion sent by the GBA GBLink driver when the GB side
+// resets or detaches while an external-clock transfer is armed.  0xFF is not
+// a valid trade-menu/room-wait byte (it remains ordinary payload during PAR).
+#define GB_SLAVE_DETACH_BYTE          0xFF
 
 #define GB_BULK_TIMEOUT       3600
 #define GB_SUCCESS_TIMEOUT    3600
@@ -1317,6 +1325,13 @@ static void TcProcessIdle(u8 data)
 
         if (data == START_TRADE_BYTE_GEN2)
         {
+            // The GB player may use its console first.  Until the GBA player
+            // sits down, keep answering 0xFE so Crystal stays in WAITING..!.
+            if (!sWaitingAtSeat)
+            {
+                sTxByte = SEND_NO_INFO;
+                return;
+            }
             sBufferCounter = 0;
             sStartState = TC_START_STA;
             sTxByte = sStartSend[0];
@@ -1393,6 +1408,13 @@ static void TcProcessIdle(u8 data)
 
     if (data == START_TRADE_BYTE_GEN2)
     {
+        if (!sWaitingAtSeat)
+        {
+            // Keep presenting SEND_NO_INFO so the GB does not see our 0x75
+            // before the GBA player has taken a seat.
+            sTxByte = SEND_NO_INFO;
+            return;
+        }
         sBufferCounter = 0;
         sStartState = TC_START_STA;
         sTxByte = sStartSend[0];
@@ -1406,7 +1428,10 @@ static void TcProcessIdle(u8 data)
         return;
     }
 
-    sTxByte = (sStartState == TC_START_UNK) ? sEnterSend[0] : sStartSend[0];
+    if (!sWaitingAtSeat)
+        sTxByte = SEND_NO_INFO;
+    else
+        sTxByte = (sStartState == TC_START_UNK) ? sEnterSend[0] : sStartSend[0];
 }
 
 static void TcProcessGen2(u8 data)
@@ -1487,7 +1512,8 @@ static void TcProcessGen2(u8 data)
 
         sTxByte = TcCheckIfContinue(data, sEnterSend, sEnterRecv, 4,
                                     TC_START_WAI,
-                                    TcIsSlave() ? SEND_NO_INFO : sStartSend[0],
+                                    (!TcIsSlave() && sWaitingAtSeat)
+                                        ? sStartSend[0] : SEND_NO_INFO,
                                     0);
         if (sStartState == TC_START_WAI && TcIsSlave())
             sSlaveRoomGraceFrames = GB_SLAVE_ROOM_GRACE_FRAMES;
@@ -1905,8 +1931,10 @@ static void TcResetForNextExchange(void)
     sBasePosOut = 0;
     sStartState = TC_START_WAI;
     // A slave never initiates the next 0x75 exchange: it waits for the GB
-    // master's CheckLinkTimeout.
-    sTxByte = TcIsSlave() ? SEND_NO_INFO : sStartSend[0];
+    // master's CheckLinkTimeout.  The master only presents 0x75 once its
+    // player takes a seat again; otherwise the GB could start the next trade
+    // alone on the slave's clock slots.
+    sTxByte = (!TcIsSlave() && sWaitingAtSeat) ? sStartSend[0] : SEND_NO_INFO;
     if (sGen == TIME_CAPSULE_GEN_1)
     {
         sState = GB_STATE_GEN1_ROOM_WAIT;
@@ -1924,6 +1952,19 @@ void GbProtocol_SetWaitingAtSeat(bool8 waiting)
 {
     TcLockSlaveLink();
     sWaitingAtSeat = waiting;
+    if (sActive && sState == GB_STATE_GEN2 && sStartState == TC_START_WAI)
+    {
+        // Master: once seated, present 0x75 (the GB slave sees the action and
+        // starts CheckLinkTimeout_Gen2).  Before sitting, present 0xFE so the
+        // GB player alone cannot open the trade menu.  Slave: always wait for
+        // the GB master to clock 0x75, but only answer it while seated.
+        if (TcIsSlave())
+            sTxByte = SEND_NO_INFO;
+        else
+            sTxByte = waiting ? sStartSend[0] : SEND_NO_INFO;
+        if (TcIsSlave())
+            GbLink_UpdateSlaveTx(sTxByte);
+    }
     TcUnlockSlaveLink();
 }
 
@@ -1939,6 +1980,10 @@ void GbProtocol_SetTradeMenuActive(bool8 active)
         // must not be mistaken for WaitForOtherPlayerToExit's leaving byte.
         if (TcIsSlave())
             sSlaveRoomGraceFrames = GB_SLAVE_ROOM_GRACE_FRAMES;
+    }
+    else if (TcIsSlave())
+    {
+        sSlaveIdleFrames = 0;
     }
     TcUnlockSlaveLink();
 }
@@ -2518,6 +2563,28 @@ u8 GbProtocol_OnSlaveByte(u8 rx)
     sSlaveClockedFrame = TRUE;
     if (sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
         return SEND_NO_INFO;
+
+    // Out-of-band completion from the GBA GBLink driver when the GB core
+    // reset or detached while an external-clock transfer was armed.  It is
+    // only unambiguous outside the PAR/BULK block payloads (which may contain
+    // any byte) and outside CONNECT.
+    if (rx == GB_SLAVE_DETACH_BYTE)
+    {
+        if (sState == GB_STATE_GEN1_ROOM_WAIT
+         || (sState == GB_STATE_GEN2 && sStartState == TC_START_WAI))
+        {
+            MarkPeerLeft();
+            return SEND_NO_INFO;
+        }
+        if ((sState == GB_STATE_GEN2 && sStartState != TC_START_PAR)
+         || sState == GB_STATE_GEN1_SYNC)
+        {
+            SetError(TIME_CAPSULE_ERR_LINK_LOST);
+            GbLink_Shutdown();
+            return SEND_NO_INFO;
+        }
+    }
+
     // Any non-zero externally clocked byte (0x75 from a new console use,
     // etc.) proves the GB did not just run WaitForOtherPlayerToExit.
     if (rx != 0x00)

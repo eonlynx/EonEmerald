@@ -41,8 +41,9 @@ LINKCMD_PARTNER_CANCEL_TRADE = 0xEECC
 # Slave (GB master) liveness timers from src/time_capsule/gb_protocol.c.
 SLAVE_LEAVE_CONFIRM_FRAMES = 6
 SLAVE_ROOM_GRACE_FRAMES = 120
-SLAVE_ROOM_SILENT_FRAMES = 900
-SLAVE_MENU_SILENT_FRAMES = 600
+SLAVE_ROOM_SILENT_FRAMES = 7200
+SLAVE_MENU_SILENT_FRAMES = 7200
+SLAVE_DETACH_BYTE = 0xFF
 
 
 class Gba:
@@ -94,6 +95,7 @@ class Gba:
         self.leave_frames = 0
         self.peer_left = False
         self.slave_error = False
+        self.waiting_at_seat = False
         self.syn_tx = 0
         self.last_cmd = None
         self.last_arg = None
@@ -150,6 +152,15 @@ class Gba:
             self.tx = 0x02
         if received not in (0x00, SEND_NO_INFO, 0x01, 0x02):
             self.process(received)
+
+    def set_waiting_at_seat(self, waiting):
+        """C GbProtocol_SetWaitingAtSeat(): gate starting the trade exchange."""
+        self.waiting_at_seat = waiting
+        if self.sub == WAI:
+            if self.is_master:
+                self.tx = START if waiting else SEND_NO_INFO
+            else:
+                self.tx = SEND_NO_INFO
 
     def check_if_continue(self, data, sends, recvs, size, new_state, new_send):
         if data == recvs[self.idx]:
@@ -338,6 +349,9 @@ class Gba:
                 self.tx = self.enter_send[2]
                 return
             if data == START:
+                if not self.waiting_at_seat:
+                    self.tx = SEND_NO_INFO
+                    return
                 self.idx = 0
                 self.sub = STA
                 self.tx = self.start_send[0]
@@ -384,11 +398,17 @@ class Gba:
             self.tx = self.room_byte
             return
         if data == START:
+            if not self.waiting_at_seat:
+                self.tx = SEND_NO_INFO
+                return
             self.idx = 0
             self.sub = STA
             self.tx = START
             return
-        self.tx = 0x01 if self.sub == UNK else START
+        if self.sub == WAI and not self.waiting_at_seat:
+            self.tx = SEND_NO_INFO
+        else:
+            self.tx = 0x01 if self.sub == UNK else START
 
     def _phase_tx(self):
         """The byte this phase owns; never shared between phases."""
@@ -546,7 +566,7 @@ class Gba:
         self.leave_frames = 0
         self.sub = WAI
         self.idx = 0
-        self.tx = START if self.is_master else SEND_NO_INFO
+        self.tx = START if (self.is_master and self.waiting_at_seat) else SEND_NO_INFO
 
     def _report(self, cmd, arg, data):
         self.last_cmd = cmd
@@ -845,6 +865,20 @@ class Gba:
                 self.exit_peer_active = True
                 self.exit_idle = 0
             return
+        if self.role == "slave" and data == SLAVE_DETACH_BYTE:
+            # Out-of-band completion from the mGBA GBA GBLink driver when the
+            # GB core resets/detaches while the GBA slave transfer is armed.
+            if (self.gen1_state == "room_wait"
+                    or (self.gen1_state is None and self.sub == WAI)):
+                self.peer_left = True
+                self.finished = True
+                return
+            if self.gen1_state == "bulk" or (
+                    self.gen1_state is None and self.sub == PAR):
+                pass  # ordinary block payload byte
+            elif self.gen1_state in (None, "sync"):
+                self.slave_error = True
+                return
         if self.role == "slave" and data != 0x00:
             self.leave_candidate = False
         if self.gen1_state is not None:
@@ -885,7 +919,7 @@ class Gba:
                         return
                     self.established = True
                 data = self.room_byte
-            new_send = START if self.is_master else SEND_NO_INFO
+            new_send = START if (self.is_master and self.waiting_at_seat) else SEND_NO_INFO
             self.tx = self.check_if_continue(data, self.enter_send,
                                              self.enter_recv, 4, WAI, new_send)
         elif self.sub == STA:
@@ -1267,8 +1301,13 @@ def test_slave_gen2_full():
     room_ok = (receptionist and room and eon.established
                and eon.sub == WAI and eon.tx == SEND_NO_INFO)
 
-    # The slave must not initiate 0x75; it waits for the master's timeout.
+    # The slave must not initiate 0x75; it waits for the master's timeout,
+    # and does not answer it until the GBA player has taken a seat.
     waits_ok = eon.tx == SEND_NO_INFO
+    master.tx = START
+    master.exchange(eon)
+    gated_ok = eon.sub == WAI and eon.tx == SEND_NO_INFO and not eon.peer_left
+    eon.set_waiting_at_seat(True)
     mode5, mode6 = master.check_link_timeout(eon)
     timeout_ok = (mode5 == 5 and mode6 == 6
                   and eon.sub == SYN_ST and not eon.block_done)
@@ -1295,11 +1334,11 @@ def test_slave_gen2_full():
     # matching communicate_buffer(data, is_master=0).
     expected = payload[0] + payload[1] + payload[2][:-1]
     chunks_ok = eon.block_done and eon.in_data == expected
-    ok = (initial and probe_ok and room_ok and waits_ok and timeout_ok
-          and chunks_ok)
-    print("slave gen2: init=%s probe=%s room=%s wait=%s timeout=%s/%s "
+    ok = (initial and probe_ok and room_ok and waits_ok and gated_ok
+          and timeout_ok and chunks_ok)
+    print("slave gen2: init=%s probe=%s room=%s wait=%s gate=%s timeout=%s/%s "
           "chunks=%s/%d/%d %s" %
-          (initial, probe_ok, room_ok, waits_ok, mode5, mode6,
+          (initial, probe_ok, room_ok, waits_ok, gated_ok, mode5, mode6,
            eon.block_done, len(eon.in_data), len(expected),
            "OK" if ok else "FAIL"))
     if not chunks_ok:
@@ -1475,7 +1514,9 @@ def test_handshake():
         gb.sb = 0x00
         gb.pump(gba)
 
-    ok = gba.sub == WAI and gba.tx == START
+    ok = gba.sub == WAI and gba.tx == SEND_NO_INFO
+    gba.set_waiting_at_seat(True)
+    ok = ok and gba.tx == START
 
     mode5 = gb.wait_link_transfer(gba, 5)
     ok = ok and mode5 == 5
@@ -1507,7 +1548,9 @@ def test_room_sync_retry():
         gb.sb = 0x00
         gb.pump(gba)
 
-    ok = gba.sub == WAI and gba.tx == START and gba.established
+    ok = gba.sub == WAI and gba.tx == SEND_NO_INFO and gba.established
+    gba.set_waiting_at_seat(True)
+    ok = ok and gba.tx == START
     print("room sync retry: sub=%u tx=%02X established=%u %s" %
           (gba.sub, gba.tx, gba.established, "OK" if ok else "FAIL"))
     return ok
@@ -1527,7 +1570,9 @@ def test_late_sync_retry():
         gb.sb = 0x00
         gb.pump(gba)
 
-    # Crystal retries a room byte, then moves on to action 5.
+    # EonEmerald sits down, then Crystal retries a room byte and moves on to
+    # action 5.
+    gba.set_waiting_at_seat(True)
     gb.sb = 0xD1
     gb.pump(gba)
     gb.pending = 5
@@ -1626,12 +1671,16 @@ def test_trade_cancel_handshake():
     still_holding = gba.trade_state == 7 and gba.tx == 0x7F
     gba.process(0x00)  # acknowledge: safe to reset
     reset_ok = (gba.trade_state == 0 and gba.sub == WAI
-                and gba.tx == START and not gba.exiting
+                and gba.tx == SEND_NO_INFO and not gba.exiting
                 and not gba.finished)
-    # A new console use starts a fresh CheckLinkTimeout exchange.
+    # Until the GBA player sits down, Crystal's 0x75 must not start a trade.
+    gba.process(START)
+    gated_ok = gba.sub == WAI and gba.tx == SEND_NO_INFO
+    # Sitting down and a new console use starts a fresh CheckLinkTimeout.
+    gba.set_waiting_at_seat(True)
     gba.process(START)
     reenter_ok = gba.sub == STA and gba.tx == START
-    both_ok = hold_ok and still_holding and reset_ok and reenter_ok
+    both_ok = hold_ok and still_holding and reset_ok and gated_ok and reenter_ok
 
     # EonEmerald offered a Pokemon and the GB cancels: report cancel, keep
     # presenting our selection byte, then return to idle after resolution.
@@ -1999,13 +2048,17 @@ def test_slave_cancel_and_liveness():
         grace_ok = (grace_ok and not eon.peer_left and not eon.exiting
                     and not eon.finished)
     # A new console exchange starts with a stale 0x00 followed by 0x75; that
-    # is not WaitForOtherPlayerToExit and must start the start-trade table.
+    # is not WaitForOtherPlayerToExit and must start the start-trade table
+    # once the GBA player sits down again.
     eon.room_grace = 0
     eon.process(0x00)
     eon.slave_frame(clocked=True)
     eon.process(START)
-    new_trade_ok = (eon.sub == STA and eon.tx == START and not eon.peer_left
-                    and not eon.exiting)
+    gated_ok = eon.sub == WAI and eon.tx == SEND_NO_INFO and not eon.peer_left
+    eon.set_waiting_at_seat(True)
+    eon.process(START)
+    new_trade_ok = (gated_ok and eon.sub == STA and eon.tx == START
+                    and not eon.peer_left and not eon.exiting)
 
     # Peer cancel already reported while idle, then local cancel, then a
     # stale 0x00 before our 0x7F is clocked by Crystal.
@@ -2081,6 +2134,61 @@ def test_slave_cancel_and_liveness():
            grace_ok, new_trade_ok, idle_peer_ok, stale_pending_ok,
            pending_peer_ok, leave_ok, room_timeout_ok, menu_timeout_ok,
            stream_timeout_ok, "OK" if ok else "FAIL"))
+    return ok
+
+
+def test_seat_gate_and_detach():
+    """The GB cannot start the trade before EonEmerald sits; detach is 0xFF."""
+    # Slave: repeated 0x75 while not seated keeps the protocol waiting.
+    eon = Gba(role="slave")
+    eon.sub = WAI
+    eon.established = True
+    eon.tx = SEND_NO_INFO
+    for _ in range(4):
+        eon.process(START)
+        eon.slave_frame(clocked=True)
+    slave_gate_ok = (eon.sub == WAI and eon.tx == SEND_NO_INFO
+                     and not eon.peer_left)
+    eon.set_waiting_at_seat(True)
+    eon.process(START)
+    slave_start_ok = eon.sub == STA and eon.tx == START
+
+    # Master: before sitting it must present 0xFE and ignore Crystal's start.
+    master = Gba()
+    master.sub = WAI
+    master.established = True
+    master.set_waiting_at_seat(False)
+    master.process(START)
+    master_gate_ok = (master.sub == WAI and master.tx == SEND_NO_INFO)
+    master.set_waiting_at_seat(True)
+    master_ready_ok = master.tx == START
+    master.process(START)
+    master_start_ok = master.sub == STA and master.tx == START
+
+    # Bridge detach marker: room wait -> peer left.
+    eon = Gba(role="slave")
+    eon.sub = WAI
+    eon.established = True
+    eon.process(SLAVE_DETACH_BYTE)
+    detach_room_ok = (eon.peer_left and eon.finished and not eon.slave_error)
+    # Trade menu -> Communication error.
+    eon = Gba(role="slave")
+    eon.sub = DON
+    eon.process(SLAVE_DETACH_BYTE)
+    detach_menu_ok = eon.slave_error and not eon.peer_left
+    # Block payload 0xFF is still ordinary data (not a detach marker).
+    eon = Gba(role="slave")
+    eon.sub = PAR
+    eon.process(SLAVE_DETACH_BYTE)
+    detach_payload_ok = not eon.slave_error and not eon.peer_left
+
+    ok = (slave_gate_ok and slave_start_ok and master_gate_ok
+          and master_ready_ok and master_start_ok and detach_room_ok
+          and detach_menu_ok and detach_payload_ok)
+    print("seat gate/detach: slave=%s/%s master=%s/%s/%s detach=%s/%s/%s %s" %
+          (slave_gate_ok, slave_start_ok, master_gate_ok, master_ready_ok,
+           master_start_ok, detach_room_ok, detach_menu_ok, detach_payload_ok,
+           "OK" if ok else "FAIL"))
     return ok
 
 
@@ -2287,6 +2395,7 @@ def main():
     ok = test_post_trade_reexchange() and ok
     ok = test_exit_handshake() and ok
     ok = test_slave_cancel_and_liveness() and ok
+    ok = test_seat_gate_and_detach() and ok
     ok = test_chunks() and ok
     if not ok:
         print("PROTOCOL SIMULATION FAILED")

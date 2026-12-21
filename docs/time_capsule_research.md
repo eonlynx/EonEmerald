@@ -1065,6 +1065,14 @@ Cable Club confirmation ("The link will be terminated if you leave the room.
 Is that okay?") followed by the termination message and room exit, even if
 the GB cannot be notified.
 
+The room exchange is **gated by the player's seat** (`sWaitingAtSeat`).  A GB
+player that uses its console first stays in `WAITING..!`/`CheckLinkTimeout`
+because the GBA presents `SEND_NO_INFO` and ignores `0x75` until
+`TimeCapsule_StartExchange` marks the EonEmerald player as seated.  Only then
+does the master present `0x75` (or the slave accept the GB master's `0x75`),
+so the trade menus open in sync instead of the GB entering its menu alone and
+then timing out once EonEmerald sits.
+
 In **slave role** the GB master clocks only while it is inside a link routine
 and is silent between exchanges (browsing its trade menu, walking in the
 room), so silence cannot be mapped directly to the master's missing-reply
@@ -1078,12 +1086,16 @@ checks.  The slave liveness path in `TcUpdateFrame()` therefore:
 - uses the same 90-frame no-data guard while the trade menu is streaming
   (`sTradeMenuActive` and not yet in `TC_START_DON`), because the GB clocks
   every frame there;
-- falls back to long silence timers when the GB master is idle in the room
-  (`GB_SLAVE_ROOM_SILENT_FRAMES`, 900) or idle in `TC_START_DON`
-  (`GB_SLAVE_MENU_SILENT_FRAMES`, 600) to detect a powered-off console or an
-  unplugged cable.  Menu-idle silence produces the Communication error screen
-  (`TIME_CAPSULE_ERR_LINK_LOST`), room/seat silence marks `sPeerExited` and
-  runs the "Terminating link..." escort-out path.
+- treats the mGBA bridge's out-of-band `0xFF` completion as an immediate
+  detach/reset of the GB side (room wait -> `MarkPeerLeft`; trade menu/start
+  handshake -> `TIME_CAPSULE_ERR_LINK_LOST`), so closing/resetting the GB core
+  gives immediate "Terminating link..." or Communication error feedback even
+  while the GB master is idle and not clocking;
+- keeps 2-minute silence fallbacks (`GB_SLAVE_ROOM_SILENT_FRAMES` and
+  `GB_SLAVE_MENU_SILENT_FRAMES`, both 7200) only for real hardware power-off or
+  cable pull where no marker byte can arrive.  This avoids the false
+  Communication error after sitting while both players are reading their
+  menus.
 Both cancel flows share the same stale-ack guard: `sCancelAckSeen` is only set
 after Crystal's cancel `0xF` was seen in the current local cancel exchange
 (`sLocalCancelPeerSeen`) and is cleared by a fresh peer cancel, so an older
@@ -1105,7 +1117,7 @@ counters in its link routines:
 | `CheckLinkTimeout_Gen2` action 6 | `0x0132` = 306 frames | none (same) |
 | Room sync / `EnterTimeCapsule` | `Serial_ExchangeByte` byte timeout | none (the GB retries) |
 | `Serial_ExchangeBytes` block stream | `SERIAL_LINK_BYTE_TIMEOUT = 0x5000` loop iterations | `GB_LINK_ALIVE_TIMEOUT` (3600 frames) |
-| `WaitLinkTransfer` in the trade menu | 0 frames (waits forever) | none (`TC_START_DON` has no timer) |
+| `WaitLinkTransfer` in the trade menu | 0 frames (waits forever) | master: 90 frames no reply; slave: immediate 0xFF detach marker, 7200-frame silence fallback |
 | GB save after the trade | - | `GB_SUCCESS_TIMEOUT` (3600 frames) |
 | GBA save / re-exchange after the trade | - | `GB_REEXCHANGE_TIMEOUT` (3600 frames) |
 | Exit exchange (receive + acknowledge frames) | - | `GB_EXIT_TIMEOUT` (180 frames hard cap) or an idle window of `GB_EXIT_IDLE_FRAMES_GEN2` (8) / `GB_EXIT_IDLE_FRAMES_GEN1` (4) frames after peer activity starts |
