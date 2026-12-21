@@ -376,11 +376,7 @@ def main():
         for i in range(0, 256, 8):
             out.write("    " + ", ".join("0x%03X" % b for b in from_gen1[i:i + 8]) + ",\n")
         out.write("};\n\n")
-        out.write("// Expansion item ids that exist in pokered / pokecrystal.\n")
-        out.write("static const u8 gTimeCapsuleGen1ItemValid[ITEMS_COUNT] = {\n")
-        for i in range(0, len(gen1_valid), 16):
-            out.write("    " + ", ".join("0x%02X" % b for b in gen1_valid[i:i + 16]) + ",\n")
-        out.write("};\n\n")
+        out.write("// Expansion item ids that exist in pokecrystal.\n")
         out.write("static const u8 gTimeCapsuleGen2ItemValid[ITEMS_COUNT] = {\n")
         for i in range(0, len(gen2_valid), 16):
             out.write("    " + ", ".join("0x%02X" % b for b in gen2_valid[i:i + 16]) + ",\n")

@@ -1096,18 +1096,18 @@ u8 GbConvert_CheckParty(u8 gen, u16 *arg1, u16 *arg2)
                 return TIME_CAPSULE_ERR_SPECIES;
         }
 
-        // Held items must exist in the target game.  The allow lists and item
-        // ids are generated from the pokered/pokecrystal item names so renamed
-        // items are matched and only truly unavailable items are rejected.
+        // Gen I cannot hold items at all, so any held item blocks the trade.
+        // For Gen II the item allow list and ids are generated from the
+        // pokecrystal item names; renamed items are matched by alias and only
+        // items that truly do not exist in Crystal are rejected.
         if (heldItem != ITEM_NONE)
         {
             bool8 itemValid;
 
-            if (heldItem >= ITEMS_COUNT)
+            if (gen == 1)
                 itemValid = FALSE;
-            else if (gen == 1)
-                itemValid = gTimeCapsuleGen1ItemValid[heldItem] != 0
-                         && ItemExpansionToGen1(heldItem) != 0;
+            else if (heldItem >= ITEMS_COUNT)
+                itemValid = FALSE;
             else
                 itemValid = gTimeCapsuleGen2ItemValid[heldItem] != 0
                          && ItemExpansionToGen2(heldItem) != 0;

@@ -1178,10 +1178,11 @@ cable check; the games' own link timeouts remain the protocol timers.
   Struggle (165) not allowed.
 - No Eggs.
 - No Mail.
-- Items: allowed only if present in `pokered/data/items/names.asm` (including
-  TMs/HMs). Byte 7 (catch rate in Gen I) is used as the item field for the
-  round-trip, now serialized with the pokered item id (`gTimeCapsuleItemToGen1`
-  / `gTimeCapsuleItemFromGen1`).
+- Held items: **any held item rejects the trade** (EonEmerald's Gen I rule:
+  Gen I has no held-item slot).  Incoming Gen I catch-rate bytes are still
+  mapped for the reverse direction through `gTimeCapsuleItemFromGen1`.
+  Crystal itself only blocks MAIL and carries other held items in byte 7
+  (catch rate); EonEmerald is intentionally stricter for Gen I.
 - Types: Gen I has no Dark/Steel. Only Magnemite/Magneton change
   (Electric/Steel in Gen II → Electric in Gen I). The rest of species ≤151 have
   no new types.
@@ -1190,7 +1191,7 @@ cable check; the games' own link timeouts remain the protocol timers.
   2. move > 165 → “You can't take the [MON] with a [MOVE].”
   3. mail → “You can't take the [MON] that has MAIL with you.”
   - Additionally: no Eggs, no Bad Egg, no female shiny 7:1, no Unown (does not
-    exist).
+    exist).  EonEmerald also rejects any held item for Gen I.
 
 ### 4.3 Recommended messages
 
@@ -1357,8 +1358,8 @@ encounter tables.  Not needed for a trade whose met location is
 | Gen1 moves | allow list from `pokered/constants/move_constants.asm` (Struggle invalid) |
 | Gen3 → Gen2 items | `item_gen3_to_12.bin` plus pokecrystal item names (includes Gen II-only items such as Apricorn Balls); matched by name against the expansion's item list |
 | Gen2 → Gen3 items | `item_gen12_to_3.bin` plus pokecrystal names matched the same way |
-| Gen1 items | pokered item names (regular items, TMs and HMs) matched to the expansion list (`gTimeCapsuleItemToGen1` / `FromGen1`) |
-| Species/item allow lists | `gGen1SpeciesValid`, `gGen2SpeciesValid`, `gTimeCapsuleGen1ItemValid`, `gTimeCapsuleGen2ItemValid` generated from pokered/pokecrystal |
+| Gen1 items | any held item rejects the trade; incoming byte 7 still uses `gTimeCapsuleItemFromGen1` |
+| Species/item allow lists | `gGen1SpeciesValid`, `gGen2SpeciesValid` (pokered/pokecrystal) and `gTimeCapsuleGen2ItemValid` (pokecrystal) |
 | Invalid items | `invalid_held_items.bin` and `LAST_VALID_GEN_3_ITEM = 348` |
 | Gen3 ↔ Gen1/2 text INT | `text_gen3_to_gen12_int.bin`, `text_gen12_to_gen3_int.bin` |
 | Gen II gender | `pokemon_gender.bin` (per-species thresholds) |

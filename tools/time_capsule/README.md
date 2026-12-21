@@ -18,7 +18,8 @@ python tools/time_capsule/generate_item_map.py
 
 `generate_item_map.py` similarly cross-checks `item_gen3_to_12.bin` against the
 pokecrystal and pokered item-name lists, producing the Gen I/II conversion maps
-and the item allow lists (`gTimeCapsuleGen1ItemValid` / `Gen2ItemValid`).
+and the Crystal item allow list (`gTimeCapsuleGen2ItemValid`).  Gen I trades
+reject any held item entirely (Gen I has no held-item slot).
 The reference repositories must be next to the repository or inside
 `../pokeemerald-expansion/` when the scripts are run.
 
