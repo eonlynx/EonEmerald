@@ -20,14 +20,15 @@ TimeCapsule_Text_RejectSpecies:
 @ Crystal: "You can't take the [MON] with a [MOVE]."
 TimeCapsule_Text_RejectMove:
 	.string "You can't take the {STR_VAR_1}\n"
-	.string "with a {STR_VAR_2}.\p"
-	.string "It didn't exist back then.$"
+	.string "knowing {STR_VAR_2}.\p"
+	.string "That move didn't exist\n"
+	.string "back then.$"
 
-@ Crystal: "You can't take the [MON] that has a new item."
+@ Gen I rejects any held item; Gen II rejects items absent from Crystal.
 TimeCapsule_Text_RejectItem:
 	.string "You can't take the {STR_VAR_1}\n"
-	.string "with a {STR_VAR_2}.\p"
-	.string "It didn't exist back then.$"
+	.string "holding the {STR_VAR_2}.\p"
+	.string "Please take the item off first.$"
 
 @ Crystal: "You can't take the [MON] that has MAIL with you."
 TimeCapsule_Text_RejectMail:
