@@ -369,6 +369,11 @@ static void GbLink_SlaveSerialCallback(void)
     rx = REG_SIODATA8;
     tx = GbProtocol_OnSlaveByte(rx);
 
+    // The protocol may have shut the link down from inside the callback
+    // (peer left / finished).  Do not re-arm SIO in that case.
+    if (!sActive || sRole != GB_LINK_ROLE_SLAVE || !sSlaveIrq)
+        return;
+
     sLastTx = tx;
     REG_SIODATA8 = tx;
     REG_SIOCNT = SIO_8BIT_MODE | SIO_INTR_ENABLE | SIO_START;

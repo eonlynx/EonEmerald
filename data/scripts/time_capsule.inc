@@ -239,7 +239,8 @@ TimeCapsule_EventScript_EnterRoom::
 	waitdooranim
 	release
 	special SetCableClubWarp
-	setwarp MAP_TRADE_CENTER, 5, 8
+	specialvar VAR_0x8004, TimeCapsule_GetEntrySpawnX
+	setwarp MAP_TRADE_CENTER, VAR_0x8004, 8
 	special TimeCapsule_DoWarp
 	end
 

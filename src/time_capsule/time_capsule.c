@@ -661,6 +661,14 @@ void TimeCapsule_OnReturnToTradeRoom(void)
     SetTradePartnerGraphics();
 }
 
+// Entry spawn in the Trade Center room.  The player and the partner sit at
+// opposite consoles: master uses the left seat spawn (5,8), slave uses the
+// right seat spawn (6,8), matching TimeCapsule_ConfigureTradeRoomPartner().
+u8 TimeCapsule_GetEntrySpawnX(void)
+{
+    return GbProtocol_IsMaster() ? 5 : 6;
+}
+
 void TimeCapsule_DoWarp(void)
 {
     TC_LOGI("WARP start");

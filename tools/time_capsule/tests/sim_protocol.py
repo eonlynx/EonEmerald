@@ -38,6 +38,12 @@ LINKCMD_READY_CANCEL_TRADE = 0xBBCC
 LINKCMD_PLAYER_CANCEL_TRADE = 0xDDEE
 LINKCMD_PARTNER_CANCEL_TRADE = 0xEECC
 
+# Slave (GB master) liveness timers from src/time_capsule/gb_protocol.c.
+SLAVE_LEAVE_CONFIRM_FRAMES = 6
+SLAVE_ROOM_GRACE_FRAMES = 120
+SLAVE_ROOM_SILENT_FRAMES = 900
+SLAVE_MENU_SILENT_FRAMES = 600
+
 
 class Gba:
     def __init__(self, role="master", room=1):
@@ -79,7 +85,15 @@ class Gba:
         self.peer_cancel_pending = False
         self.ignore_peer_cancel = False
         self.cancel_ack_seen = False
+        self.local_cancel_peer_seen = False
         self.post_cancel_frames = 0
+        self.room_grace = 0
+        self.slave_idle = 0
+        self.menu_silent = 0
+        self.leave_candidate = False
+        self.leave_frames = 0
+        self.peer_left = False
+        self.slave_error = False
         self.syn_tx = 0
         self.last_cmd = None
         self.last_arg = None
@@ -143,6 +157,8 @@ class Gba:
             if self.idx >= size or sends[self.idx] == SEND_NO_INFO:
                 self.idx = 0
                 self.sub = new_state
+                if self.role == "slave" and new_state == WAI:
+                    self.room_grace = SLAVE_ROOM_GRACE_FRAMES
                 return new_send
         return sends[self.idx]
 
@@ -329,6 +345,14 @@ class Gba:
             if data == 0x7F:
                 self.request_exit(data)
                 return
+            if data == 0x00:
+                # Isolated 0x00: WaitForOtherPlayerToExit unless a 0x75 of a
+                # new console exchange follows within the confirm window.
+                if self.room_grace == 0:
+                    self.leave_candidate = True
+                    self.leave_frames = SLAVE_LEAVE_CONFIRM_FRAMES
+                self.tx = SEND_NO_INFO
+                return
             self.tx = SEND_NO_INFO
             return
 
@@ -445,6 +469,7 @@ class Gba:
             self.confirm_out = 1
             self.confirm_valid = False
             self.cancel_ack_seen = False
+            self.local_cancel_peer_seen = False
             self.trade_state = 6
         elif cmd in (LINKCMD_PLAYER_CANCEL_TRADE,
                      LINKCMD_PARTNER_CANCEL_TRADE):
@@ -457,6 +482,7 @@ class Gba:
             self.peer_cancel_pending = False
             self.ignore_peer_cancel = True
             self.cancel_ack_seen = False
+            self.local_cancel_peer_seen = False
             self.confirm_out = 1
             self.confirm_valid = False
             self.trade_state = 0
@@ -506,12 +532,18 @@ class Gba:
         self.peer_cancel_pending = False
         self.ignore_peer_cancel = False
         self.cancel_ack_seen = False
+        self.local_cancel_peer_seen = False
         self.post_cancel_frames = 0
         self.last_peer = 0xFF
         self.accept_pending = False
         self.peer_confirmed = False
         self.selection_hold = 0
         self.syn_tx = 0
+        self.room_grace = SLAVE_ROOM_GRACE_FRAMES
+        self.slave_idle = 0
+        self.menu_silent = 0
+        self.leave_candidate = False
+        self.leave_frames = 0
         self.sub = WAI
         self.idx = 0
         self.tx = START if self.is_master else SEND_NO_INFO
@@ -525,12 +557,14 @@ class Gba:
     def _process_selection(self, data):
         """C TcProcessSelectionByte for NO_INFO / HAVE_OFFER / LOCAL_CANCEL."""
         if self.trade_state == 7:
-            if data == 0x00:
+            # Only a 0x00 after the peer's cancel 0xF belongs to this cancel
+            # exchange; stale acknowledges from an older exchange are ignored.
+            if data == 0x00 and self.local_cancel_peer_seen:
                 self.reset_for_next_exchange()
             return
 
         if data == 0x00:
-            if self.trade_state == 6:
+            if self.trade_state == 6 and self.local_cancel_peer_seen:
                 self.cancel_ack_seen = True
             if self.ignore_peer_cancel:
                 self.ignore_peer_cancel = False
@@ -562,7 +596,11 @@ class Gba:
         if data == 0x7F:
             # Cancel action, not a room exit: report a cancel request once and
             # keep the phase byte (0xFE / offer / 0x7F) on the wire.
+            if self.trade_state == 6:
+                self.local_cancel_peer_seen = True
             if not self.peer_cancel_pending:
+                # New cancel exchange: an earlier 0x00 was not its ack.
+                self.cancel_ack_seen = False
                 self.last_cmd = LINKCMD_REQUEST_CANCEL
                 self.last_arg = 0
                 self.peer_cancel_pending = True
@@ -739,6 +777,59 @@ class Gba:
                 if self.exit_idle >= idle_limit:
                     self.finished = True
 
+    def slave_frame(self, clocked=False, trade_menu_active=False,
+                    data_arrived=False):
+        """C TcUpdateFrame's slave liveness bookkeeping for one frame."""
+        if self.role != "slave":
+            return
+        if self.room_grace:
+            self.room_grace -= 1
+        if self.leave_candidate:
+            if self.leave_frames > 0:
+                self.leave_frames -= 1
+            if self.leave_frames == 0:
+                self.leave_candidate = False
+                if (not self.peer_left and not self.finished
+                        and not self.slave_error):
+                    self.peer_left = True
+                    self.finished = True
+                return
+        if (not self.established or self.peer_left or self.finished
+                or self.exiting or self.slave_error):
+            return
+        if self.gen1_state is not None:
+            room_waiting = self.gen1_state == "room_wait"
+        else:
+            room_waiting = self.sub == WAI
+        menu_waiting = trade_menu_active and self.sub == DON
+        menu_streaming = trade_menu_active and not menu_waiting
+        if room_waiting or menu_waiting:
+            if clocked:
+                self.slave_idle = 0
+            else:
+                self.slave_idle += 1
+                limit = (SLAVE_MENU_SILENT_FRAMES if menu_waiting
+                         else SLAVE_ROOM_SILENT_FRAMES)
+                if self.slave_idle > limit:
+                    if menu_waiting:
+                        self.slave_error = True
+                    else:
+                        self.peer_left = True
+                        self.finished = True
+                    return
+        else:
+            self.slave_idle = 0
+        if menu_streaming:
+            if data_arrived:
+                self.menu_silent = 0
+            else:
+                self.menu_silent += 1
+                if self.menu_silent > 90:
+                    self.slave_error = True
+                    return
+        else:
+            self.menu_silent = 0
+
     def process(self, data):
         if self.exiting:
             # GB_STATE_EXIT: the exit byte stays on the wire.  The first echo
@@ -754,6 +845,8 @@ class Gba:
                 self.exit_peer_active = True
                 self.exit_idle = 0
             return
+        if self.role == "slave" and data != 0x00:
+            self.leave_candidate = False
         if self.gen1_state is not None:
             self.process_gen1(data)
             return
@@ -1873,6 +1966,124 @@ def test_cancel_wins():
     return ok
 
 
+def test_slave_cancel_and_liveness():
+    """Slave both-cancel must ignore stale acks; GB leave/disconnect is detected."""
+    # Slave both-cancel with a stale 0x00 acknowledge from the previous
+    # exchange arriving while our local cancel is pending.  It must not reset
+    # the exchange early and turn Crystal's 0x7F receive frames into a peer exit.
+    eon = Gba(role="slave")
+    eon.sub = DON
+    eon.send_trade_command(LINKCMD_REQUEST_CANCEL, 0)
+    local_ok = eon.trade_state == 6 and eon.tx == 0x7F
+    eon.process(0x00)
+    stale_ok = not eon.cancel_ack_seen and eon.trade_state == 6
+    eon.process(0x7F)
+    eon.process(0x7F)
+    peer_ok = (eon.last_cmd == LINKCMD_REQUEST_CANCEL
+               and eon.peer_cancel_pending and eon.local_cancel_peer_seen)
+    eon.send_trade_command(LINKCMD_BOTH_CANCEL_TRADE, 0)
+    hold_ok = (eon.trade_state == 7 and eon.tx == 0x7F
+               and not eon.exiting and not eon.peer_left)
+    eon.process(0x7F)  # Crystal's receive frames: keep holding
+    still_holding = (eon.trade_state == 7 and eon.tx == 0x7F
+                     and not eon.exiting and not eon.peer_left)
+    eon.process(0x00)  # cancel acknowledge: reset for the next console use
+    reset_ok = (eon.trade_state == 0 and eon.sub == WAI
+                and eon.tx == SEND_NO_INFO and not eon.exiting
+                and eon.room_grace == SLAVE_ROOM_GRACE_FRAMES)
+    # Trailing cancel acknowledges inside the grace window are ignored.
+    grace_ok = True
+    for i in range(10):
+        eon.process(0x00)
+        eon.slave_frame(clocked=(i == 0))
+        grace_ok = (grace_ok and not eon.peer_left and not eon.exiting
+                    and not eon.finished)
+    # A new console exchange starts with a stale 0x00 followed by 0x75; that
+    # is not WaitForOtherPlayerToExit and must start the start-trade table.
+    eon.room_grace = 0
+    eon.process(0x00)
+    eon.slave_frame(clocked=True)
+    eon.process(START)
+    new_trade_ok = (eon.sub == STA and eon.tx == START and not eon.peer_left
+                    and not eon.exiting)
+
+    # Peer cancel already reported while idle, then local cancel, then a
+    # stale 0x00 before our 0x7F is clocked by Crystal.
+    eon = Gba(role="slave")
+    eon.sub = DON
+    eon.process(0x7F)
+    eon.process(0x7F)
+    idle_peer_ok = (eon.last_cmd == LINKCMD_REQUEST_CANCEL
+                    and eon.peer_cancel_pending)
+    eon.send_trade_command(LINKCMD_REQUEST_CANCEL, 0)
+    eon.process(0x00)
+    stale_pending_ok = not eon.cancel_ack_seen
+    eon.process(0x7F)
+    eon.process(0x7F)
+    pending_peer_ok = (eon.local_cancel_peer_seen and eon.tx == 0x7F
+                       and eon.trade_state == 6)
+
+    # WaitForOtherPlayerToExit: one externally clocked 0x00, then silence.
+    eon = Gba(role="slave")
+    eon.sub = WAI
+    eon.established = True
+    eon.tx = SEND_NO_INFO
+    eon.process(0x00)
+    before_left = True
+    for i in range(SLAVE_LEAVE_CONFIRM_FRAMES - 1):
+        eon.slave_frame(clocked=(i == 0))
+        before_left = before_left and not eon.peer_left
+    eon.slave_frame(clocked=False)
+    leave_ok = before_left and eon.peer_left and eon.finished
+
+    # Silent GB master in the room: fallback timeout, reset by any clock.
+    eon = Gba(role="slave")
+    eon.sub = WAI
+    eon.established = True
+    eon.tx = SEND_NO_INFO
+    for _ in range(300):
+        eon.slave_frame(clocked=False)
+    eon.slave_frame(clocked=True)
+    for _ in range(SLAVE_ROOM_SILENT_FRAMES):  # one full window after the clock
+        eon.slave_frame(clocked=False)
+        assert not eon.peer_left
+    eon.slave_frame(clocked=False)
+    room_timeout_ok = eon.peer_left and eon.finished
+
+    # Silent GB master in the idle trade menu -> Communication error after
+    # the menu idle timeout; streaming phase uses the short 90-frame guard.
+    eon = Gba(role="slave")
+    eon.sub = DON
+    eon.established = True
+    for _ in range(SLAVE_MENU_SILENT_FRAMES):
+        eon.slave_frame(clocked=False, trade_menu_active=True)
+        assert not eon.slave_error
+    eon.slave_frame(clocked=False, trade_menu_active=True)
+    menu_timeout_ok = eon.slave_error and not eon.peer_left
+    eon = Gba(role="slave")
+    eon.sub = PAR
+    eon.established = True
+    for _ in range(90):
+        eon.slave_frame(clocked=False, trade_menu_active=True,
+                        data_arrived=False)
+        assert not eon.slave_error
+    eon.slave_frame(clocked=False, trade_menu_active=True, data_arrived=False)
+    stream_timeout_ok = eon.slave_error
+
+    ok = (local_ok and stale_ok and peer_ok and hold_ok and still_holding
+          and reset_ok and grace_ok and new_trade_ok and idle_peer_ok
+          and stale_pending_ok and pending_peer_ok and leave_ok
+          and room_timeout_ok and menu_timeout_ok and stream_timeout_ok)
+    print("slave cancel/liveness: local=%s stale=%s peer=%s hold=%s still=%s "
+          "reset=%s grace=%s new=%s idlepeer=%s stale2=%s peer2=%s leave=%s "
+          "room=%s menu=%s stream=%s %s" %
+          (local_ok, stale_ok, peer_ok, hold_ok, still_holding, reset_ok,
+           grace_ok, new_trade_ok, idle_peer_ok, stale_pending_ok,
+           pending_peer_ok, leave_ok, room_timeout_ok, menu_timeout_ok,
+           stream_timeout_ok, "OK" if ok else "FAIL"))
+    return ok
+
+
 def test_exit_handshake():
     """Exit byte, idle hold, grace period, timeout cap and Gen I."""
     # Gen II: Crystal sends its own 0x7F and then waits through ten receive
@@ -2075,6 +2286,7 @@ def main():
     ok = test_success_hold() and ok
     ok = test_post_trade_reexchange() and ok
     ok = test_exit_handshake() and ok
+    ok = test_slave_cancel_and_liveness() and ok
     ok = test_chunks() and ok
     if not ok:
         print("PROTOCOL SIMULATION FAILED")

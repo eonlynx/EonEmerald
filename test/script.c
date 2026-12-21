@@ -164,8 +164,10 @@ TEST("Time Capsule partner seat follows the link clock role")
 
     VarSet(VAR_CABLE_CLUB_STATE, USING_TIME_CAPSULE_TRADE);
 
-    // Master: EonEmerald clocks the link, so the partner sits on the right.
+    // Master: EonEmerald clocks the link, so the partner sits on the right
+    // and the player spawns on the left (5,8).
     GbProtocol_SetRole(TIME_CAPSULE_ROLE_MASTER);
+    EXPECT_EQ(TimeCapsule_GetEntrySpawnX(), 5);
     partner->x = 0;
     partner->y = 0;
     partner->movementType = MOVEMENT_TYPE_FACE_DOWN;
@@ -174,8 +176,10 @@ TEST("Time Capsule partner seat follows the link clock role")
     EXPECT_EQ(partner->y, 5);
     EXPECT_EQ(partner->movementType, MOVEMENT_TYPE_FACE_LEFT);
 
-    // Slave: the GB clocks the link, so the partner sits on the left.
+    // Slave: the GB clocks the link, so the partner sits on the left and the
+    // player spawns on the right (6,8).
     GbProtocol_SetRole(TIME_CAPSULE_ROLE_SLAVE);
+    EXPECT_EQ(TimeCapsule_GetEntrySpawnX(), 6);
     partner->x = 0;
     partner->y = 0;
     partner->movementType = MOVEMENT_TYPE_FACE_DOWN;

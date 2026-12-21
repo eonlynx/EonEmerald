@@ -55,6 +55,7 @@ gSpecials::
 	def_special TimeCapsule_CheckPartyPreflight
 	def_special TimeCapsule_StartBattle
 	def_special TimeCapsule_DoWarp
+	def_special TimeCapsule_GetEntrySpawnX
 	def_special TimeCapsule_GetAttendantLocalId
 	def_special TimeCapsule_ConfigureTradeRoomPartner
 	def_special ValidateMixingGameLanguage, waitstate=1

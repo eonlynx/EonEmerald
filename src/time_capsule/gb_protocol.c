@@ -118,6 +118,21 @@ enum
 // receive/acknowledge frames are over (its 0x00 acknowledge frames signal
 // that).  This bounds a peer that never acknowledges.
 #define GB_POST_CANCEL_RESET_FRAMES 60
+// In slave role the GB master clocks only while it is inside a link routine;
+// between exchanges it is silent (browsing its menu, walking in the room).
+// Crystal's WaitForOtherPlayerToExit emits one externally clocked 0x00 before
+// stopping the clock, so confirm that byte is not followed by the 0x75 of a
+// new console exchange.  Right after a cancel reset/room return the trailing
+// 0x00 acknowledge frames are still in flight, so ignore them for a short
+// grace window.  The silent timers are the fallback for a powered-off console
+// or an unplugged cable, where no byte arrives at all.
+#define GB_SLAVE_LEAVE_CONFIRM_FRAMES 6
+// Crystal's ExitLinkCommunications clears the trade menu (including a 24-frame
+// palette rotation) before sending its final 0x00, so the window has to cover
+// the whole cleanup as well as the remaining acknowledge frames.
+#define GB_SLAVE_ROOM_GRACE_FRAMES    120 // ~2 s
+#define GB_SLAVE_ROOM_SILENT_FRAMES   900 // ~15 s
+#define GB_SLAVE_MENU_SILENT_FRAMES   600 // ~10 s
 
 #define GB_BULK_TIMEOUT       3600
 #define GB_SUCCESS_TIMEOUT    3600
@@ -257,11 +272,19 @@ static EWRAM_DATA bool8 sReceivedOnce;
 static EWRAM_DATA bool8 sPeerCancelPending; // reported to the menu, not consumed yet
 static EWRAM_DATA bool8 sIgnorePeerCancel;  // leftover 0xF while Crystal finishes a cancel exchange
 static EWRAM_DATA bool8 sCancelAckSeen;     // partner sent the 0x00 cancel acknowledge
+static EWRAM_DATA bool8 sLocalCancelPeerSeen; // peer 0xF seen after our cancel request
 static EWRAM_DATA u16 sPostCancelFrames;
 static EWRAM_DATA bool8 sWaitingAtSeat;
 static EWRAM_DATA bool8 sTradeMenuActive;
 static EWRAM_DATA u16 sMenuSilentFrames;
 static EWRAM_DATA bool8 sGotDataFrame;
+// Slave (GB master) liveness: the main loop sees the externally clocked bytes
+// through these fields, updated by the serial IRQ and read with the IRQ locked.
+static EWRAM_DATA volatile bool8 sSlaveClockedFrame;
+static EWRAM_DATA u16 sSlaveIdleFrames;
+static EWRAM_DATA u16 sSlaveRoomGraceFrames;
+static EWRAM_DATA bool8 sSlaveLeaveCandidate;
+static EWRAM_DATA u16 sSlaveLeaveFrames;
 static EWRAM_DATA u8 sLastPeerAction;
 static EWRAM_DATA u16 sTradeCmd;
 static EWRAM_DATA u16 sTradeArg;
@@ -856,14 +879,17 @@ static void TcProcessSelectionByte(u8 data, u8 base)
         // its receive frames.  Its 0x00 acknowledge frames prove that no more
         // Receive reads will overwrite wOtherPlayerLinkMode/ReceiveData, so
         // the session can safely go back to waiting for the next console use.
-        if (data == 0x00)
+        // Only count a 0x00 after Crystal's cancel 0xF has been seen in this
+        // cancel exchange; an older exchange's acknowledge can still be on
+        // the wire when the menu queues BOTH_CANCEL, especially in slave role.
+        if (data == 0x00 && sLocalCancelPeerSeen)
             TcResetForNextExchange();
         return;
     }
 
     if (data == 0x00)
     {
-        if (sTradingState == TC_TRADE_LOCAL_CANCEL)
+        if (sTradingState == TC_TRADE_LOCAL_CANCEL && sLocalCancelPeerSeen)
             sCancelAckSeen = TRUE;
         if (sIgnorePeerCancel)
         {
@@ -915,6 +941,8 @@ static void TcProcessSelectionByte(u8 data, u8 base)
 
     if (data == base + CANCEL_VALUE)
     {
+        if (sTradingState == TC_TRADE_LOCAL_CANCEL)
+            sLocalCancelPeerSeen = TRUE;
         if (sPeerCancelPending)
         {
             // The same cancel action repeated while the menu already holds
@@ -923,6 +951,9 @@ static void TcProcessSelectionByte(u8 data, u8 base)
             sLastPeerAction = data;
             return;
         }
+        // A fresh peer cancel starts a new cancel exchange: any 0x00 already
+        // received belongs to the previous exchange and is not its ack.
+        sCancelAckSeen = FALSE;
         TcReportTradeCommand(data, LINKCMD_REQUEST_CANCEL, 0);
         sPeerCancelPending = TRUE;
         return;
@@ -1299,6 +1330,23 @@ static void TcProcessIdle(u8 data)
             return;
         }
 
+        if (data == 0x00)
+        {
+            // Crystal's internal-clock master is silent between link routines,
+            // except for the single 0x00 sent by WaitForOtherPlayerToExit when
+            // it leaves the trade room.  A new console exchange sends 0x75
+            // right after its initial stale byte and clears the candidate in
+            // GbProtocol_OnSlaveByte().  Ignore trailing cancel acknowledges
+            // immediately after a reset/room return.
+            if (sSlaveRoomGraceFrames == 0)
+            {
+                sSlaveLeaveCandidate = TRUE;
+                sSlaveLeaveFrames = GB_SLAVE_LEAVE_CONFIRM_FRAMES;
+            }
+            sTxByte = SEND_NO_INFO;
+            return;
+        }
+
         sTxByte = SEND_NO_INFO;
         return;
     }
@@ -1441,6 +1489,8 @@ static void TcProcessGen2(u8 data)
                                     TC_START_WAI,
                                     TcIsSlave() ? SEND_NO_INFO : sStartSend[0],
                                     0);
+        if (sStartState == TC_START_WAI && TcIsSlave())
+            sSlaveRoomGraceFrames = GB_SLAVE_ROOM_GRACE_FRAMES;
         break;
 
     case TC_START_STA:
@@ -1828,6 +1878,7 @@ static void TcResetForNextExchange(void)
     sPeerCancelPending = FALSE;
     sIgnorePeerCancel = FALSE;
     sCancelAckSeen = FALSE;
+    sLocalCancelPeerSeen = FALSE;
     sPostCancelFrames = 0;
     sLastPeerAction = 0xFF;
     sAcceptPending = FALSE;
@@ -1845,6 +1896,10 @@ static void TcResetForNextExchange(void)
     sMenuSilentFrames = 0;
     sGotDataFrame = FALSE;
     sTradeMenuActive = FALSE;
+    sSlaveIdleFrames = 0;
+    sSlaveLeaveCandidate = FALSE;
+    sSlaveLeaveFrames = 0;
+    sSlaveRoomGraceFrames = GB_SLAVE_ROOM_GRACE_FRAMES;
     sFrameCounter = 0;
     sBufferCounter = 0;
     sBasePosOut = 0;
@@ -1880,6 +1935,10 @@ void GbProtocol_SetTradeMenuActive(bool8 active)
     {
         sMenuSilentFrames = 0;
         sGotDataFrame = FALSE;
+        // Any remaining Crystal acknowledge bytes after returning to the room
+        // must not be mistaken for WaitForOtherPlayerToExit's leaving byte.
+        if (TcIsSlave())
+            sSlaveRoomGraceFrames = GB_SLAVE_ROOM_GRACE_FRAMES;
     }
     TcUnlockSlaveLink();
 }
@@ -2208,12 +2267,18 @@ void GbProtocol_Init(u8 room)
     sPeerCancelPending = FALSE;
     sIgnorePeerCancel = FALSE;
     sCancelAckSeen = FALSE;
+    sLocalCancelPeerSeen = FALSE;
     sPostCancelFrames = 0;
     sWaitingAtSeat = FALSE;
     sLastPeerAction = 0xFF;
     sAcceptPending = FALSE;
     sPeerConfirmed = FALSE;
     sSelectionHoldFrames = 0;
+    sSlaveClockedFrame = FALSE;
+    sSlaveIdleFrames = 0;
+    sSlaveRoomGraceFrames = 0;
+    sSlaveLeaveCandidate = FALSE;
+    sSlaveLeaveFrames = 0;
     sStartState = TC_START_UNK;
     sBufferCounter = 0;
     sSizesIndex = 0;
@@ -2259,6 +2324,12 @@ void GbProtocol_Shutdown(void)
     sRole = TIME_CAPSULE_ROLE_UNKNOWN;
     sRoleNegotiationArmed = FALSE;
     sRoleNegotiationFrames = 0;
+    sSlaveClockedFrame = FALSE;
+    sSlaveIdleFrames = 0;
+    sSlaveRoomGraceFrames = 0;
+    sSlaveLeaveCandidate = FALSE;
+    sSlaveLeaveFrames = 0;
+    sLocalCancelPeerSeen = FALSE;
     sState = GB_STATE_IDLE;
 }
 
@@ -2444,6 +2515,13 @@ u8 GbProtocol_OnSlaveByte(u8 rx)
     if (!sActive || !TcIsSlave())
         return SEND_NO_INFO;
 
+    sSlaveClockedFrame = TRUE;
+    if (sState == GB_STATE_DONE || sState == GB_STATE_IDLE)
+        return SEND_NO_INFO;
+    // Any non-zero externally clocked byte (0x75 from a new console use,
+    // etc.) proves the GB did not just run WaitForOtherPlayerToExit.
+    if (rx != 0x00)
+        sSlaveLeaveCandidate = FALSE;
     ProcessByte(rx);
     if (sState == GB_STATE_BULK)
         sTxByte = NextTxByteGen1();
@@ -2473,7 +2551,9 @@ static void TcUpdateFrame(void)
 
     {
         bool8 gotDataFromIsr = TcIsSlave() ? sGotDataFrame : FALSE;
+        bool8 gotSlaveClock = TcIsSlave() ? sSlaveClockedFrame : FALSE;
         sGotDataFrame = FALSE;
+        sSlaveClockedFrame = FALSE;
 
     // Party validation and block building are deferred to the next frame
     // boundary.  Doing GetMonData/party conversion inside the 14-byte SIO
@@ -2648,6 +2728,25 @@ static void TcUpdateFrame(void)
     // serial IRQ, hence the generous windows.  Do not run this probe during
     // an active block exchange or the post-trade save (they have their own
     // timeouts and the GB may legitimately have interrupts busy).
+    if (sSlaveRoomGraceFrames)
+        sSlaveRoomGraceFrames--;
+
+    if (sSlaveLeaveCandidate)
+    {
+        if (sSlaveLeaveFrames > 0)
+            sSlaveLeaveFrames--;
+        if (sSlaveLeaveFrames == 0)
+        {
+            sSlaveLeaveCandidate = FALSE;
+            if (sActive && !sPeerExited && !sFinished
+             && sState != GB_STATE_DONE && sState != GB_STATE_IDLE)
+            {
+                MarkPeerLeft();
+                return;
+            }
+        }
+    }
+
     if (!TcIsSlave() && sLinkEstablished && !sPeerExited
      && sState != GB_STATE_CONNECT && sState != GB_STATE_EXIT
      && sState != GB_STATE_ERROR && sState != GB_STATE_DONE)
@@ -2704,6 +2803,60 @@ static void TcUpdateFrame(void)
         if (menuStreaming)
         {
             if (sGotDataFrame || gotDataFromIsr)
+                sMenuSilentFrames = 0;
+            else if (++sMenuSilentFrames > GB_NO_REPLY_LEFT_FRAMES)
+            {
+                SetError(TIME_CAPSULE_ERR_LINK_LOST);
+                return;
+            }
+        }
+        else
+        {
+            sMenuSilentFrames = 0;
+        }
+    }
+    else if (TcIsSlave() && sLinkEstablished && !sPeerExited
+     && sState != GB_STATE_CONNECT && sState != GB_STATE_EXIT
+     && sState != GB_STATE_ERROR && sState != GB_STATE_DONE)
+    {
+        // Slave liveness: the GB master drives the clock and goes silent
+        // between link routines, so silence in the idle room/menu is normal
+        // and uses the long fallback timers above.  WaitForOtherPlayerToExit
+        // is detected explicitly through its 0x00 byte; during an active
+        // trade-menu exchange the GB clocks every frame, so missing data for
+        // 90 frames is a real disconnect just like the master path.
+        bool8 roomWaiting =
+            (sState == GB_STATE_GEN2 && sStartState == TC_START_WAI)
+         || sState == GB_STATE_GEN1_ROOM_WAIT;
+        bool8 menuWaiting = sTradeMenuActive
+            && sState == GB_STATE_GEN2 && sStartState == TC_START_DON;
+        bool8 menuStreaming = sTradeMenuActive && !menuWaiting;
+
+        if (roomWaiting || menuWaiting)
+        {
+            if (gotSlaveClock)
+            {
+                sSlaveIdleFrames = 0;
+            }
+            else if (++sSlaveIdleFrames
+                  > (menuWaiting ? GB_SLAVE_MENU_SILENT_FRAMES
+                                 : GB_SLAVE_ROOM_SILENT_FRAMES))
+            {
+                if (menuWaiting)
+                    SetError(TIME_CAPSULE_ERR_LINK_LOST);
+                else
+                    MarkPeerLeft();
+                return;
+            }
+        }
+        else
+        {
+            sSlaveIdleFrames = 0;
+        }
+
+        if (menuStreaming)
+        {
+            if (gotDataFromIsr)
                 sMenuSilentFrames = 0;
             else if (++sMenuSilentFrames > GB_NO_REPLY_LEFT_FRAMES)
             {
@@ -2974,6 +3127,7 @@ static void TcSendTradeCommand(u16 cmd, u16 arg)
         sPeerConfirmed = FALSE;
         sSelectionHoldFrames = 0;
         sCancelAckSeen = FALSE;
+        sLocalCancelPeerSeen = FALSE;
         TcClearConfirmOut();
         sTradingState = TC_TRADE_LOCAL_CANCEL;
         break;
@@ -2993,6 +3147,7 @@ static void TcSendTradeCommand(u16 cmd, u16 arg)
         sPeerCancelPending = FALSE;
         sIgnorePeerCancel = TRUE;
         sCancelAckSeen = FALSE;
+        sLocalCancelPeerSeen = FALSE;
         TcClearConfirmOut();
         sTradingState = TC_TRADE_NO_INFO;
         break;

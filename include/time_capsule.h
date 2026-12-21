@@ -22,6 +22,7 @@ void TimeCapsule_CheckParty(void);
 void TimeCapsule_CheckPartyPreflight(void);
 void TimeCapsule_StartBattle(void);
 void TimeCapsule_DoWarp(void);
+u8 TimeCapsule_GetEntrySpawnX(void);
 void TimeCapsule_OnReturnToTradeRoom(void);
 u16 TimeCapsule_GetAttendantLocalId(void);
 void TimeCapsule_ConfigureTradeRoomPartner(void);

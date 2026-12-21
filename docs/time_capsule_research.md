@@ -1065,6 +1065,34 @@ Cable Club confirmation ("The link will be terminated if you leave the room.
 Is that okay?") followed by the termination message and room exit, even if
 the GB cannot be notified.
 
+In **slave role** the GB master clocks only while it is inside a link routine
+and is silent between exchanges (browsing its trade menu, walking in the
+room), so silence cannot be mapped directly to the master's missing-reply
+checks.  The slave liveness path in `TcUpdateFrame()` therefore:
+- treats one externally clocked `0x00` while idle in `TC_START_WAI` as
+  Crystal's `WaitForOtherPlayerToExit` leaving byte, confirmed after 6
+  frames if no `0x75` of a new console exchange follows (a new trade's first
+  stale `0x00` is followed by `0x75` and clears the candidate); trailing
+  cancel/exit acknowledges and Crystal's final `ExitLinkCommunications` byte
+  are ignored during a 120-frame grace window after a reset/room return;
+- uses the same 90-frame no-data guard while the trade menu is streaming
+  (`sTradeMenuActive` and not yet in `TC_START_DON`), because the GB clocks
+  every frame there;
+- falls back to long silence timers when the GB master is idle in the room
+  (`GB_SLAVE_ROOM_SILENT_FRAMES`, 900) or idle in `TC_START_DON`
+  (`GB_SLAVE_MENU_SILENT_FRAMES`, 600) to detect a powered-off console or an
+  unplugged cable.  Menu-idle silence produces the Communication error screen
+  (`TIME_CAPSULE_ERR_LINK_LOST`), room/seat silence marks `sPeerExited` and
+  runs the "Terminating link..." escort-out path.
+Both cancel flows share the same stale-ack guard: `sCancelAckSeen` is only set
+after Crystal's cancel `0xF` was seen in the current local cancel exchange
+(`sLocalCancelPeerSeen`) and is cleared by a fresh peer cancel, so an older
+exchange's `0x00` cannot reset the session before Crystal's cancel receive
+frames and turn its `0x7F` into a spurious peer exit.  The player enters the
+Trade Center at `(5,8)` as clock master and `(6,8)` as clock slave
+(`TimeCapsule_GetEntrySpawnX()`), matching the side where the partner console
+is configured.
+
 ### 3.13 Timeouts
 
 The **protocol-critical** timeouts are the GB's, because it owns the timeout
@@ -1663,6 +1691,8 @@ soon as the player enters the room:
   facing left, like pokecrystal does for the internal-clock player; as slave
   the friend sits at the left console (4,5) facing right, like pokecrystal's
   `CableClubCheckWhichChris` external-clock branch;
+- the player's entry warp follows the same role: `(5,8)` as master and
+  `(6,8)` as slave (`TimeCapsule_GetEntrySpawnX()` in the room script);
 - the sprite is `OBJ_EVENT_GFX_RED` / `OBJ_EVENT_GFX_LEAF`, the ones the
   expansion already uses for a Gen I/II link partner
   (`GetFRLGAvatarGraphicsIdByGender`). The Gen I/II link protocol does not
