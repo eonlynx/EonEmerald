@@ -9,6 +9,14 @@
 #define TIME_CAPSULE_DEBUG_LOG             FALSE
 #endif
 
+// Full per-frame TX/RX hex dump of the block exchange.  Keep this off for
+// normal debugging builds: several trades produce hundreds of lines.  The
+// compact BUILD/OUTNAME/PATCH/PARSE/ERR logs stay enabled with
+// TIME_CAPSULE_DEBUG_LOG and are enough to inspect names and patch data.
+#ifndef TIME_CAPSULE_TRACE_FRAMES
+#define TIME_CAPSULE_TRACE_FRAMES          0
+#endif
+
 // Met location used for Pokémon received from the past.
 #define TIME_CAPSULE_DEFAULT_MET_LOCATION  0xFE // METLOC_IN_GAME_TRADE
 

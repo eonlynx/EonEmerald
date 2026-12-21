@@ -2979,7 +2979,7 @@ static void TcUpdateFrame(void)
     }
 
 #if TIME_CAPSULE_DEBUG_LOG
-    if (traceData && (traceTxCount != 0 || traceRxCount != 0))
+    if (TIME_CAPSULE_TRACE_FRAMES && traceData && (traceTxCount != 0 || traceRxCount != 0))
     {
         TcFormatBytes(traceTxStr, traceTx, traceTxCount);
         TcFormatBytes(traceRxStr, traceRx, traceRxCount);

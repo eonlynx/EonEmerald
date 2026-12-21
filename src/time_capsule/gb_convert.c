@@ -15,6 +15,33 @@
 
 #define GEN12_EOS 0x50
 
+#if TIME_CAPSULE_DEBUG_LOG
+static void TcLogHex(const char *tag, u16 index, const u8 *data, u16 len)
+{
+    char line[3 * 24 + 1];
+    char *p;
+    u16 i, j;
+
+    for (i = 0; i < len; i += 24)
+    {
+        p = line;
+        for (j = 0; j < 24 && i + j < len; j++)
+        {
+            u8 b = data[i + j];
+            static const char hex[] = "0123456789ABCDEF";
+
+            *p++ = hex[b >> 4];
+            *p++ = hex[b & 0xF];
+            *p++ = ' ';
+        }
+        if (j != 0)
+            p--;
+        *p = '\0';
+        TC_LOGI("%s[%u]+%u %s", tag, index, i, line);
+    }
+}
+#endif
+
 static u16 ReadBe16(const u8 *p)
 {
     return (p[0] << 8) | p[1];
@@ -275,6 +302,30 @@ static u16 BuildTradeBlock(u8 gen, u8 room, struct Pokemon *mons, u8 count, u8 *
     BuildPatchList(party, partySize, patch);
     patchOffset = partyDataOffset + partySize;
     total = patchOffset + GB_PATCH_LIST_SIZE;
+
+#if TIME_CAPSULE_DEBUG_LOG
+    {
+        const struct GbPartyLayout *layout = PartyLayout(gen);
+        u16 logCount = count > GB_PARTY_SIZE ? GB_PARTY_SIZE : count;
+        u16 patchUsed = 0;
+        u8 terminators = 0;
+
+        TcLogHex("OUTTR", gen, party, 11);
+        for (i = 0; i < logCount; i++)
+        {
+            TcLogHex("OUTOT", i, party + layout->otOffset + i * 11, 11);
+            TcLogHex("OUTNICK", i, party + layout->nickOffset + i * 11, 11);
+        }
+        while (patchUsed < GB_PATCH_LIST_SIZE - GB_PATCH_PREAMBLE_SIZE)
+        {
+            u8 b = patch[GB_PATCH_PREAMBLE_SIZE + patchUsed];
+            patchUsed++;
+            if (b == 0xFF && ++terminators == 2)
+                break;
+        }
+        TcLogHex("OUTPATCH", gen, patch + GB_PATCH_PREAMBLE_SIZE, patchUsed);
+    }
+#endif
 
     if (gen == 2 && room == TIME_CAPSULE_ROOM_TRADE)
     {
