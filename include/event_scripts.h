@@ -671,7 +671,6 @@ extern const u8 EventScript_TradeCenter_Chair1[];
 extern const u8 EventScript_TradeCenter_Chair0[];
 extern const u8 EventScript_ConfirmLeaveCableClubRoom[];
 extern const u8 EventScript_TerminateLink[];
-extern const u8 TimeCapsule_EventScript_ConfirmLeaveLinkRoom[];
 extern const u8 TimeCapsule_EventScript_ConfirmLeaveRoom[];
 extern const u8 TimeCapsule_EventScript_TerminateLink[];
 extern const u8 Common_EventScript_TimeCapsuleAttendant[];

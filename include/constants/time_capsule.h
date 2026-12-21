@@ -23,5 +23,8 @@
 // was pulled).  The vanilla Cable Club shows the black "Communication error"
 // screen for this.
 #define TIME_CAPSULE_ERR_LINK_LOST     15
+// The player pressed B at the seat prompt ("Please wait... B Button: Cancel").
+// Cancel the wait and give control back to the room; the link stays alive.
+#define TIME_CAPSULE_WAIT_CANCELLED    16
 
 #endif // GUARD_CONSTANTS_TIME_CAPSULE_H

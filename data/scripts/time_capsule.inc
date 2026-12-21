@@ -80,6 +80,7 @@ TimeCapsule_EventScript_AwaitLinkup::
 	closemessage
 	switch VAR_RESULT
 	case TIME_CAPSULE_OK, TimeCapsule_EventScript_CheckParty
+	case TIME_CAPSULE_WAIT_CANCELLED, TimeCapsule_EventScript_WaitCancelled
 	case TIME_CAPSULE_ERR_CANCELLED, TimeCapsule_EventScript_Abort
 	case TIME_CAPSULE_ERR_NO_LINK, TimeCapsule_EventScript_NoLink
 	case TIME_CAPSULE_ERR_TIMEOUT, TimeCapsule_EventScript_Timeout
@@ -105,13 +106,11 @@ TimeCapsule_EventScript_Partner::
 TimeCapsule_EventScript_PartnerNone:
 	end
 
-@ The player wants to leave the trade room.  The vanilla Cable Club asks for a
-@ confirmation before it terminates the link.
-TimeCapsule_EventScript_ConfirmLeaveLinkRoom::
-	msgbox Text_TerminateLinkConfirmation, MSGBOX_YESNO
-	goto_if_eq VAR_RESULT, YES, TimeCapsule_EventScript_TerminateLink
-	erasebox 0, 0, 29, 19
-	goto TimeCapsule_EventScript_AwaitLinkup
+@ B was pressed at the seat prompt: just cancel the wait and return control
+@ to the field, exactly like the vanilla Cable Club trade room.  The link is
+@ not terminated and the player can walk around the room or sit again.
+TimeCapsule_EventScript_WaitCancelled::
+	release
 	end
 
 @ The player tried to walk out through the south arrow warp of the trade

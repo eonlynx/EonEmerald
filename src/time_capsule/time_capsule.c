@@ -249,7 +249,8 @@ static void FinishSession(u8 taskId, u8 result)
         return;
     }
 
-    if (result != TIME_CAPSULE_OK && result != TIME_CAPSULE_LINK_ESTABLISHED)
+    if (result != TIME_CAPSULE_OK && result != TIME_CAPSULE_LINK_ESTABLISHED
+     && result != TIME_CAPSULE_WAIT_CANCELLED)
     {
         GbProtocol_Shutdown();
         gTimeCapsuleActive = FALSE;
@@ -486,13 +487,12 @@ static void Task_TimeCapsuleExchange(u8 taskId)
 
     if (JOY_NEW(B_BUTTON))
     {
-        // The vanilla Cable Club asks for a confirmation before the link is
-        // terminated.
-        TC_LOGI("EXCHANGE B cancel confirm");
-        GbProtocol_SetWaitingAtSeat(FALSE);
+        // Like the vanilla Cable Club: B cancels only the seat wait and gives
+        // the player control back in the room.  The link stays alive; the
+        // termination confirmation belongs to the south room exit only.
+        TC_LOGI("EXCHANGE B cancel wait");
         HideFieldMessageBox();
-        DestroyTask(taskId);
-        ScriptContext_SetupScript(TimeCapsule_EventScript_ConfirmLeaveLinkRoom);
+        FinishSession(taskId, TIME_CAPSULE_WAIT_CANCELLED);
     }
 }
 

@@ -1633,9 +1633,10 @@ TimeCapsule_EventScript_EnterRoom::
 9. in the room, at a chair, `gText_PleaseWaitForLink` (the same text the
    vanilla Cable Club shows while the player takes a seat) while the party
    block is received (`B Button: Cancel`); the sprite turns towards the
-   machine; on success the trade menu opens; the in-room
-   `TimeCapsule_CheckParty` remains as a final generation-specific sanity
-   check;
+   machine; pressing B cancels only the seat wait and returns control to the
+   room with the link still alive (no termination prompt); on success the
+   trade menu opens; the in-room `TimeCapsule_CheckParty` remains as a final
+   generation-specific sanity check;
 9. the friend of the other game is already sitting at the other console when
    the player enters the room (`CableClub_EventScript_TooBusyToNotice`);
 10. on no link, `CableClub_Text_OtherTrainerNotReady`;
@@ -1725,8 +1726,13 @@ the chairs, which is the GBA equivalent of Crystal pressing A at the console.
 
 The `TimeCapsule_EventScript_AwaitLinkup` script (also used by
 `EventScript_TradeCenter_Chair0..3` when `VAR_CABLE_CLUB_STATE ==
-USING_TIME_CAPSULE_TRADE`) shows `gText_AwaitingLinkup`, waits for the block and
-validates the GB party. On success it runs `special PlayerEnteredTradeSeat`.
+USING_TIME_CAPSULE_TRADE`) shows `gText_PleaseWaitForLink`, waits for the block
+and validates the GB party. Pressing B at that prompt finishes with
+`TIME_CAPSULE_WAIT_CANCELLED` -> `TimeCapsule_EventScript_WaitCancelled`
+(`release; end`), leaving the link alive and returning control to the room.
+The "The link will be terminated..." confirmation is used only by
+`TimeCapsule_EventScript_ConfirmLeaveRoom` on the south exit. On success it
+runs `special PlayerEnteredTradeSeat`.
 
 `PlayerEnteredTradeSeat()` in `src/cable_club.c` must check
 `gTimeCapsuleActive`:
