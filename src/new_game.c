@@ -53,6 +53,7 @@
 #include "constants/items.h"
 #include "difficulty.h"
 #include "follower_npc.h"
+#include "challenge_menu.h"
 
 extern const u8 EventScript_ResetAllMapFlags[];
 extern const u8 EventScript_ResetAllMapFlagsFrlg[];
@@ -193,6 +194,9 @@ void SetDefaultChallengeSettings(void)
     gSaveBlock3Ptr->challengeSettings.tx_Nuzlocke_SpeciesClause = 1;
     gSaveBlock3Ptr->challengeSettings.tx_Nuzlocke_ShinyClause = 1;
     gSaveBlock3Ptr->challengeSettings.tx_Nuzlocke_Nicknaming = 1;
+
+    // One Type Challenge has no zero value; zero is TYPE_NONE, not "off".
+    gSaveBlock3Ptr->challengeSettings.tx_Challenges_OneTypeChallenge = ONE_TYPE_OFF;
 }
 
 void ResetMenuAndMonGlobals(void)
