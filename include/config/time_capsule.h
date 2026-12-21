@@ -21,10 +21,12 @@
 #define TIME_CAPSULE_DEFAULT_MET_LOCATION  0xFE // METLOC_IN_GAME_TRADE
 
 // The Gen I/II link protocol does not transmit the trainer's gender (only the
-// name and the trainer ID of the party owner), so the player of the other game
-// is drawn with a fixed sprite in the trade room:
-//   FALSE -> OBJ_EVENT_GFX_RED  (the Gen I protagonist)
-//   TRUE  -> OBJ_EVENT_GFX_LEAF (the Gen II protagonist)
+// name and the trainer ID of the party owner), so the partner in the trade
+// room uses a fixed sprite.  Gen II sessions use the Johto protagonists
+// (Gold/Kris, from pokehns-expansion); Gen I sessions use the Kanto
+// protagonists (Red/Leaf):
+//   FALSE -> OBJ_EVENT_GFX_GOLD (Gen II) / OBJ_EVENT_GFX_RED  (Gen I)
+//   TRUE  -> OBJ_EVENT_GFX_KRIS (Gen II) / OBJ_EVENT_GFX_LEAF (Gen I)
 #define TIME_CAPSULE_PARTNER_IS_FEMALE     FALSE
 
 #endif // GUARD_CONFIG_TIME_CAPSULE_H

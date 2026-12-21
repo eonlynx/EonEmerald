@@ -53,12 +53,22 @@
 // pokecrystal's external-clock branch in CableClubCheckWhichChris.
 
 // The Gen I/II link does not send the trainer's gender, so the partner uses a
-// fixed sprite (see TIME_CAPSULE_PARTNER_IS_FEMALE in the config header).
+// fixed sprite selected by generation and TIME_CAPSULE_PARTNER_IS_FEMALE:
+// Gen II -> Gold/Kris (the Johto protagonists); Gen I -> Red/Leaf.
 #if TIME_CAPSULE_PARTNER_IS_FEMALE
-#define TIME_CAPSULE_PARTNER_GFX OBJ_EVENT_GFX_LEAF
+#define TIME_CAPSULE_PARTNER_GFX_GEN1 OBJ_EVENT_GFX_LEAF
+#define TIME_CAPSULE_PARTNER_GFX_GEN2 OBJ_EVENT_GFX_KRIS
 #else
-#define TIME_CAPSULE_PARTNER_GFX OBJ_EVENT_GFX_RED
+#define TIME_CAPSULE_PARTNER_GFX_GEN1 OBJ_EVENT_GFX_RED
+#define TIME_CAPSULE_PARTNER_GFX_GEN2 OBJ_EVENT_GFX_GOLD
 #endif
+
+static u16 GetTradePartnerGraphicsId(void)
+{
+    return (gTimeCapsuleGeneration == TIME_CAPSULE_GEN_1)
+         ? TIME_CAPSULE_PARTNER_GFX_GEN1
+         : TIME_CAPSULE_PARTNER_GFX_GEN2;
+}
 
 // The seat the player took (0 = the left console, 1 = the right one).  The
 // chair trigger passes it in VAR_0x8005, like the vanilla
@@ -614,11 +624,12 @@ void TimeCapsule_StartBattle(void)
     gSpecialVar_Result = TIME_CAPSULE_ERR_NOT_READY;
 }
 
-// The friend of the other game is drawn with the Gen I sprites (the same
-// ones the expansion uses for a Gen I/II link partner).  The sprite is set
-// once the trade center has been loaded: the object event uses a fixed
-// graphics id, so the shared dynamic graphics vars (VAR_OBJ_GFX_ID_*) that
-// other maps use for their own NPCs are left alone.
+// The friend of the other game is drawn with the Gen II protagonist sprites
+// (Gold/Kris) in a Gen II session and the Gen I protagonist sprites (Red/Leaf)
+// when connected to a Gen I game.  The sprite is set both in the object event
+// template before spawning and once the trade center has been loaded, so the
+// shared dynamic graphics vars (VAR_OBJ_GFX_ID_*) that other maps use for
+// their own NPCs are left alone.
 static void SetTradePartnerGraphics(void)
 {
     u8 objectEventId = GetObjectEventIdByLocalIdAndMap(LOCALID_TRADE_CENTER_PARTNER,
@@ -626,7 +637,7 @@ static void SetTradePartnerGraphics(void)
                                                        gSaveBlock1Ptr->location.mapGroup);
 
     if (objectEventId != OBJECT_EVENTS_COUNT)
-        ObjectEventSetGraphicsId(&gObjectEvents[objectEventId], TIME_CAPSULE_PARTNER_GFX);
+        ObjectEventSetGraphicsId(&gObjectEvents[objectEventId], GetTradePartnerGraphicsId());
 }
 
 // The friend sits at the console opposite the player, depending on which side
@@ -643,6 +654,8 @@ void TimeCapsule_ConfigureTradeRoomPartner(void)
 {
     struct ObjectEventTemplate *partner =
         &gSaveBlock1Ptr->objectEventTemplates[LOCALID_TRADE_CENTER_PARTNER - 1];
+
+    partner->graphicsId = GetTradePartnerGraphicsId();
 
     if (GbProtocol_IsMaster())
     {

@@ -414,6 +414,8 @@ enum
     OBJ_EVENT_GFX_CUTTABLE_TREE_FRLG,
     OBJ_EVENT_GFX_BREAKABLE_ROCK_FRLG,
     OBJ_EVENT_GFX_SURGE,
+    OBJ_EVENT_GFX_GOLD,
+    OBJ_EVENT_GFX_KRIS,
     NUM_OBJ_EVENT_GFX,
 };
 
@@ -625,6 +627,9 @@ enum
 #define OBJ_EVENT_PAL_TAG_AGATHA                  0x118A
 #define OBJ_EVENT_PAL_TAG_LANCE                   0x118B
 #define OBJ_EVENT_PAL_TAG_BLUE                    0x118C
+// EonEmerald: Gen II protagonist overworld palettes (from pokehns-expansion).
+#define OBJ_EVENT_PAL_TAG_GOLD                    0x118D
+#define OBJ_EVENT_PAL_TAG_KRIS                    0x118E
 // Not a real OW palette tag; used for the white flash applied to followers
 #define OBJ_EVENT_PAL_TAG_WHITE                   (OBJ_EVENT_PAL_TAG_NONE - 1)
 #define OBJ_EVENT_PAL_TAG_NONE                    0x11FF

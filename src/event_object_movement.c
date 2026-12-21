@@ -525,6 +525,8 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_SubmarineShadow,       OBJ_EVENT_PAL_TAG_SUBMARINE_SHADOW},
     {gObjectEventPal_Poochyena,             OBJ_EVENT_PAL_TAG_POOCHYENA},
     {gObjectEventPal_RedLeaf,               OBJ_EVENT_PAL_TAG_RED_LEAF},
+    {gObjectEventPal_Gold,                  OBJ_EVENT_PAL_TAG_GOLD},
+    {gObjectEventPal_Kris,                  OBJ_EVENT_PAL_TAG_KRIS},
     {gObjectEventPal_Deoxys,                OBJ_EVENT_PAL_TAG_DEOXYS},
     {gObjectEventPal_BirthIslandStone,      OBJ_EVENT_PAL_TAG_BIRTH_ISLAND_STONE},
     {gObjectEventPal_HoOh,                  OBJ_EVENT_PAL_TAG_HO_OH},
@@ -709,6 +711,20 @@ static const u16 sReflectionPaletteTags_RedLeaf[] = {
     OBJ_EVENT_PAL_TAG_RED_LEAF,
 };
 
+static const u16 sReflectionPaletteTags_Gold[] = {
+    OBJ_EVENT_PAL_TAG_GOLD,
+    OBJ_EVENT_PAL_TAG_GOLD,
+    OBJ_EVENT_PAL_TAG_GOLD,
+    OBJ_EVENT_PAL_TAG_GOLD,
+};
+
+static const u16 sReflectionPaletteTags_Kris[] = {
+    OBJ_EVENT_PAL_TAG_KRIS,
+    OBJ_EVENT_PAL_TAG_KRIS,
+    OBJ_EVENT_PAL_TAG_KRIS,
+    OBJ_EVENT_PAL_TAG_KRIS,
+};
+
 static const struct PairedPalettes sSpecialObjectReflectionPaletteSets[] = {
     {OBJ_EVENT_PAL_TAG_BRENDAN,          sReflectionPaletteTags_Brendan},
     {OBJ_EVENT_PAL_TAG_MAY,              sReflectionPaletteTags_May},
@@ -723,6 +739,8 @@ static const struct PairedPalettes sSpecialObjectReflectionPaletteSets[] = {
     {OBJ_EVENT_PAL_TAG_NPC_3,            sReflectionPaletteTags_Npc3},
     {OBJ_EVENT_PAL_TAG_SUBMARINE_SHADOW, sReflectionPaletteTags_SubmarineShadow},
     {OBJ_EVENT_PAL_TAG_RED_LEAF,         sReflectionPaletteTags_RedLeaf},
+    {OBJ_EVENT_PAL_TAG_GOLD,             sReflectionPaletteTags_Gold},
+    {OBJ_EVENT_PAL_TAG_KRIS,             sReflectionPaletteTags_Kris},
     {OBJ_EVENT_PAL_TAG_NONE,             NULL},
 };
 
